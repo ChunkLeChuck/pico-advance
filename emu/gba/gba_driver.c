@@ -1812,7 +1812,11 @@ static const char *menu_value(int item, char *buf)
 	case MI_BRIGHT:   p = mi_putu(p, (unsigned)ayaneo_brightness_pct()); p = mi_puts(p, "%"); break;
 	case MI_VOLUME:   p = mi_putu(p, (unsigned)ayaneo_gbc_audio_get_volume()); p = mi_puts(p, "%"); break;
 	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
+#if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the screen profiles of emu/gba/pa_cc.c */
+	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "GBA" : "GBA SP"); break;
+#else
 	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "On" : "Off"); break;
+#endif
 	case MI_STROBE:   { int b = ayaneo_get_strobe(); p = mi_puts(p, ayaneo_strobe_name(b)); } break;
 	case MI_REWIND:   { extern int ayaneo_get_rewind(void); p = mi_puts(p, ayaneo_get_rewind() ? "On" : "Off"); } break;
 	case MI_FFCAP:    { extern const char *ayaneo_ff_cap_name(char *buf); char t[8]; p = mi_puts(p, ayaneo_ff_cap_name(t)); } break;
@@ -1912,7 +1916,11 @@ static const char *menu_label(int item)
 	case MI_BRIGHT:    return "Brightness";
 	case MI_VOLUME:    return "Volume";
 	case MI_FILTER:    return "LCD Filter";
+#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+	case MI_COLORCORRECT: return "Screen";
+#else
 	case MI_COLORCORRECT: return "Color Correction";
+#endif
 #if defined(AYANEO_GBA_SD)
 	case MI_LOADBOOT:  return "Resume on Game Open";
 #else

@@ -65,7 +65,7 @@ static volatile int s_lcd_filter[3] = { 0, 0, 0 };	/* per core [0]=SNES [1]=GBA 
  * into the FREE high bits of the b+24 filter word (bits 6-7 GBA, 8-9 GBC) so the 64-byte blob LAYOUT
  * is unchanged and old blobs (those bits 0) read back as Pixel. */
 extern volatile int g_gba_aspect, g_gbc_aspect;
-static volatile int s_color_correct = 0;	/* CGB colour correction on/off */
+static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, 0 GBA SP AGS-101, 1 GBA AGB-001 (emu/gba/pa_cc.c); else colour correction on/off */
 static volatile int s_dark_filter = 0;		/* 0-5 dark filter level */
 #if defined(KONKR_BLOCK)
 static volatile int s_skip_gba_intro = 1;	/* skip the GBA BIOS boot-logo intro (SD flow); the Block skips it by default */

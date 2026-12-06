@@ -757,6 +757,10 @@ static void __attribute__((unused)) pico_view_of(int sys, int mode, unsigned asp
 	g_dbg_view[4] = (int)dw; g_dbg_view[5] = (int)dh; g_dbg_view[6] = v->onscreen; g_dbg_view[7] = sys;
 }
 #if AYANEO_ROT
+#include "../../../emu/gba/pa_cc.h"
+/* pure-advance: the GBA colour table for the one ayaneo_rsz_present call ayaneo_gbc_show_frame
+ * makes (0 at any other time: the other systems keep their own colour) */
+static const unsigned int *s_pa_lut;
 static int s_view_onscreen;   /* for the one ayaneo_rsz_present call pico_view_present makes */
 void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int sh, unsigned int spitch_px,
 			unsigned int dw, unsigned int dh, unsigned int xoff, unsigned int yoff,
@@ -1372,8 +1376,12 @@ void ayaneo_gbc_show_frame(const unsigned short *pix)
 		extern const unsigned short gba_cc_lut444[];
 		struct pico_view v;
 		pico_view_of(0, g_gba_aspect == 2 ? 2 : g_gba_aspect == 1 ? 1 : 0, 0, GBC_SRC_W, GBC_SRC_H, &v);
-		pico_view_present(&v, pix, GBC_SRC_W, ayaneo_get_lcd_filter_core(1), 0,
-				  ayaneo_get_color_correct() ? gba_cc_lut444 : 0);
+		/* pure-advance: the colour in 24 bits from the measured profile (pa_prescale); the old
+		 * 12 bit table stays only as the fallback (no 24 bit table built, or a scale pa_prescale
+		 * does not take), so no path ever shows uncorrected colour */
+		s_pa_lut = pa_cc_lut();
+		pico_view_present(&v, pix, GBC_SRC_W, ayaneo_get_lcd_filter_core(1), 0, gba_cc_lut444);
+		s_pa_lut = 0;
 		g_dbg_blit_us = g_rsz_show_us;
 		return;
 	}
@@ -2724,6 +2732,65 @@ static void lcd_filter_prescale(unsigned int *vbuf, unsigned fbpitch, const unsi
 	}
 }
 
+#if AYANEO_ROT
+/* pure-advance: the GBA picture at an integer scale from the colour table (pa_cc.c), in 24 bits
+ * from the table to the layer. The LCD filters are the ones above, as factors in 1/256 (256 = x1,
+ * so a part of the picture no filter dims keeps its exact colour): 1-3 dim the last sub column
+ * and / or sub row to half, as the C row writer in ayaneo_rsz_present; 4 and 5 are LCD1x / LCD3x
+ * from lcd_filter_tables. */
+static unsigned short s_pa_m[8][8][3];
+static unsigned s_pa_key;
+static unsigned int s_pa_row[1024];
+static void pa_mask_tables(int filt, unsigned ph, unsigned pv, int turned)
+{
+	unsigned key = 0x80000000u | ((unsigned)filt << 24) | (ph << 16) | (pv << 8) | (unsigned)turned, j, k, c;
+	const int dim_col = (filt == 2 || filt == 3) || (turned && filt == 1);   /* grid, or turned scanlines */
+	const int dim_row = (filt == 2 || filt == 3) || (!turned && filt == 1);  /* grid, or upright scanlines */
+	if (key == s_pa_key) return;
+	s_pa_key = key;
+	if (filt >= 4) lcd_filter_tables(filt, ph, pv, turned);
+	for (j = 0; j < 8u; j++)
+		for (k = 0; k < 8u; k++)
+			for (c = 0; c < 3u; c++) {
+				unsigned m = 256u;
+				if (filt >= 4) m = (s_lcd_m[j][k][c] * 256u + 127u) / 255u;
+				else {
+					if (dim_col && k == ph - 1u) m >>= 1;
+					if (dim_row && j == pv - 1u) m >>= 1;
+				}
+				s_pa_m[j][k][c] = (unsigned short)m;
+			}
+}
+static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned short *pix, unsigned sw, unsigned sh,
+			unsigned spitch_px, unsigned ph, unsigned pv, int filt, int turned)
+{
+	extern void pa_prescale_row_neon(const unsigned int *src, unsigned sw, unsigned int *dst, unsigned fbpitch,
+					 unsigned ph, unsigned pv, const unsigned short (*mtab)[8][3]);
+	unsigned y, x, j, k;
+	pa_mask_tables(filt, ph, pv, turned);
+	for (y = 0; y < sh; y++) {
+		const unsigned short *srow = pix + y * spitch_px;
+		unsigned int *drow = vbuf + (y * pv) * fbpitch;
+		for (x = 0; x < sw; x++)
+			s_pa_row[x] = s_pa_lut[pa_cc_index(srow[x])];
+		if (ph <= 4u) {
+			pa_prescale_row_neon(s_pa_row, sw, drow, fbpitch, ph, pv, (const unsigned short (*)[8][3])s_pa_m);
+			continue;
+		}
+		for (j = 0; j < pv; j++) {
+			const unsigned short (*mj)[3] = s_pa_m[j];
+			unsigned int *o = drow + j * fbpitch;
+			for (x = 0; x < sw; x++) {
+				unsigned int v = s_pa_row[x], r = (v >> 16) & 0xffu, g = (v >> 8) & 0xffu, b = v & 0xffu;
+				for (k = 0; k < ph; k++)
+					o[x * ph + k] = 0xFF000000u | (((r * mj[k][0]) >> 8) << 16) |
+							(((g * mj[k][1]) >> 8) << 8) | ((b * mj[k][2]) >> 8);
+			}
+		}
+	}
+}
+#endif
+
 /* The LCD filter laid on the screen's pixels (ayaneo_screen_filter_neon): its period along each
  * axis is the scale rounded to whole screen pixels, two at least so a line and a lit part both
  * fit, and its factors are those of the game pixel filters at that period. The game's rows run
@@ -2927,7 +2994,8 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 #if AYANEO_ROT
 	/* The same drawing serves a whole scale above 4 across the panel (Overscale reaches 5), which
 	 * the row writers below do not cover: at a whole scale it gives the same picture they would. */
-	if (((s_view_onscreen && filt >= 1) || ph > 4u) && filt >= 0 && filt <= 5 && dw >= sw && dh >= sh &&
+	/* Not for the 24 bit GBA colour (s_pa_lut): screen_filter_render knows only the old 12 bit table. */
+	if (!s_pa_lut && ((s_view_onscreen && filt >= 1) || ph > 4u) && filt >= 0 && filt <= 5 && dw >= sw && dh >= sh &&
 	    dw >= 2u && dh >= 2u && dw <= 1024u && !(iw == dw && ih == dh && ph <= 4u)) {
 		onscreen = 1;
 		dw &= ~1u; dh &= ~1u; xoff &= ~1u; yoff &= ~1u;
@@ -2960,6 +3028,10 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 	 * Filters 4 (LCD1x) and 5 (LCD3x) are the RetroArch handheld shaders as per sub pixel
 	 * factor tables (lcd_filter_prescale below). */
 #if AYANEO_ROT
+	if (s_pa_lut && !onscreen && sw <= 1024u && ph <= 8u && pv <= 8u) {
+		pa_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, (filt >= 0 && filt <= 5) ? filt : 0,
+			    PICO_TURN ? 1 : 0);
+	} else
 	if (onscreen) {
 		screen_filter_render(vbuf, fbpitch, pix, sw, sh, spitch_px, dw, dh, filt, cc_lut, PICO_TURN ? 1 : 0);
 	} else

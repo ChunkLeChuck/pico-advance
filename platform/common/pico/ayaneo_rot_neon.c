@@ -754,3 +754,57 @@ void ayaneo_screen_filter_neon(const uint16_t *pix, unsigned sw, unsigned sh, un
 		}
 	}
 }
+
+/* pure-advance: the integer prescale from a 24 bit row (the GBA colour table's ARGB8888, not
+ * RGB565), with the LCD filter's factor table m[sub row][sub col][channel] in 1/256 (256 = x1, so
+ * no filter leaves every colour exact). Eight source pixels become 8 x ph output pixels per sub
+ * row, the ph sub columns stored interleaved as in ayaneo_lcd_prescale_row_neon. ph 1..4. */
+static inline void pa_row8(const uint32_t *s, uint32_t *o, const uint16_t (*m)[3], unsigned ph)
+{
+	uint32x4_t p0 = vld1q_u32(s), p1 = vld1q_u32(s + 4);
+	uint16x8_t r = vcombine_u16(vmovn_u32(vandq_u32(vshrq_n_u32(p0, 16), vdupq_n_u32(0xff))),
+				    vmovn_u32(vandq_u32(vshrq_n_u32(p1, 16), vdupq_n_u32(0xff))));
+	uint16x8_t g = vcombine_u16(vmovn_u32(vandq_u32(vshrq_n_u32(p0, 8), vdupq_n_u32(0xff))),
+				    vmovn_u32(vandq_u32(vshrq_n_u32(p1, 8), vdupq_n_u32(0xff))));
+	uint16x8_t b = vcombine_u16(vmovn_u32(vandq_u32(p0, vdupq_n_u32(0xff))),
+				    vmovn_u32(vandq_u32(p1, vdupq_n_u32(0xff))));
+	uint32x4_t lo[4], hi[4];
+	unsigned k;
+	for (k = 0; k < ph; k++) {
+		uint16x8_t rk = vshrq_n_u16(vmulq_u16(r, vdupq_n_u16(m[k][0])), 8);
+		uint16x8_t gk = vshrq_n_u16(vmulq_u16(g, vdupq_n_u16(m[k][1])), 8);
+		uint16x8_t bk = vshrq_n_u16(vmulq_u16(b, vdupq_n_u16(m[k][2])), 8);
+		uint32x4_t a = vdupq_n_u32(0xFF000000u);
+		lo[k] = vorrq_u32(vorrq_u32(a, vshlq_n_u32(vmovl_u16(vget_low_u16(rk)), 16)),
+				  vorrq_u32(vshlq_n_u32(vmovl_u16(vget_low_u16(gk)), 8), vmovl_u16(vget_low_u16(bk))));
+		hi[k] = vorrq_u32(vorrq_u32(a, vshlq_n_u32(vmovl_u16(vget_high_u16(rk)), 16)),
+				  vorrq_u32(vshlq_n_u32(vmovl_u16(vget_high_u16(gk)), 8), vmovl_u16(vget_high_u16(bk))));
+	}
+	switch (ph) {
+	case 1: vst1q_u32(o, lo[0]); vst1q_u32(o + 4, hi[0]); break;
+	case 2: { uint32x4x2_t t; t.val[0] = lo[0]; t.val[1] = lo[1]; vst2q_u32(o, t);
+		  t.val[0] = hi[0]; t.val[1] = hi[1]; vst2q_u32(o + 8, t); break; }
+	case 3: { uint32x4x3_t t; t.val[0] = lo[0]; t.val[1] = lo[1]; t.val[2] = lo[2]; vst3q_u32(o, t);
+		  t.val[0] = hi[0]; t.val[1] = hi[1]; t.val[2] = hi[2]; vst3q_u32(o + 12, t); break; }
+	default: { uint32x4x4_t t; t.val[0] = lo[0]; t.val[1] = lo[1]; t.val[2] = lo[2]; t.val[3] = lo[3]; vst4q_u32(o, t);
+		  t.val[0] = hi[0]; t.val[1] = hi[1]; t.val[2] = hi[2]; t.val[3] = hi[3]; vst4q_u32(o + 16, t); break; }
+	}
+}
+/* src: sw ARGB8888 pixels, written as pv rows of sw * ph pixels at dst (row pitch fbpitch) */
+void pa_prescale_row_neon(const uint32_t *src, unsigned sw, uint32_t *dst, unsigned fbpitch,
+			  unsigned ph, unsigned pv, const uint16_t (*mtab)[8][3])
+{
+	unsigned j, x;
+	for (j = 0; j < pv; j++) {
+		uint32_t *drow = dst + j * fbpitch;
+		const uint16_t (*m)[3] = mtab[j < 8u ? j : 7u];
+		for (x = 0; x + 8u <= sw; x += 8u)
+			pa_row8(src + x, drow + x * ph, m, ph);
+		for (; x < sw; x++) {   /* tail */
+			uint32_t v = src[x], r = (v >> 16) & 0xffu, g = (v >> 8) & 0xffu, b = v & 0xffu, k;
+			for (k = 0; k < ph; k++)
+				drow[x * ph + k] = 0xFF000000u | (((r * m[k][0]) >> 8) << 16) | (((g * m[k][1]) >> 8) << 8) |
+						   ((b * m[k][2]) >> 8);
+		}
+	}
+}

@@ -6,7 +6,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-numpy gcc zlib1g-dev gcc-arm-linux-gnueabihf qemu-user
+
+      - name: pure-advance tests
+        run: bash tools/pure_advance/test_pa.sh
+
   build:
+    needs: test
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout sources
@@ -26,6 +41,14 @@ jobs:
 
       - name: Build and sign
         run: ./build_konkr_kpa.sh
+
+      - name: Heap room
+        run: |
+          # The LK heap runs from _end to _end_of_ram (lib/heap/heap.c, arch/arm/crt0.S).
+          e=$(arm-none-eabi-nm build-k85v1_64_kpa/lk | awk '$3=="_end"{print $1}')
+          r=$(arm-none-eabi-nm build-k85v1_64_kpa/lk | awk '$3=="_end_of_ram"{print $1}')
+          [ -n "$e" ] && [ -n "$r" ] || { echo "symbols not found: _end '$e', _end_of_ram '$r'"; exit 1; }
+          echo "_end 0x$e, _end_of_ram 0x$r: heap $(( (16#$r - 16#$e) / 1024 )) KB"
 
       - name: Upload the signed LK
         uses: actions/upload-artifact@v4

@@ -1,0 +1,44 @@
+#!/bin/bash
+# pure-advance's tests, run by .github/workflows/pure-advance.yml (and on any Linux PC) from anywhere:
+#   1. emu/gba/pa_cc_lut.c holds the tables tools/pure_advance/gen_cc_lut.py makes now;
+#   2. its tables match ref_cc.py, the shaders written out by hand in 64 bit float;
+#   3. emu/gba/pa_cc.c (host build, zlib): the ARGB table of each profile, and the index from RGB565;
+#   4. pa_prescale_row_neon (32 bit ARM, qemu) against a plain C model.
+# Every check of 2-4 runs a second time broken on purpose, and that run must fail.
+# Needs python3-numpy, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
+set -u
+cd "$(dirname "$0")/../.."
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+fail=0
+
+pass() { if "$@"; then echo "   pass"; else echo "!! FAILED: $*"; fail=1; fi; }
+control() { if "$@" > "$T/control.log" 2>&1; then echo "!! the negative control passed: $*"; fail=1; else echo "   negative control failed, as it must"; fi; }
+
+echo ">> 1. the generated tables are current"
+python3 tools/pure_advance/gen_cc_lut.py "$T/pa_cc_lut.c" > /dev/null
+pass python3 tools/pure_advance/ref_cc.py emu/gba/pa_cc_lut.c --same-as "$T/pa_cc_lut.c"
+
+echo ">> 2. the tables against the hand-written reference"
+pass python3 tools/pure_advance/ref_cc.py emu/gba/pa_cc_lut.c --max-off-by-one 16
+control python3 tools/pure_advance/ref_cc.py emu/gba/pa_cc_lut.c --transpose
+
+echo ">> 3. pa_cc.c on the host"
+if gcc -O2 -Wall -Wextra -o "$T/host" tools/pure_advance/test_pa_host.c emu/gba/pa_cc.c emu/gba/pa_cc_lut.c -lz; then
+	pass "$T/host"
+	control env PA_BREAK=1 "$T/host"
+else
+	echo "!! FAILED: the host test does not build"; fail=1
+fi
+
+echo ">> 4. pa_prescale_row_neon on 32 bit ARM (qemu)"
+if arm-linux-gnueabihf-gcc -O2 -static -march=armv7-a -mfpu=neon -mfloat-abi=hard -o "$T/neon" \
+	tools/pure_advance/test_pa_neon.c; then
+	pass qemu-arm "$T/neon"
+	control env PA_BREAK=1 qemu-arm "$T/neon"
+else
+	echo "!! FAILED: the NEON test does not build"; fail=1
+fi
+
+[ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"
+exit $fail
