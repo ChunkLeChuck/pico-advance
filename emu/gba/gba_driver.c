@@ -1546,8 +1546,14 @@ static int s_panel_hz100;	/* measured panel refresh * 100 (e.g. 5973 = 59.73 Hz)
  * entirely; no periodic auxadc on the game thread. */
 /* Power LED policy for every core and the menu, on its own low priority thread so neither the
  * 60 s battery read (an auxadc spin) nor the I2C writes touch a frame: charger connected =
- * red (green once full), on battery = green, at 5 % or less = red flashing at 1 Hz. The first
- * write waits for the speaker amps' bring-up, which shares i2c6. */
+ * red (green once full), on battery = green, at LED_LOW_PCT or less = red flashing at 1 Hz
+ * (pure-advance on battery: steady red when low, green for 10 s at power on from 90 %, else
+ * dark). The first write waits for the speaker amps' bring-up, which shares i2c6. */
+#if defined(PURE_ADVANCE)
+#define LED_LOW_PCT 10   /* pure-advance's only low battery sign: steady red from 10 % */
+#else
+#define LED_LOW_PCT 5
+#endif
 volatile int g_dbg_led_state, g_dbg_led_ticks;   /* oem led (with g_dbg_led_chr, g_dbg_led_pct above) */
 extern volatile int g_latency_led;   /* the latency light (below) owns the LED while it is on */
 static int led_thread(void *arg)
@@ -1566,8 +1572,16 @@ static int led_thread(void *arg)
 		if ((tick & 1) == 0) chr = pmic_upmu_get_rgs_chrdet() ? 1 : 0;   /* every second, cheap */
 		if (pct < 0 || (tick % 20) == 0) pct = battery_read(&chr);   /* every 10 s: the gauge filter and the time estimate feed on it */
 		if (chr)              state = (pct >= 97) ? 1 : 3;             /* full (charger done or 97 %+): green only; charging: red + green */
-		else if (pct <= 5)    { flash = !flash; state = flash ? 2 : 0; } /* low: red flash */
+#if defined(PURE_ADVANCE)
+		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more =
+		 * green for the first 10 s after power on (tick counts half seconds) */
+		else if (pct >= 0 && pct <= LED_LOW_PCT) state = 2;
+		else if (pct >= 90 && tick < 20) state = 1;
+		else                  state = 0;
+#else
+		else if (pct <= LED_LOW_PCT) { flash = !flash; state = flash ? 2 : 0; } /* low: red flash */
 		else                  state = 1;                               /* battery: green */
+#endif
 		g_dbg_led_chr = chr; g_dbg_led_pct = pct; g_dbg_led_state = state; g_dbg_led_ticks = tick;
 		{ extern unsigned int ayaneo_bb_uptime_ms(void); ayaneo_bb_uptime_ms(); }
 		if (tick == 60) { extern void ayaneo_sd_guard_stable(void); ayaneo_sd_guard_stable(); }   /* 30 s up: a stable run */
