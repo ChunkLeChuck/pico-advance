@@ -3768,10 +3768,162 @@ static int igm_paint(unsigned int *buf, unsigned int pitch, unsigned int W, unsi
 	box[1] = y0; box[3] = y1;
 	return 1;
 }
+#if defined(PURE_ADVANCE)
+/* ---- pure-advance's in-game menu: a cart label over the game, in the GBA's own look ----
+ * The owner's pick of the mock-up (KonkrGBA/mockups/igm-gba-style.html, look A). Drawn on the GBA's
+ * 240 x 160 grid, each of its pixels a block of the screen's (4 x 4 at 960 x 640), with a 5 x 7 pixel
+ * font of our own; the game behind darkened by half. The keys, the rows and what they do are the
+ * menu's own (pico_igm_frame, igm_lines, igm_value). */
+static const uint8_t k_pg_font[64][7] = {	/* ' ' .. '_', each row 5 bits, the left pixel the high one */
+	[' ' - 32] = { 0 },                        ['!' - 32] = { 4, 4, 4, 4, 4, 0, 4 },
+	['%' - 32] = { 24, 25, 2, 4, 8, 19, 3 },   ['\'' - 32] = { 4, 4, 0, 0, 0, 0, 0 },
+	['(' - 32] = { 2, 4, 8, 8, 8, 4, 2 },      [')' - 32] = { 8, 4, 2, 2, 2, 4, 8 },
+	['+' - 32] = { 0, 4, 4, 31, 4, 4, 0 },     [',' - 32] = { 0, 0, 0, 0, 12, 4, 8 },
+	['-' - 32] = { 0, 0, 0, 31, 0, 0, 0 },     ['.' - 32] = { 0, 0, 0, 0, 0, 12, 12 },
+	['/' - 32] = { 1, 1, 2, 4, 8, 16, 16 },
+	['0' - 32] = { 14, 17, 19, 21, 25, 17, 14 }, ['1' - 32] = { 4, 12, 4, 4, 4, 4, 14 },
+	['2' - 32] = { 14, 17, 1, 2, 4, 8, 31 },   ['3' - 32] = { 31, 2, 4, 2, 1, 17, 14 },
+	['4' - 32] = { 2, 6, 10, 18, 31, 2, 2 },   ['5' - 32] = { 31, 16, 30, 1, 1, 17, 14 },
+	['6' - 32] = { 6, 8, 16, 30, 17, 17, 14 }, ['7' - 32] = { 31, 1, 2, 4, 8, 8, 8 },
+	['8' - 32] = { 14, 17, 17, 14, 17, 17, 14 }, ['9' - 32] = { 14, 17, 17, 15, 1, 2, 12 },
+	[':' - 32] = { 0, 12, 12, 0, 12, 12, 0 },  ['<' - 32] = { 2, 6, 14, 30, 14, 6, 2 },
+	['>' - 32] = { 8, 12, 14, 15, 14, 12, 8 }, ['?' - 32] = { 14, 17, 1, 2, 4, 0, 4 },
+	['A' - 32] = { 14, 17, 17, 31, 17, 17, 17 }, ['B' - 32] = { 30, 17, 17, 30, 17, 17, 30 },
+	['C' - 32] = { 14, 17, 16, 16, 16, 17, 14 }, ['D' - 32] = { 30, 17, 17, 17, 17, 17, 30 },
+	['E' - 32] = { 31, 16, 16, 30, 16, 16, 31 }, ['F' - 32] = { 31, 16, 16, 30, 16, 16, 16 },
+	['G' - 32] = { 14, 17, 16, 23, 17, 17, 15 }, ['H' - 32] = { 17, 17, 17, 31, 17, 17, 17 },
+	['I' - 32] = { 14, 4, 4, 4, 4, 4, 14 },    ['J' - 32] = { 7, 2, 2, 2, 2, 18, 12 },
+	['K' - 32] = { 17, 18, 20, 24, 20, 18, 17 }, ['L' - 32] = { 16, 16, 16, 16, 16, 16, 31 },
+	['M' - 32] = { 17, 27, 21, 21, 17, 17, 17 }, ['N' - 32] = { 17, 17, 25, 21, 19, 17, 17 },
+	['O' - 32] = { 14, 17, 17, 17, 17, 17, 14 }, ['P' - 32] = { 30, 17, 17, 30, 16, 16, 16 },
+	['Q' - 32] = { 14, 17, 17, 17, 21, 18, 13 }, ['R' - 32] = { 30, 17, 17, 30, 20, 18, 17 },
+	['S' - 32] = { 15, 16, 16, 14, 1, 1, 30 }, ['T' - 32] = { 31, 4, 4, 4, 4, 4, 4 },
+	['U' - 32] = { 17, 17, 17, 17, 17, 17, 14 }, ['V' - 32] = { 17, 17, 17, 17, 17, 10, 4 },
+	['W' - 32] = { 17, 17, 17, 21, 21, 21, 10 }, ['X' - 32] = { 17, 17, 10, 4, 10, 17, 17 },
+	['Y' - 32] = { 17, 17, 10, 4, 4, 4, 4 },   ['Z' - 32] = { 31, 1, 2, 4, 8, 16, 31 },
+	['_' - 32] = { 0, 0, 0, 0, 0, 0, 31 },
+};
+#define PG_EDGE   0x26232Bu   /* the label's dark edge */
+#define PG_LABEL  0xDCD8CFu   /* the label (slot's carts' label beige) */
+#define PG_LIGHT  0xF4F1EAu   /* its bevel, top and left */
+#define PG_SHADE  0xACA79Bu   /* its bevel, bottom and right */
+#define PG_INDIGO 0x3E3478u   /* the header band, the cursor, the arrows */
+#define PG_INK    0x26262Au
+#define PG_FOCUS  0xC9C3B6u   /* the focused row */
+#define PG_OFF    0x9B9588u   /* a brightness block that is off */
+static int s_pg_s, s_pg_ox, s_pg_oy;	/* the grid's pixel in the screen's, and where the grid is */
+static void pg_rect(int x, int y, int w, int h, uint32_t rgb)
+{
+	fill(s_pg_ox + x * s_pg_s, s_pg_oy + y * s_pg_s, w * s_pg_s, h * s_pg_s, rgb, 256);
+}
+/* ASCII in capitals (a byte past it, a letter of another script, is left out); returns the width */
+static int pg_text(const char *s, int x, int y, uint32_t rgb, int draw)
+{
+	int x0 = x, i, j;
+	for (; *s; s++) {
+		int c = (unsigned char)*s;
+		if (c >= 0x80) continue;
+		if (c >= 'a' && c <= 'z') c -= 32;
+		if (c < 32 || c > 95) c = 32;
+		if (draw)
+			for (j = 0; j < 7; j++)
+				for (i = 0; i < 5; i++)
+					if (k_pg_font[c - 32][j] & (16 >> i)) pg_rect(x + i, y + j, 1, 1, rgb);
+		x += 6;
+	}
+	return x > x0 ? x - x0 - 1 : 0;
+}
+/* the row's value as the label shows it: a save slot's word after its dot left out ("Slot 2") */
+static const char *pg_value(int i, char *buf)
+{
+	const char *v = s_igm_ln[i].kind == IGM_LINK ? 0 : igm_value(G.page, &s_igm_ln[i], buf);
+	char *dot;
+	if (!v || !v[0]) return 0;
+	if (v != buf) { snprintf(buf, 96, "%s", v); v = buf; }
+	dot = strstr(buf, " \xC2\xB7");
+	if (dot) *dot = 0;
+	return buf;
+}
+static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
+{
+	enum { BX = 48, BY = 22, BW = 144, BH = 113 };
+	static uint32_t s_sig;
+	char vb[8][96];
+	const char *val[8];
+	int n = igm_lines(G.page, s_igm_ln), sel = G.sel[G.page], i, up = G.show >= .5f;
+	int blink = ((gpt4_get_current_tick() / 6500000u) & 1u) == 0, dim = (int)(128 * igm_ease(G.show));
+	int toast = G.toast[0] && G.toast_t < 2.2f;
+	uint32_t sig = 2166136261u;
+	if (n > 8) n = 8;	/* pure-advance's page has seven */
+	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
+		const char *v = val[i] = pg_value(i, vb[i]);
+		for (; v && *v; v++) sig = (sig ^ (uint8_t)*v) * 16777619u;
+		sig = (sig ^ 0xFFu) * 16777619u;
+	}
+	sig = (sig ^ (uint32_t)(sel | blink << 8 | toast << 9 | up << 10)) * 16777619u;
+	sig = (sig ^ (uint32_t)dim) * 16777619u;
+	if (toast) for (i = 0; G.toast[i]; i++) sig = (sig ^ (uint8_t)G.toast[i]) * 16777619u;
+	if (sig == s_sig && !G.dirty) return 0;
+	s_sig = sig; G.dirty = 0;
+	G.last_paint = gpt4_get_current_tick();
+	g_fb = buf; g_W = (int)W; g_H = (int)H; g_track = 0;
+	s_pg_s = (int)H / 160 < (int)W / 240 ? (int)H / 160 : (int)W / 240;
+	if (s_pg_s < 1) s_pg_s = 1;
+	s_pg_ox = ((int)W - 240 * s_pg_s) / 2; s_pg_oy = ((int)H - 160 * s_pg_s) / 2;
+	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* the game, darkened by half */
+	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
+	if (!up) return 1;	/* the label comes and goes at once, as a GBA menu did; the dark fades */
+	pg_rect(BX + 3, BY + 3, BW, BH, 0);	/* the hard shadow */
+	pg_rect(BX, BY, BW, BH, PG_EDGE);
+	pg_rect(BX + 2, BY + 2, BW - 4, BH - 4, PG_LABEL);
+	pg_rect(BX + 2, BY + 2, BW - 4, 1, PG_LIGHT); pg_rect(BX + 2, BY + 2, 1, BH - 4, PG_LIGHT);
+	pg_rect(BX + 2, BY + BH - 3, BW - 4, 1, PG_SHADE); pg_rect(BX + BW - 3, BY + 2, 1, BH - 4, PG_SHADE);
+	pg_rect(BX + 2, BY + 2, BW - 4, 15, PG_INDIGO);
+	pg_text("PICO ADVANCE", BX + (BW - pg_text("PICO ADVANCE", 0, 0, 0, 0)) / 2, BY + 6, PG_LABEL, 1);
+	for (i = 0; i < n; i++) {
+		const igm_line *l = &s_igm_ln[i];
+		const char *v = val[i];
+		int ry = BY + 22 + i * 13, f = i == sel, right = BX + BW - 8;
+		int arrows = f && v && (l->kind == IGM_VALUE || ((l->item == G.c->save_item || l->item == G.c->load_item) && G.c->slot_item >= 0));
+		int len = v ? (int)strlen(v) : 0;
+		if (f) pg_rect(BX + 4, ry - 3, BW - 8, 13, PG_FOCUS);
+		if (f && blink) pg_text(">", BX + 7, ry, PG_INDIGO, 1);
+		pg_text(l->label ? l->label : "", BX + 15, ry, PG_INK, 1);
+		if (!v) continue;
+		if (len >= 2 && v[len - 1] == '%' && v[0] >= '0' && v[0] <= '9') {	/* a level: five blocks */
+			int pct = 0, k, on, bx = right - 25 - (arrows ? 8 : 0);
+			const char *q = v;
+			while (*q >= '0' && *q <= '9') pct = pct * 10 + (*q++ - '0');
+			on = (pct * 5 + 99) / 100;
+			for (k = 0; k < 5; k++) pg_rect(bx + k * 5, ry + 1, 4, 5, k < on ? (f ? PG_INDIGO : PG_INK) : PG_OFF);
+			if (arrows) { pg_text("<", bx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); }
+		} else {
+			int wv = pg_text(v, 0, 0, 0, 0), vx = right - wv - (arrows ? 8 : 0);
+			pg_text(v, vx, ry, PG_INK, 1);
+			if (arrows) { pg_text("<", vx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); }
+		}
+	}
+	if (toast) {	/* a note (the state saved, ...): a small label of its own under the menu */
+		char t[38];
+		int tw, tx;
+		snprintf(t, sizeof t, "%s", G.toast);
+		tw = pg_text(t, 0, 0, 0, 0); tx = (240 - tw - 12) / 2;
+		pg_rect(tx + 2, BY + BH + 7, tw + 12, 13, 0);
+		pg_rect(tx, BY + BH + 5, tw + 12, 13, PG_EDGE);
+		pg_rect(tx + 1, BY + BH + 6, tw + 10, 11, PG_LABEL);
+		pg_text(t, tx + 6, BY + BH + 8, PG_INK, 1);
+	}
+	return 1;
+}
+#endif
 static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H, int *box)
 {
 	unsigned int now = gpt4_get_current_tick();
 	float e = igm_ease(G.show);
+#if defined(PURE_ADVANCE)
+	(void)pitch; (void)now; (void)e;
+	return pa_igm_paint(buf, W, H, box);
+#endif
 	int op = e > 0 ? 256 : 0, ext = G.pw + G.sh, y, still;
 	still = G.show >= 1 && !G.closing && G.page_t >= 1 && G.nudge_t >= 1 && G.toast_t > 2.2f &&
 		G.show_time > .7f;
