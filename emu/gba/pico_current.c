@@ -30,11 +30,16 @@
 #include "pico_fold.h"             /* names' letters without their accents */
 #include "sd_fat.h"                 /* gba_rom_entry, GBA_CONSOLE_* */
 #if defined(KONKR_KPA) || defined(KONKR_BLOCK)
-#define PICO_LINK 1                 /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
+#define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
 #include "pico_net_ui.h"            /* and Wi-Fi: the Network tab */
 #else
 #define PICO_LINK 0
+#endif
+#if PICO_LINK && !defined(PURE_ADVANCE)
+#define HOME_LINK 1                 /* the home menu's Link and Network tabs and its X shortcuts to them */
+#else
+#define HOME_LINK 0                 /* pure-advance: the tabs are Games, Resume and Settings */
 #endif
 #include "fat_ro.h"
 #include "fat_wr.h"
@@ -658,9 +663,8 @@ typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BO
 				 SET_CLOCK12 == PS_CLOCK12 && SET_ABOUT == PS_ABOUT) ? 1 : -1];
 #define SET_ROWS 12                   /* rows in a settings list, at most, with its end */
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
-#if defined(PURE_ADVANCE)   /* one theme (gba_menu_theme): no Theme row */
-	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
-	  SET_BOOT_OS, SET_ABOUT, -1 },
+#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Android, About; the rest keep their defaults */
+	{ SET_CLOCK, SET_BOOT_OS, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -741,7 +745,7 @@ static void art_load(void)
 
 /* ---- state ---------------------------------------------------------------------------------- */
 enum { TAB_GAMES, TAB_RESUME, TAB_SETTINGS, TAB_LINK, TAB_NET };
-#define NTABS (PICO_LINK ? 5 : 3)        /* the Link and Network tabs only where there is Bluetooth and Wi-Fi */
+#define NTABS (HOME_LINK ? 5 : 3)       /* the Link and Network tabs only where there is Bluetooth and Wi-Fi */
 static const char *s_sysname[NSYS] = { "Game Boy", "Game Boy Color", "Game Boy Advance", "Super Nintendo",
 					"Mega Drive / Genesis", "Master System", "Game Gear", "SG-1000", "NES" };
 
@@ -1847,7 +1851,7 @@ static void ui_compose(void)
 		library();
 		header("Game library");
 		if (S.pick) hints(hc_pick, hl_pick, 2);
-		else if (PICO_LINK) hints(hc_libx, hl_libx, 4);
+		else if (HOME_LINK) hints(hc_libx, hl_libx, 4);
 		else if (S.syscount[S.sys] > 3 * LIB_ROWS) hints(hc_lib3, hl_lib3, 4);
 		else hints(hc_lib, hl_lib, 3);
 	} else {
@@ -1872,7 +1876,7 @@ static void ui_compose(void)
 #endif
 		if (S.tab == TAB_GAMES) hints(hc_games, hl_games, 3);
 		else if (S.tab == TAB_RESUME) {
-			if (S.nrec && PICO_LINK) hints(hc_resx, hl_resx, 3);   /* X: play it together, send it */
+			if (S.nrec && HOME_LINK) hints(hc_resx, hl_resx, 3);   /* X: play it together, send it */
 			else if (S.nrec) hints(hc_res, hl_res, 2);
 			else hints(hc_res + 1, hl_res + 1, 1);
 		}
@@ -2311,7 +2315,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					if (n > 3 * LIB_ROWS) list_letter(ix, n, &S.lib_sel[s], &S.lib_top[s], rb ? 1 : -1);
 					else list_move(ix, n, &S.lib_sel[s], &S.lib_top[s], rb ? LIB_ROWS : -LIB_ROWS);
 				}
-#if PICO_LINK
+#if HOME_LINK
 				if (S.pick) {	/* the guest's game for the Link screen: it launches it, armed */
 					if (eb) { S.pick = 0; S.lib = 0; S.tab = TAB_LINK; S.dip = .6f; lui_picked(-1); }
 					else if ((ea || est) && n) {
@@ -2387,7 +2391,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					if (up && S.res_sel > 0) S.res_sel--;
 					if (dn && S.res_sel < S.nrec - 1) S.res_sel++;
 					if ((ea || est) && S.nrec) rom = launch_check(S.rec[S.res_sel]);
-#if PICO_LINK
+#if HOME_LINK
 					else if (ex && S.nrec) {	/* Link for this game, as from the library */
 						lui_open_home_game(s_roms, s_nrom, S.rec[S.res_sel]);
 						S.tab = TAB_LINK; S.dip = .6f;

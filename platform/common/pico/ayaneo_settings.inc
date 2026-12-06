@@ -142,8 +142,8 @@ int  ayaneo_get_resume_on_open(void)   { return s_resume_on_open; }
 void ayaneo_set_resume_on_open(int v)  { s_resume_on_open = v ? 1 : 0; }
 /* BIOS Intro on Resume: the game Resume on Power On brings back comes after the BIOS intro, fading
  * in from the colour the intro ends on (unless Skip BIOS Intro) */
-#if defined(KONKR_BLOCK)
-static int  s_intro_on_resume = 0;   /* the Block resumes straight into the game by default */
+#if defined(KONKR_BLOCK) || defined(PURE_ADVANCE)
+static int  s_intro_on_resume = 0;   /* the Block and pure-advance resume straight into the game by default */
 #else
 static int  s_intro_on_resume = 1;
 #endif
@@ -267,7 +267,7 @@ static void resume_fields_write(unsigned char *b)
 	b[176] = (unsigned char)(s_rewind_on ? 2u : 1u);
 	b[177] = (unsigned char)(s_menu_colour + 1u);   /* 0 = never written */
 	b[178] = (unsigned char)(s_resume_on_open ? 2u : 1u);   /* 0 = never written -> on */
-	b[179] = (unsigned char)(s_intro_on_resume ? 2u : 1u);  /* 0 = never written -> on */
+	b[179] = (unsigned char)(s_intro_on_resume ? 2u : 1u);  /* 0 = never written -> the default */
 	wr32(b + 180, s_menu_theme);
 	b[184] = (unsigned char)(s_menu_lang + 1u);   /* 0 = never written -> English */
 	b[185] = (unsigned char)(s_tz_q + 64);         /* 0 = never written -> UTC */
