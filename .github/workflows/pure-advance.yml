@@ -31,16 +31,26 @@ jobs:
         run: |
           # The bundled LK gcc is a Python wrapper (/usr/bin/python); its logo tools are 32-bit x86.
           # The cores build with arm-none-eabi-gcc and newlib; the card tools use PIL, numpy,
-          # fontTools and cairosvg.
+          # fontTools, cairosvg and arabic_reshaper (the Arabic and Persian language names).
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y make python3 python-is-python3 openssl \
+          sudo apt-get install -y make python3 python-is-python3 python3-pip openssl \
             libc6:i386 lib32z1 lib32stdc++6 \
             gcc-arm-none-eabi libnewlib-arm-none-eabi \
             python3-pil python3-numpy python3-fonttools python3-cairosvg
+          sudo pip3 install --break-system-packages arabic-reshaper==3.0.0
 
       - name: Build and sign
         run: ./build_konkr_kpa.sh
+
+      - name: The card template is whole
+        run: |
+          # build_konkr_kpa.sh signs the LK even when the card template fails (it only says so)
+          for f in gammaos/current-960x640.pack gammaos/current-igm-960x640.pack gammaos/names.pack \
+                   licences/slot/COPYING; do
+            [ -s "out/sdcard/$f" ] || { echo "!! out/sdcard/$f is missing"; exit 1; }
+          done
+          ls -l out/sdcard/gammaos
 
       - name: Heap room
         run: |
