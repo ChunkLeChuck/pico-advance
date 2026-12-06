@@ -1671,6 +1671,7 @@ static struct {
 } P;
 static cimg s_pa_back, s_pa_front, s_pa_shell;
 static int s_pa_wood;                 /* the table, the slot's back on it, is in PA_WOOD_PA */
+static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
  * buffer after the table, a few at a time: the visible ones are at most five */
 #define PA_SPR_MAX 8
@@ -1699,6 +1700,7 @@ static void pa_art(void)
 	cimg wood = img("sl_wood");
 	s_pa_back = img("sl_back"); s_pa_front = img("sl_front"); s_pa_shell = img("sl_shell");
 	s_pa_wood = 0;
+	s_pa_top = 99;   /* the top button counts once let go (it may still be down from an eject) */
 	if (wood.rgb24 && wood.w == g_W && wood.h == g_H) {
 		uint32_t *d = (uint32_t *)PA_WOOD_PA;
 		const uint8_t *s = wood.rgb24;
@@ -1861,6 +1863,15 @@ static void pa_letter(int dir)
 	P.goal += k;
 }
 
+/* the blue top button, pressed now: it puts the cart in, as A and START do (pico_input.h
+ * PB_KPA_TOP). Two reads down in a row (a glitch never starts a game); held as the menu starts
+ * (the eject from a game), it counts once let go. */
+static int pa_top_edge(void)
+{
+	if (!((pico_input_raw() >> PB_KPA_TOP) & 1u)) { s_pa_top = 0; return 0; }
+	if (s_pa_top < 99) s_pa_top++;
+	return s_pa_top == 2;
+}
 /* the keys on the shelf (nothing while a cart moves): roll, jump a letter, insert, Settings */
 static void pa_keys(const snes_input *in, int ea, int est, int esel, int lb, int rb, float dt)
 {
@@ -2662,7 +2673,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #endif
 #if defined(PURE_ADVANCE)
 				(void)link_busy;
-				if (S.tab == TAB_GAMES) pa_keys(&in, ea, est, esel, lb, rb, dt);
+				int etop = pa_top_edge();   /* every frame, whatever the tab */
+				if (S.tab == TAB_GAMES) pa_keys(&in, etop || ea, est, esel, lb, rb, dt);
 				else if (S.tab == TAB_SETTINGS && !S.set_page && (eb || esel)) {
 					S.tab = TAB_GAMES; S.dip = .45f;   /* back to the shelf */
 				} else

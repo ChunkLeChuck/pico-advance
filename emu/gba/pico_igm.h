@@ -42,6 +42,7 @@ struct igm_core {
 	void (*opt_change)(int i, int dir);
 	int system;                                      /* GBA_CONSOLE_* */
 	const char *game;                                /* the game's file name as the card has it (UTF-8) */
+	void (*hot)(int hk);                             /* a hotkey the core runs itself (PH_SCREEN ..), or 0 */
 };
 
 /* the Current theme is in use and the menu's pack loads (loaded on the first call of a game) */

@@ -32,8 +32,17 @@ enum { PB_UP, PB_DOWN, PB_LEFT, PB_RIGHT, PB_A, PB_B, PB_X, PB_Y, PB_L, PB_R, PB
 enum { PJ_B, PJ_Y, PJ_SELECT, PJ_START, PJ_UP, PJ_DOWN, PJ_LEFT, PJ_RIGHT, PJ_A, PJ_X, PJ_L, PJ_R,
        PJ_L2, PJ_R2, PJ_L3, PJ_R3 };
 
-/* the hotkeys */
-enum { PH_FF, PH_FF_HOLD, PH_RW, PH_RW_HOLD, PH_SAVE, PH_LOAD, PH_RESTART, PH_MENU, PH_SPECIAL, PH_COUNT };
+#if defined(KONKR_KPA)
+/* the Konkr Pocket Advance's spare lines, in k_lines' order after PB_EXTRA: RC and LC (the device
+ * tree's key_rc and key_lc), K (the line beside the Menu key's), the blue top button (the PMIC key),
+ * the keypad's key 0. Which line is K and which the top button is a guess the console has not
+ * confirmed yet. */
+enum { PB_KPA_RC = PB_EXTRA, PB_KPA_LC, PB_KPA_K, PB_KPA_TOP, PB_KPA_KEY0 };
+#endif
+
+/* the hotkeys. The core runs Screen, Brightness and Eject (struct igm_core's hot) */
+enum { PH_FF, PH_FF_HOLD, PH_RW, PH_RW_HOLD, PH_SAVE, PH_LOAD, PH_RESTART, PH_MENU, PH_SPECIAL,
+       PH_SCREEN, PH_BRIGHT_DN, PH_BRIGHT_UP, PH_EJECT, PH_COUNT };
 
 struct igm_core;
 

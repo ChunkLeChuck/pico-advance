@@ -4,7 +4,8 @@
 #   2. its tables match ref_cc.py, the shaders written out by hand in 64 bit float;
 #   3. emu/gba/pa_cc.c (host build, zlib): the ARGB table of each profile, and the index from RGB565;
 #   4. pa_prescale_row_neon (32 bit ARM, qemu) against a plain C model;
-#   5. emu/gba/pa_shelf.h, the cart shelf's motion (host build).
+#   5. emu/gba/pa_shelf.h, the cart shelf's motion (host build);
+#   6. emu/gba/pico_input.c, the buttons and the hotkeys (upstream's host test).
 # Every check of 2-5 runs a second time broken on purpose, and that run must fail.
 # Needs python3-numpy, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
 set -u
@@ -48,6 +49,9 @@ if gcc -O2 -Wall -Wextra -o "$T/shelf" tools/pure_advance/test_pa_shelf.c -lm; t
 else
 	echo "!! FAILED: the shelf test does not build"; fail=1
 fi
+
+echo ">> 6. the buttons and hotkeys (emu/gba/pico_input_test.sh, upstream's, with the sanitizers)"
+pass bash emu/gba/pico_input_test.sh
 
 [ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"
 exit $fail

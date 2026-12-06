@@ -198,13 +198,23 @@ struct pi_job {
 	{ "save", "Save state", J_HOT, PH_SAVE, NB }, { "load", "Load state", J_HOT, PH_LOAD, NB }, \
 	{ "restart", "Reset Game", J_HOT, PH_RESTART, NB }, { "menu", "Open the menu", J_HOT, PH_MENU, NB }
 
-/* the GBA: X fires A, Y fires B, as the turbo buttons always did */
+/* the GBA: X fires A, Y fires B, as the turbo buttons always did. pure-advance: X and Y do nothing
+ * (they sit close to A and B); K switches the screen, LC and RC step the brightness, the top button
+ * ejects the cart */
 static const struct pi_job k_gba[] = {
 	{ "a", "A", J_IN, PJ_A, PB_A }, { "b", "B", J_IN, PJ_B, PB_B },
 	{ "l", "L", J_IN, PJ_L, PB_L }, { "r", "R", J_IN, PJ_R, PB_R },
 	{ "start", "START", J_IN, PJ_START, PB_START }, { "select", "SELECT", J_IN, PJ_SELECT, PB_SELECT },
 	DPAD,
+#if defined(PURE_ADVANCE)
+	{ "turbo_a", "Turbo A", J_TURBO, PJ_A, NB }, { "turbo_b", "Turbo B", J_TURBO, PJ_B, NB },
+	{ "screen", "Screen", J_HOT, PH_SCREEN, PB_KPA_K },
+	{ "bright_down", "Brightness down", J_HOT, PH_BRIGHT_DN, PB_KPA_LC },
+	{ "bright_up", "Brightness up", J_HOT, PH_BRIGHT_UP, PB_KPA_RC },
+	{ "eject", "Eject", J_HOT, PH_EJECT, PB_KPA_TOP },
+#else
 	{ "turbo_a", "Turbo A", J_TURBO, PJ_A, PB_X }, { "turbo_b", "Turbo B", J_TURBO, PJ_B, PB_Y },
+#endif
 	HOTKEYS,
 };
 static const struct pi_job k_gb[] = {
@@ -488,7 +498,7 @@ void pico_input_game(fat_vol *v, int system, const char *game, const struct igm_
 	S.live = 1;
 	S.hold = pico_input_raw();	/* what started the game (A on its name) stays out of it until let go */
 	S.hot_was = ~0u;		/* a hotkey held at the start runs only once it is pressed again */
-	memset(S.hot_n, 0, sizeof S.hot_n);
+	memset(S.hot_n, 0xFF, sizeof S.hot_n);
 }
 
 void pico_input_game_end(void)
@@ -612,6 +622,8 @@ static void hot_run(int hk)
 	const struct igm_core *c = S.igm;
 	int item = -1;
 	if (hk == PH_MENU) { g_dbg_igm_toggle = 1; return; }
+	if (hk == PH_SCREEN || hk == PH_BRIGHT_DN || hk == PH_BRIGHT_UP) { if (c && c->hot) c->hot(hk); return; }
+	if (hk == PH_EJECT) { if (c && c->change && c->exit_item >= 0) c->change(c->exit_item, 0, 1); return; }
 	if (!c || !c->change || S.netplay) return;
 	if (hk == PH_SAVE) item = c->save_item;
 	else if (hk == PH_LOAD) item = c->load_item;
@@ -638,7 +650,7 @@ void pico_input_frame(int menu_open)
 			S.note_until = 0;
 		} else if ((int)(ms_now() - S.note_until) > 0) S.note_until = 0;
 	}
-	if (Lst.on) { S.hot_was = ~0u; memset(S.hot_n, 0, sizeof S.hot_n); return; }
+	if (Lst.on) { S.hot_was = ~0u; memset(S.hot_n, 0xFF, sizeof S.hot_n); return; }
 	raw = pico_input_raw();
 	for (i = 0; i < S.nj; i++)
 		if (S.job[i].kind == J_HOT && S.map[i] && (raw & S.map[i]) == S.map[i]) now |= 1u << S.job[i].out;
@@ -647,10 +659,15 @@ void pico_input_frame(int menu_open)
 	for (i = 0; i < PH_COUNT; i++) {
 		if (!(now & (1u << i))) { S.hot_n[i] = 0; S.hot_was &= ~(1u << i); continue; }
 		if (S.hot_n[i] < 255) S.hot_n[i]++;
-		if (S.hot_n[i] < 3 || (S.hot_was & (1u << i))) continue;
+		if (S.hot_n[i] < 3) continue;
+		if (menu_open && i != PH_MENU) { S.hot_was |= 1u << i; S.hot_n[i] = 255; continue; }
+		if (S.hot_was & (1u << i)) {	/* held on: the brightness steps again after ~0.4 s, then every
+						 * 5 frames (a count left at 255, held from the start, never) */
+			if ((i != PH_BRIGHT_DN && i != PH_BRIGHT_UP) || S.hot_n[i] != 27) continue;
+			S.hot_n[i] = 22;
+		}
 		S.hot_was |= 1u << i;
 		if (i == PH_FF || i == PH_FF_HOLD || i == PH_RW || i == PH_RW_HOLD) continue;	/* (read where they act) */
-		if (menu_open && i != PH_MENU) continue;
 		hot_run(i);
 	}
 }

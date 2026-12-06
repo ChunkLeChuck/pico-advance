@@ -1975,6 +1975,9 @@ volatile unsigned int g_dbg_savestate_ms[3];   /* oem persist: the last menu sav
 static int s_menu_sel;
 static char s_menu_status[48];
 
+#if defined(PURE_ADVANCE)
+static void gba_screen_keep(void);	/* the game's own screen choice to the card (with gba_ra_core_ready) */
+#endif
 static int menu_change(int item, int dir, int act, unsigned char *state, char *status)
 {
 	int changed = 1;
@@ -1983,7 +1986,12 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	case MI_BRIGHT:   if (dir) ayaneo_brightness_step(dir); else changed = 0; break;
 	case MI_VOLUME:   if (dir) ayaneo_gbc_audio_volume_step(dir); else changed = 0; break;
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
-	case MI_COLORCORRECT: if (dir || act) ayaneo_set_color_correct(!ayaneo_get_color_correct()); else changed = 0; break;
+	case MI_COLORCORRECT: if (dir || act) {
+		ayaneo_set_color_correct(!ayaneo_get_color_correct());
+#if defined(PURE_ADVANCE)
+		gba_screen_keep();
+#endif
+	} else changed = 0; break;
 	case MI_STROBE:   if (dir) ayaneo_set_strobe((ayaneo_get_strobe() + dir + 4) % 4); else if (act) ayaneo_set_strobe((ayaneo_get_strobe() + 1) % 4); else changed = 0; break;
 	case MI_PREEMPT:  if (dir || act) { int d = dir ? dir : 1;
 		ayaneo_set_preempt_frames((ayaneo_get_preempt_frames() + d + 4) % 4);
@@ -2220,12 +2228,26 @@ static void gba_igm_opt_change(int i, int dir)
 		s_settings_tick = gpt4_get_current_tick();
 	}
 }
+#if defined(PURE_ADVANCE)
+/* pure-advance's own hotkeys (pico_input.c): K switches the screen as the menu's Screen row does;
+ * LC and RC step the brightness, with the brightness bar, saved like the wheel's steps */
+static void gba_hot(int hk)
+{
+	if (hk == PH_SCREEN) { gba_igm_change(MI_COLORCORRECT, 0, 1); return; }
+	ayaneo_gbc_osd_show(2, ayaneo_brightness_step(hk == PH_BRIGHT_UP ? 1 : -1));
+	s_settings_dirty = 1;
+	s_settings_tick = gpt4_get_current_tick();
+}
+#define GBA_HOT gba_hot
+#else
+#define GBA_HOT 0
+#endif
 static struct igm_core s_gba_igm = {
 	k_gba_igm_rows, (int)(sizeof k_gba_igm_rows / sizeof k_gba_igm_rows[0]),
 	MI_SLOT, MI_SAVESTATE, MI_LOADSTATE, MI_RESET, MI_CLOSE,
 	menu_label, menu_value, gba_igm_change, s_menu_status,
 	gba_igm_opt_n, gba_igm_opt_label, gba_igm_opt_value, gba_igm_opt_change,
-	GBA_CONSOLE_GBA, 0,
+	GBA_CONSOLE_GBA, 0, GBA_HOT,
 };
 static int s_gba_igm_on;   /* the menu open now is the Current theme's */
 static void gba_igm_toggle(void)
@@ -3297,6 +3319,27 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
 /* RetroAchievements: the game's set, with the machine's memory (not in netplay). Every way a GBA
  * game starts calls it (the first game of a session and every one after it). */
 static unsigned int s_cur_romsz;	/* the running game's cartridge as loaded (the Netplay page's start) */
+#if defined(PURE_ADVANCE)
+/* The screen (GBA SP or GBA): each game keeps its own once it was switched in it
+ * (/saves/gba/<game>.scr, '0' or '1'); a game never switched starts with the last switch made.
+ * The setting itself holds the running game's, so the last switch is kept apart. */
+static int s_scr_last = -1;	/* -1: not read yet (the setting as loaded) */
+static void gba_screen_keep(void)
+{
+	s_scr_last = ayaneo_get_color_correct();
+	if (s_sel_rom >= 0)
+		gba_sd_write_named_bg(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "scr", s_scr_last ? "1" : "0", 1);
+}
+static void gba_screen_load(void)
+{
+	unsigned char b[1];
+	if (s_scr_last < 0) s_scr_last = ayaneo_get_color_correct();
+	if (gba_sd_read_named(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "scr", b, 1) == 1 && (b[0] == '0' || b[0] == '1'))
+		ayaneo_set_color_correct(b[0] == '1');
+	else
+		ayaneo_set_color_correct(s_scr_last);
+}
+#endif
 static void gba_ra_core_ready(unsigned int romsz)
 {
 	s_cur_romsz = romsz;
@@ -3312,6 +3355,9 @@ static void gba_ra_core_ready(unsigned int romsz)
 		if (!s_gba_np && g_core && g_core->version >= GBA_CORE_ABI_V7) { cc.reset = g_core->cheat_reset; cc.add = g_core->cheat_add; }
 		pico_cheats_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, gba_core_rom_ptr(), romsz, &cc);
 	}
+#if defined(PURE_ADVANCE)
+	gba_screen_load();
+#endif
 	/* the buttons: the game's map, the menu's save, load and restart for the hotkeys */
 	pico_input_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, &s_gba_igm, -1);
 	pico_input_netplay(s_gba_np);
