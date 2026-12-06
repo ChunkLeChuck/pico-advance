@@ -45,9 +45,10 @@ jobs:
 
       - name: The card template is whole
         run: |
-          # build_konkr_kpa.sh signs the LK even when the card template fails (it only says so)
+          # build_konkr_kpa.sh signs the LK even when the card template fails (it only says so).
+          # lang-fa-1280x960 is the last file make_sdcard.sh writes (the last language, last screen).
           for f in gammaos/current-960x640.pack gammaos/current-igm-960x640.pack gammaos/names.pack \
-                   licences/slot/COPYING; do
+                   gammaos/lang-fa-1280x960.pack licences/slot/COPYING; do
             [ -s "out/sdcard/$f" ] || { echo "!! out/sdcard/$f is missing"; exit 1; }
           done
           ls -l out/sdcard/gammaos
