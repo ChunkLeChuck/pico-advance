@@ -1,0 +1,69 @@
+# pure-advance: the cart shelf
+
+The home screen of pure-advance is a shelf of GBA carts on a wooden table, after slot
+(github.com/slot-cfw/slot). Left and Right roll the carts; A drops the focused cart into the slot
+at the bottom of the screen with slot's click, and the game starts. Leaving a game brings the
+cart back up out of the slot.
+
+Our code is our own. From slot we take its art and its two cart sounds (GPL-3.0, shipped as
+separate files in the card's menu pack, see `tools/pure_advance/slot/`), and the numbers that
+make it feel the same: sizes, positions, timings.
+
+## Layout
+
+slot draws at 720 x 480. The KPA is 960 x 640, the same 3:2 shape, so every slot number is
+multiplied by k = H / 480 (4/3). The art is scaled once, when the pack is built.
+
+| Part | slot (720 x 480) | KPA (960 x 640) |
+|---|---|---|
+| Cart (GBA) | 360 x 212, foot at y 346 | 480 x 283, foot at y 461 |
+| Label on the cart | x 48..312, y 50..186 | x 64..416, y 67..248 (352 x 181) |
+| Side carts | 0.78 of full size | same |
+| Cart pitch | one cart width (360) | 480 |
+| Slot bar | 58 tall, top at y 422 | 77 tall, top at y 563 |
+| Seated cart | 240 x 141, top at y 424 | 320 x 188, top at y 565 |
+
+The shelf wraps round: after the last game comes the first.
+
+## Motion
+
+- Scroll: a critically damped spring, omega 16 per second (settles in about 0.3 s).
+- Key repeat: the first repeat after 400 ms, then gaps of 110, 85, 65, then 50 ms.
+- Insert, 0.73 s: the seat goes 0 to 1 over 0.45 s. The cart falls, shrinking to the seated
+  size, until its foot meets the slot's lip (42 % of the seat), creeps 3 % of the way while it
+  catches (to 62 %), then slides in. Both moves use the quintic smoothstep. The insert sound
+  is heard from 0.45 - 0.097 s, so its click lands on the seat. The cart then rests 0.28 s.
+- Then the menu's own opening (a crossfade from the seated scene to the game).
+- Eject: after the menu's closing crossfade from the game to the seated scene, the seat goes
+  1 to 0 over 0.45 s, and the eject sound is heard as it starts.
+- A sound is heard 85 ms after it starts: the sound ring keeps 4096 frames of lead at 48 kHz. So
+  each sound starts 85 ms before it must be heard; the eject holds the cart 85 ms first.
+
+## Sequence table
+
+| State | Event | Result |
+|---|---|---|
+| Shelf | Left / Right, press or repeat | focus moves one cart (wraps); the spring rolls the shelf |
+| Shelf | L / R | focus to the first game of the next / this (or previous) letter |
+| Shelf | A or Start | launch check fails: the note says why, stay. Passes: Inserting |
+| Shelf | Select | Settings (in the Current look); B on its main page: back to the shelf |
+| Shelf | B, X, Y | nothing |
+| Inserting | any key | ignored |
+| Inserting | t reaches 0.268 s | insert sound starts (once), heard from 0.353 s |
+| Inserting | t reaches 0.73 s | game remembered as last played; opening armed; the menu returns it |
+| Back from a game | menu starts with do_reverse | focus on that game; closing crossfade lands on the seated scene; Ejecting |
+| Back from a game that did not start | the error is taken | the note says why; the shelf, nothing seated |
+| Ejecting | any key | ignored |
+| Ejecting | first frame | eject sound starts; the cart holds 85 ms, then rises |
+| Ejecting | t reaches 0.45 s (after the hold) | Shelf |
+| Shelf, 1 game | Left / Right | nothing; the one cart only, no copies at the sides |
+| Shelf, 2 games | | the other game at both sides (the wrap) |
+| Inserting or Ejecting | | no copy of the moving game on the shelf |
+| Shelf, all games one letter | L / R | nothing |
+| Any | volume / brightness keys | the menu's own bar, as before |
+| First menu of a power on | | focus on the last game played, else the first game |
+| Empty card | | the empty slot and "No games on the card" |
+
+Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC.
+A cart without one shows its name on a plain label. Art of another shape (a 224 x 224 cover) is
+fitted inside the label, its shape kept.

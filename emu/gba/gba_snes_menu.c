@@ -397,8 +397,15 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
  * minutes of one game and wrote over the tiles. No core touches it, so the tiles survive a game and
  * are not read again on the way back. */
 #define SNES_BOXART_PA   0x56000000u
+#if defined(PURE_ADVANCE)
+/* pure-advance: a cart's label on the shelf at the KPA's size (352 x 181, pa_shelf.h); the slots
+ * still end inside the mapping with 1.3 MB left to stage a file in */
+#define SNES_BOXART_SLOT 0x2F000u    /* bytes per tile slot (>= 352*181*3) */
+#define SNES_BOXART_CAP  100         /* 100 * 0x2F000 = 0x125C000 */
+#else
 #define SNES_BOXART_SLOT 0x25000u    /* bytes per tile slot (>= 224*224*3) */
 #define SNES_BOXART_CAP  126         /* 126 * 0x25000 = 0x123C000 */
+#endif
 #define SNES_BOXART_MAP  0x01400000u /* the mapping: 20 MB, whole 2 MB sections */
 /* The Suspend Point List's four pictures (160 x 120 at most, RGB565 + alpha for the renderer, 57.6 KB
  * each) and the one being read after them: two slots' room past the art, theirs alone (the deflate

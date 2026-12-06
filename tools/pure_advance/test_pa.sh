@@ -3,8 +3,9 @@
 #   1. emu/gba/pa_cc_lut.c holds the tables tools/pure_advance/gen_cc_lut.py makes now;
 #   2. its tables match ref_cc.py, the shaders written out by hand in 64 bit float;
 #   3. emu/gba/pa_cc.c (host build, zlib): the ARGB table of each profile, and the index from RGB565;
-#   4. pa_prescale_row_neon (32 bit ARM, qemu) against a plain C model.
-# Every check of 2-4 runs a second time broken on purpose, and that run must fail.
+#   4. pa_prescale_row_neon (32 bit ARM, qemu) against a plain C model;
+#   5. emu/gba/pa_shelf.h, the cart shelf's motion (host build).
+# Every check of 2-5 runs a second time broken on purpose, and that run must fail.
 # Needs python3-numpy, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
 set -u
 cd "$(dirname "$0")/../.."
@@ -38,6 +39,14 @@ if arm-linux-gnueabihf-gcc -O2 -static -march=armv7-a -mfpu=neon -mfloat-abi=har
 	control env PA_BREAK=1 qemu-arm "$T/neon"
 else
 	echo "!! FAILED: the NEON test does not build"; fail=1
+fi
+
+echo ">> 5. the cart shelf's motion (pa_shelf.h) on the host"
+if gcc -O2 -Wall -Wextra -o "$T/shelf" tools/pure_advance/test_pa_shelf.c -lm; then
+	pass "$T/shelf"
+	control env PA_BREAK=1 "$T/shelf"
+else
+	echo "!! FAILED: the shelf test does not build"; fail=1
 fi
 
 [ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"

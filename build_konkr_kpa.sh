@@ -42,7 +42,8 @@ mkdir -p out
 echo ">> Signing LK with the Konkr cert partitions + stock lk_main_dtb"
 python3 tools/ayaneo/sign_lk.py --device konkr "$BUILT" out/lk_a_kpa_signed.img
 
-tools/ayaneo/gba/make_sdcard.sh || echo "!! LK built and signed; no card template" >&2
+# PA_SLOT: this LK is pure-advance's (PURE_ADVANCE), its menu the cart shelf: its art in the card pack
+PA_SLOT=1 tools/ayaneo/gba/make_sdcard.sh || echo "!! LK built and signed; no card template" >&2
 
 echo
 echo ">> Done: out/lk_a_kpa_signed.img and out/sdcard/"

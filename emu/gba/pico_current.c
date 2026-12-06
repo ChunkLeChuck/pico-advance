@@ -39,7 +39,7 @@
 #if PICO_LINK && !defined(PURE_ADVANCE)
 #define HOME_LINK 1                 /* the home menu's Link and Network tabs and its X shortcuts to them */
 #else
-#define HOME_LINK 0                 /* pure-advance: the tabs are Games, Resume and Settings */
+#define HOME_LINK 0                 /* pure-advance: the cart shelf and Settings (Select) */
 #endif
 #include "fat_ro.h"
 #include "fat_wr.h"
@@ -56,6 +56,10 @@
 #include "pico_input.h"         /* the Controls page */
 #include "pico_settings.h"      /* the settings every theme offers */
 #include <kernel/thread.h>       /* thread_sleep: a pack read tried again */
+#if defined(PURE_ADVANCE)
+#include "pa_shelf.h"            /* the cart shelf's layout and motion */
+#include "menu/snes_audio.h"     /* its two cart sounds */
+#endif
 
 extern unsigned int gpt4_get_current_tick(void);
 extern unsigned int *ayaneo_canvas_back(unsigned int *pitch, unsigned int *W, unsigned int *H);
@@ -183,7 +187,7 @@ static void colour_set(int c)
 }
 
 /* ---- the pack -------------------------------------------------------------------------------- */
-enum { T_IMAGE = 1, T_MASK = 2, T_FONT = 3, T_TEXT = 4 };
+enum { T_IMAGE = 1, T_MASK = 2, T_FONT = 3, T_TEXT = 4, T_SOUND = 5 };
 typedef struct { char name[32]; uint16_t type, flags, w, h; uint32_t off, len; } cur_entry;
 typedef struct { int w, h; const uint16_t *rgb; const uint8_t *a; const uint8_t *rgb24; } cimg;   /* no rgb: a mask */
 typedef struct { uint32_t code; int16_t xo, yo; uint16_t x, y, w, h; uint32_t adv; } cglyph;
@@ -1178,7 +1182,11 @@ static void hline(int x0, int x1, int y, uint32_t rgb, int op) { fill(x0, y, x1 
 
 static void header(const char *realm)
 {
+#if defined(PURE_ADVANCE)
+	int x = U(s_p), w, r, chg = S.chg, pct = -1, clock_x = U(s_uw - s_p);   /* the battery: on the LED only */
+#else
 	int x = U(s_p), w, r, chg = S.chg, pct = S.batt, clock_x = U(s_uw - s_p);
+#endif
 	draw_mask(&A.gamma, x, U(28), C_INK, 256);
 	w = text(&A.brand, x + U(31), U(47), "GammaOS", C_INK, 256, 0, 0, 0);
 	w = x + U(31) + w + U(8);
@@ -1630,6 +1638,278 @@ static void library(void)
 	game_list(LIB(s), S.syscount[s], S.lib_sel[s], S.lib_top[s], 0, 0);
 }
 
+#if defined(PURE_ADVANCE)
+/* ---- pure-advance: the cart shelf (documentation/pure-advance-shelf.md) -------------------------
+ * The home: the GBA games as carts on slot's table. Left and Right roll them, A drops the focused
+ * one into the slot and the game starts; back from a game the cart comes up out of the slot. The
+ * art and the two cart sounds are slot's, in the pack (build_pack.py --slot); the numbers are in
+ * pa_shelf.h. Drawn whole every frame, straight into the frame (the menu layer holds the note only). */
+#define PA_WOOD_PA CUR_BG0_PA         /* the table, made once a menu run: the still backdrop of the
+				       * Games page, which the shelf replaces */
+#define PA_SOUND_LEAD (4096.f / 48000.f)   /* s: a sound started is heard this late (the ring's lead,
+				       * a quarter of its 16384 frames: ayaneo_gbc_audio_pause) */
+enum { PA_SHELF, PA_INSERT, PA_EJECT };
+static struct {
+	int ready;                    /* the focus survives from one menu run to the next */
+	int phase, rom, sounded;      /* a cart going in or coming out: which game, its sound started */
+	int goal;                     /* the focused cart, a place on the shelf (any whole number: it wraps) */
+	float pos, vel;               /* where the shelf is, rolling to goal on its spring */
+	float t;                      /* s into the insert or the eject */
+	int rep_dir, rep_n;           /* a held Left or Right, and its repeats so far */
+	float rep;                    /* s to its next repeat */
+} P;
+static cimg s_pa_back, s_pa_front, s_pa_shell;
+static int s_pa_wood;                 /* the table is in PA_WOOD_PA */
+static snes_mixer s_pa_mix;
+static int16_t s_pa_buf[2 * 512];
+static int s_pa_snd;                  /* the sound ring is being fed */
+extern int  ayaneo_menu_audio_room(void);
+extern void ayaneo_menu_audio_submit(const short *stereo, unsigned frames);
+extern void ayaneo_gbc_audio_init(void);
+extern void ayaneo_gbc_audio_pause(int on);
+static int launch_check(int rom);
+
+static int shelf_on(void) { return !S.lib && !S.search && S.tab == TAB_GAMES; }
+static int pa_sys(void) { return sys_of(GBA_CONSOLE_GBA); }
+static int pa_n(void) { return pa_sys() < 0 ? 0 : S.syscount[pa_sys()]; }
+static int pa_wrap(int p, int n) { p %= n; return p < 0 ? p + n : p; }
+static int pa_rom(int p) { int n = pa_n(); return n ? LIB(pa_sys())[pa_wrap(p, n)] : -1; }
+
+/* the shelf's art for this menu run (the pack was read again), the table in 8 bits a channel */
+static void pa_art(void)
+{
+	cimg wood = img("sl_wood");
+	s_pa_back = img("sl_back"); s_pa_front = img("sl_front"); s_pa_shell = img("sl_shell");
+	s_pa_wood = 0;
+	if (wood.rgb24 && wood.w == g_W && wood.h == g_H) {
+		uint32_t *d = (uint32_t *)PA_WOOD_PA;
+		const uint8_t *s = wood.rgb24;
+		int i;
+		for (i = 0; i < g_W * g_H; i++, s += 3)
+			d[i] = 0xFF000000u | (uint32_t)s[0] << 16 | (uint32_t)s[1] << 8 | s[2];
+		s_pa_wood = 1;
+	}
+}
+static void pa_focus(int rom)
+{
+	int s = pa_sys(), k;
+	for (k = 0; k < pa_n(); k++)
+		if (LIB(s)[k] == rom) { P.goal = k; P.pos = (float)k; P.vel = 0; return; }
+}
+
+/* a cart sound: the menu's ring fed from the mixer until it has played */
+static void pa_sound(const char *name)
+{
+	const cur_entry *e = find(name, T_SOUND);
+	if (!e || e->len < 2) return;
+	ayaneo_gbc_audio_init();                 /* the first menu of a power on has no sound running yet */
+	if (!s_pa_snd) ayaneo_gbc_audio_pause(0);   /* the write cursor a quarter ring ahead of the read */
+	snes_audio_init(&s_pa_mix);
+	snes_audio_play(&s_pa_mix, (const int16_t *)(s_raw + e->off), e->len / 2, SNES_AUD_HZ, 0, 0, 0, 256, 0);
+	s_pa_snd = 1;
+}
+static void pa_pump(void)
+{
+	int need, i, on = 0;
+	if (!s_pa_snd) return;
+	for (i = 0; i < SNES_AUD_VOICES; i++) on |= s_pa_mix.v[i].active;
+	if (!on && P.phase == PA_SHELF) {	/* played (the eject ran on past its end): silence again */
+		ayaneo_menu_audio_silence();
+		s_pa_snd = 0;
+		return;
+	}
+	for (need = ayaneo_menu_audio_room(); need > 0; need -= 512) {
+		unsigned n = need < 512 ? (unsigned)need : 512u;
+		snes_audio_mix(&s_pa_mix, s_pa_buf, n);
+		ayaneo_menu_audio_submit(s_pa_buf, n);
+	}
+}
+
+/* an image (RGB565 and alpha) scaled into a dw x dh box, bilinear, the colours weighted by their
+ * alpha so the edges keep no dark fringe: the cart shells */
+static void img_scaled(const cimg *im, int dx, int dy, int dw, int dh)
+{
+	static uint16_t cx0[1024], cx1[1024];
+	static uint8_t cwx[1024];
+	int i, j, sw = im->w, sh = im->h;
+	if (!im->rgb || dw <= 0 || dh <= 0) return;
+	if (dw == sw && dh == sh) { draw_img(im, dx, dy, 256); return; }
+	if (dw > 1024) dw = 1024;
+	for (i = 0; i < dw; i++) {
+		int fx = ((i * 2 + 1) * sw * 128) / (2 * dw) - 64;
+		if (fx < 0) fx = 0;
+		cx0[i] = (uint16_t)(fx >> 7); cwx[i] = (uint8_t)(fx & 127);
+		cx1[i] = (uint16_t)(cx0[i] + 1 < sw ? cx0[i] + 1 : cx0[i]);
+	}
+	for (j = 0; j < dh; j++) {
+		int fy = ((j * 2 + 1) * sh * 128) / (2 * dh) - 64, y0, y1, wy, yy = dy + j;
+		const uint16_t *c0, *c1;
+		const uint8_t *a0, *a1;
+		uint32_t *d;
+		if ((unsigned)yy >= (unsigned)g_H) continue;
+		if (fy < 0) fy = 0;
+		y0 = fy >> 7; wy = fy & 127; y1 = y0 + 1 < sh ? y0 + 1 : y0;
+		c0 = im->rgb + y0 * sw; c1 = im->rgb + y1 * sw;
+		a0 = im->a ? im->a + y0 * sw : 0; a1 = im->a ? im->a + y1 * sw : 0;
+		d = g_fb + yy * g_W;
+		touch(yy, dx, dx + dw);
+		for (i = 0; i < dw; i++) {
+			int xx = dx + i, wx = cwx[i], k;
+			uint16_t px[4] = { c0[cx0[i]], c0[cx1[i]], c1[cx0[i]], c1[cx1[i]] };
+			uint32_t al[4] = { a0 ? a0[cx0[i]] : 255u, a0 ? a0[cx1[i]] : 255u, a1 ? a1[cx0[i]] : 255u, a1 ? a1[cx1[i]] : 255u };
+			uint32_t w4[4] = { (uint32_t)((128 - wx) * (128 - wy)), (uint32_t)(wx * (128 - wy)), (uint32_t)((128 - wx) * wy), (uint32_t)(wx * wy) };
+			uint32_t r = 0, g = 0, b = 0, a = 0;
+			if ((unsigned)xx >= (unsigned)g_W) continue;
+			for (k = 0; k < 4; k++) {
+				uint32_t wa = w4[k] * al[k], c = from565(px[k]);   /* weight times alpha: up to 2^14 * 255 */
+				r += (c >> 16) * (wa >> 8);   /* from565: the same colours as the unscaled draw_img */
+				g += ((c >> 8) & 255u) * (wa >> 8);
+				b += (c & 255u) * (wa >> 8);
+				a += wa;
+			}
+			if (a < 256) continue;   /* clear */
+			{
+				uint32_t aw = a >> 8, rgb;   /* the colour: the weighted sum over the alpha's */
+				rgb = (r / aw) << 16 | (g / aw) << 8 | (b / aw);
+				a >>= 14;   /* 0..255 */
+				if (a >= 255) d[xx] = 0xFF000000u | rgb;
+				else d[xx] = mix(d[xx], rgb, (int)(a + (a >> 7)));
+			}
+		}
+	}
+}
+
+/* a cart in a box (px): slot's shell, the game's label on it (its .ART box art), or its name on a
+ * plain label while it has none */
+static void pa_cart(int rom, float x, float y, float w, float h)
+{
+	int lx = (int)(x + w * PA_LABEL_X0 + .5f), ly = (int)(y + h * PA_LABEL_Y0 + .5f);
+	int lw = (int)(x + w * PA_LABEL_X1 + .5f) - lx, lh = (int)(y + h * PA_LABEL_Y1 + .5f) - ly;
+	unsigned int sw, sh;
+	const unsigned char *px;
+	img_scaled(&s_pa_shell, (int)(x + .5f), (int)(y + .5f), (int)(w + .5f), (int)(h + .5f));
+	if (rom < 0 || lw <= 0 || lh <= 0) return;
+	px = gba_menu_boxart(rom, &sw, &sh);
+	fill(lx, ly, lw, lh, 0xDCD8CFu, 256);
+	if (px && sw && sh) {	/* fitted, its own shape kept: a cover of another shape sits on the label */
+		int fw = lw, fh = (int)((long)lw * sh / sw);
+		if (fh > lh) { fh = lh; fw = (int)((long)lh * sw / sh); }
+		if (fw > 0 && fh > 0) draw_art(px, (int)sw, (int)sh, lx + (lw - fw) / 2, ly + (lh - fh) / 2, fw, fh);
+	} else {
+		char buf[128];
+		text(&A.rowf, lx + lw / 2, ly + lh / 2 + A.rowf.px / 3,
+		     fit_str(&A.rowf, s_names[rom], lw - U(16), buf, sizeof buf), 0x26262Au, 256, 1, 0, 0);
+	}
+}
+
+/* the seat of the cart going in or coming out, 0 on the shelf .. 1 in the slot */
+static float pa_seat(void)
+{
+	float s = P.phase == PA_INSERT ? P.t / PA_SEATED_AT : P.phase == PA_EJECT ? 1 - P.t / PA_EJECT_S : 0;
+	return s < 0 ? 0 : s > 1 ? 1 : s;
+}
+
+/* the whole shelf into the frame: the table, the slot's back, the carts, the slot's front, the time */
+static void shelf_draw(void)
+{
+	float k = (float)g_H / PA_DH, mid = (float)g_W / 2 / k;
+	int n = pa_n(), band = (int)(PA_BAND_Y * k + .5f), moving = P.phase != PA_SHELF;
+	if (s_pa_wood) memcpy(g_fb, (const void *)PA_WOOD_PA, (size_t)g_W * g_H * 4);
+	else fill(0, 0, g_W, g_H, 0x2B1E17u, 256);
+	draw_img(&s_pa_back, 0, band, 256);
+	if (!n) text(&A.empty, g_W / 2, (int)(PA_FOOT * k) - U(60), tr("No games on the card"), C_INK, 256, 1, 0, 0);
+	else {
+		int base = (int)P.pos - (P.pos < (float)(int)P.pos), d;
+		for (d = -2; d <= 3; d++) {
+			int p = base + d;
+			float off = (float)p - P.pos, s = pa_scale(off), w = PA_CART_W * s, h = PA_CART_H * s;
+			float cx = mid + off * PA_CART_W;
+			if (moving && pa_wrap(p - P.goal, n) == 0) continue;   /* drawn below, on its way (no copy left) */
+			if (n == 1 && p != P.goal) continue;   /* one game: the one cart */
+			if ((cx + w / 2) * k <= 0 || (cx - w / 2) * k >= (float)g_W) continue;
+			pa_cart(pa_rom(p), (cx - w / 2) * k, (PA_FOOT - h) * k, w * k, h * k);
+		}
+		if (moving) {
+			float x, y, w, h;
+			pa_cart_box(pa_seat(), mid + ((float)P.goal - P.pos) * PA_CART_W, mid, &x, &y, &w, &h);
+			pa_cart(P.rom, x * k, y * k, w * k, h * k);
+		}
+	}
+	draw_img(&s_pa_front, 0, band, 256);
+	{	/* the time, at the right of the bar */
+		char t[32];
+		pico_clock_time_text(pico_clock_local(), t, sizeof t);
+		text(&A.realm, g_W - (int)(24 * k), band + (int)(PA_BAND_H * k * .62f), t, C_INK, 220, 2, 0, 0);
+	}
+}
+
+/* to the first game of the next letter, or back to the first of this one (of the previous letter
+ * when already there): L and R */
+static void pa_letter(int dir)
+{
+	int n = pa_n(), k;
+	char cur;
+	if (n < 2) return;
+	cur = name_letter(s_names[pa_rom(P.goal)]);
+	for (k = 1; k < n && name_letter(s_names[pa_rom(P.goal + k)]) == cur; k++) ;
+	if (k == n) return;   /* one letter only */
+	if (dir > 0) { P.goal += k; return; }
+	k = 0;
+	if (name_letter(s_names[pa_rom(P.goal - 1)]) != cur) { k = -1; cur = name_letter(s_names[pa_rom(P.goal - 1)]); }
+	while (k > 1 - n && name_letter(s_names[pa_rom(P.goal + k - 1)]) == cur) k--;
+	P.goal += k;
+}
+
+/* the keys on the shelf (nothing while a cart moves): roll, jump a letter, insert, Settings */
+static void pa_keys(const snes_input *in, int ea, int est, int esel, int lb, int rb, float dt)
+{
+	int dir = in->right && !in->left ? 1 : in->left && !in->right ? -1 : 0;
+	if (P.phase != PA_SHELF) { P.rep_dir = 0; return; }
+	if (esel) { S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f; P.rep_dir = 0; return; }
+	if (!pa_n()) return;
+	if (pa_n() < 2) dir = 0;   /* one cart: nothing to roll */
+	if (dir != P.rep_dir) {	/* a new press: one step, then slot's repeats */
+		P.rep_dir = dir; P.rep_n = 0; P.rep = PA_REPEAT_S;
+		P.goal += dir;
+	} else if (dir) {
+		P.rep -= dt;
+		while (P.rep <= 0) { P.goal += dir; P.rep += pa_repeat_gap(P.rep_n); P.rep_n++; }
+	}
+	if (lb || rb) pa_letter(rb ? 1 : -1);
+	if ((ea || est) && launch_check(pa_rom(P.goal)) >= 0) {
+		P.phase = PA_INSERT; P.t = 0; P.sounded = 0; P.rom = pa_rom(P.goal);
+	}
+}
+
+/* the shelf's time: the spring, the insert, the eject, the sound. The game to start once its cart
+ * is in (the cart stays drawn in the slot for the opening), else -1. */
+static int pa_tick(float dt)
+{
+	int n = pa_n();
+	if (n) {	/* the focus back onto the first lap, the shelf with it */
+		int sh = P.goal - pa_wrap(P.goal, n);
+		P.goal -= sh; P.pos -= (float)sh;
+	}
+	pa_spring(&P.pos, &P.vel, (float)P.goal, dt);
+	if (P.phase == PA_INSERT && P.t < PA_INSERT_S) {
+		P.t += dt;
+		if (!P.sounded && P.t >= PA_SEATED_AT - PA_INSERT_CLICK - PA_SOUND_LEAD) { P.sounded = 1; pa_sound("sn_insert"); }
+		pa_pump();
+		if (P.t >= PA_INSERT_S) { P.t = PA_INSERT_S; return P.rom; }
+		return -1;
+	}
+	if (P.phase == PA_EJECT) {
+		if (!P.sounded) { P.sounded = 1; pa_sound("sn_eject"); }
+		P.t += dt;
+		if (P.t >= PA_EJECT_S) P.phase = PA_SHELF;
+	}
+	pa_pump();
+	return -1;
+}
+#else
+#define shelf_on() 0
+#endif
+
 /* ---- search -------------------------------------------------------------------------------------
  * For libraries of thousands: Y in a library looks through its system, Y on the Games page through
  * them all. The words are typed on a keyboard of the menu's own look, and the results follow every
@@ -1854,7 +2134,17 @@ static void ui_compose(void)
 		else if (HOME_LINK) hints(hc_libx, hl_libx, 4);
 		else if (S.syscount[S.sys] > 3 * LIB_ROWS) hints(hc_lib3, hl_lib3, 4);
 		else hints(hc_lib, hl_lib, 3);
-	} else {
+	}
+#if defined(PURE_ADVANCE)
+	else if (shelf_on()) {
+		/* the shelf is drawn whole every frame (shelf_draw): the layer holds the note only */
+	} else {	/* Settings, opened by Select: no rail, B goes back to the shelf */
+		home_settings();
+		header("Settings");
+		hints(hc_sub, hl_sub, 2);
+	}
+#else
+	else {
 		rail();
 		if (S.tab == TAB_GAMES) home_games(); else if (S.tab == TAB_RESUME) home_resume();
 #if PICO_LINK
@@ -1883,6 +2173,7 @@ static void ui_compose(void)
 		else if (S.set_page) hints(hc_sub, hl_sub, 2);
 		else hints(hc_set, hl_set, 2);
 	}
+#endif
 	note_draw();
 	g_track = 0;
 }
@@ -1898,8 +2189,11 @@ static void frame_render(void)
 	const uint32_t *ui = (const uint32_t *)CUR_UI_PA;
 	int i, y;
 	g_fb = frame_target();   /* the canvas itself when it is laid out like the frame */
+#if defined(PURE_ADVANCE)
+	if (shelf_on()) shelf_draw(); else
+#endif
 	backdrop(S.lib || S.search || S.tab != TAB_GAMES);
-	if (!S.lib && !S.search && S.tab == TAB_GAMES && S.sys_t < 1) stage_draw();   /* the consoles crossfading */
+	if (!shelf_on() && !S.lib && !S.search && S.tab == TAB_GAMES && S.sys_t < 1) stage_draw();   /* the consoles crossfading */
 	if (S.reveal >= 1 && S.leave <= 0) {
 		for (y = 0; y < g_H; y++)	/* premultiplied over, only where the menu layer was drawn */
 			for (i = y * g_W + s_ux0[y]; i < y * g_W + s_ux1[y]; i++) {
@@ -1970,6 +2264,9 @@ static void backdrop_into(uint32_t *dst, unsigned int pitch)
 {
 	unsigned int y;
 	g_fb = (uint32_t *)CUR_FRAME_PA;
+#if defined(PURE_ADVANCE)
+	if (shelf_on()) shelf_draw(); else   /* the opening and the closing: the cart in the slot */
+#endif
 	backdrop(S.lib || S.search || S.tab != TAB_GAMES);
 	for (y = 0; y < (unsigned)g_H; y++) memcpy(dst + y * pitch, g_fb + y * (unsigned)g_W, (size_t)g_W * 4);
 }
@@ -2161,6 +2458,9 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	s_uw = (float)W / g_s;
 	s_p = s_uw * .048f > 38 ? s_uw * .048f : 38;
 	art_load();
+#if defined(PURE_ADVANCE)
+	pa_art();
+#endif
 	CUR_MARK(7);
 	colour_set(g_dbg_colour >= 0 ? g_dbg_colour : ayaneo_get_menu_colour());   /* oem showcolour */
 	s_roms = roms; s_nrom = nrom > PICO_GAMES_MAX ? PICO_GAMES_MAX : nrom;
@@ -2193,6 +2493,20 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		note_show(failed);
 		if (S.nrec && S.rec[0] == start_sel) recent_drop_first();
 	}
+#if defined(PURE_ADVANCE)
+	/* the shelf: on the last game played the first time; back from a game, its cart comes out of
+	 * the slot (the closing lands on it seated); nothing moving otherwise */
+	if (!P.ready) { P.ready = 1; P.goal = 0; P.pos = 0; if (S.nrec) pa_focus(S.rec[0]); }
+	P.phase = PA_SHELF; P.vel = 0; P.rep_dir = 0;
+	s_pa_snd = 0;
+	if (do_reverse && !failed && start_sel >= 0 && start_sel < s_nrom && s_roms[start_sel].type == GBA_CONSOLE_GBA) {
+		S.tab = TAB_GAMES; S.lib = 0; S.search = 0;
+		pa_focus(start_sel);
+		P.phase = PA_EJECT; P.t = -PA_SOUND_LEAD; P.sounded = 0; P.rom = start_sel;   /* it moves as it is heard */
+	}
+	P.pos = (float)P.goal;
+	gba_menu_boxart_budget(3);   /* the seated cart's label for the closing (its neighbours are drawn first) */
+#endif
 	CUR_MARK(10);
 	if (S.res_sel >= S.nrec) S.res_sel = 0;
 	S.batt = gba_battery_pct(&S.chg);
@@ -2265,13 +2579,16 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		}
 		gba_menu_av_poll();
 		{
-			static int pa, pb, pst, px, py;
-			int ea = in.a && !pa, eb = in.b && !pb, est = in.start && !pst;
+			static int pa, pb, pst, px, py, psel;
+			int ea = in.a && !pa, eb = in.b && !pb, est = in.start && !pst, esel = in.select && !psel;
 			int up = fire(0, in.up, dt), dn = fire(1, in.down, dt), lf = fire(2, in.left, dt), rt = fire(3, in.right, dt);
 			int lb = fire(4, in.lb, dt), rb = fire(5, in.rb, dt);
 			int ey = in.y && !py, ex = in.x && !px;
-			pa = in.a; pb = in.b; pst = in.start; px = in.x; py = in.y;
-			if (ea || eb || est || up || dn || lf || rt || lb || rb || ey || ex) dirty = 1;
+			pa = in.a; pb = in.b; pst = in.start; px = in.x; py = in.y; psel = in.select;
+#if !defined(PURE_ADVANCE)
+			esel = 0;   /* Select is the shelf's alone */
+#endif
+			if (ea || eb || est || esel || up || dn || lf || rt || lb || rb || ey || ex) dirty = 1;
 			if (S.search && S.leave > 0) {
 				/* on its way out: the keys wait */
 			} else if (S.search) {
@@ -2342,8 +2659,16 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #else
 				int link_busy = 0;
 #endif
+#if defined(PURE_ADVANCE)
+				(void)link_busy;
+				if (S.tab == TAB_GAMES) pa_keys(&in, ea, est, esel, lb, rb, dt);
+				else if (S.tab == TAB_SETTINGS && !S.set_page && (eb || esel)) {
+					S.tab = TAB_GAMES; S.dip = .45f;   /* back to the shelf */
+				} else
+#else
 				if (lb && S.tab > 0 && !link_busy) { S.tab--; S.dip = .45f; }
 				if (rb && S.tab < NTABS - 1 && !link_busy) { S.tab++; S.dip = .45f; }
+#endif
 				if (S.tab == TAB_GAMES) {
 					int to = S.sys;
 					if (lf && S.sys > 0) to = S.sys - 1;
@@ -2439,6 +2764,12 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				}
 			}
 		}
+#if defined(PURE_ADVANCE)
+		{	/* the shelf rolls, a cart goes in or comes out; in: its game starts */
+			int r = pa_tick(dt);
+			if (r >= 0 && rom < 0) rom = r;
+		}
+#endif
 		if (S.sys_t < 1) { S.sys_t += dt / .46f; if (S.sys_t >= 1) { S.sys_t = 1; S.sys_from = S.sys; dirty = 1; } }
 		if (S.dip > 0) { S.dip -= dt / .28f; if (S.dip <= 0) { S.dip = 0; dirty = 1; } }
 		if (S.note_t > 0) { S.note_t -= dt; if (S.note_t <= 0) { S.note_t = 0; dirty = 1; } }
@@ -2455,7 +2786,11 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		if (S.badge_t > 0) { S.badge_t -= dt; if (S.badge_t <= 0) { S.badge_t = 0; dirty = 1; } }
 		/* a box art read a frame, none while a held key runs fast through a list (the art of the
 		 * games it passes would hold every frame up): it comes as the list slows */
+#if defined(PURE_ADVANCE)
+		gba_menu_boxart_budget(P.rep_dir && P.rep_n > 2 ? 0 : 1);   /* the shelf rolling fast: names */
+#else
 		gba_menu_boxart_budget(K.held[0] > 1.2f || K.held[1] > 1.2f ? 0 : 1);
+#endif
 
 		/* the current drifts (0.9 rad/s, the design's pace) and takes up a system move's push */
 		{
@@ -3494,6 +3829,14 @@ static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, 
 		w = text(&G.brand, x + U(31), U(47), "GammaOS", C_INK, op, 0, 0, 0);
 		text(&G.sub, x + U(31) + w + U(7), U(47), "Pico", C_MUTED, op, 0, 0, 0);
 		pct = G.batt; chg = G.chg;
+#if defined(PURE_ADVANCE)
+		{	/* the battery is on the LED only: the time alone */
+			char tm[32];
+			pico_clock_time_text(pico_clock_local(), tm, sizeof tm);
+			text(&G.realm, IX(G.pwu - 30), U(46), tm, C_MUTED, op, 2, 0, 0);
+			pct = -1;
+		}
+#endif
 		if (pct >= 0) {
 			char t[8];
 			int tx = IX(G.pwu - 30), bx, r = U(1.25f) > 0 ? U(1.25f) : 1;

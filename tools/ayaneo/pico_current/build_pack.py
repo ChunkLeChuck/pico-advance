@@ -18,6 +18,8 @@ Pack: ["SNSZ"][u32 raw length][u32 compressed length][raw deflate of]:
   type 2   alpha mask: u8 alpha[w*h] (drawn in a colour)
   type 3   font: see write_font
   type 4   text: UTF-8, no terminator
+  type 5   sound: s16 little-endian mono at 48 kHz (pure-advance's cart sounds)
+  an image with flags & 2 is u8 R, G, B[w*h], opaque (pure-advance's table)
 Offsets are from the start of the raw pack and 4-byte aligned.
 """
 import argparse, os, struct, zlib
@@ -28,7 +30,7 @@ import fontsrc
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.join(HERE, "art")
 SYSTEMS = ["gb", "gbc", "gba", "snes", "genesis", "sms", "gg", "sg", "nes"]
-T_IMAGE, T_MASK, T_FONT, T_TEXT = 1, 2, 3, 4
+T_IMAGE, T_MASK, T_FONT, T_TEXT, T_SOUND = 1, 2, 3, 4, 5
 CHARS = [c for c in range(0x20, 0x7F)] + [c for c in range(0xA0, 0x100)] + [0x2022, 0x2026]
 
 # font roles: (name, size in units, weight)
@@ -63,6 +65,10 @@ class Pack:
         has_alpha = bool((alpha != 255).any())
         payload = rgb.astype("<u2").tobytes() + (alpha.tobytes() if has_alpha else b"")
         self.add(name, T_IMAGE, w, h, payload, 1 if has_alpha else 0)
+
+    def image24(self, name, im):
+        rgb = im.convert("RGB")
+        self.add(name, T_IMAGE, rgb.width, rgb.height, rgb.tobytes(), 2)
 
     def mask(self, name, im):
         a = im.getchannel("A") if im.mode == "RGBA" else im.convert("L")
@@ -192,6 +198,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--theme", dest="themes", action="append", default=[])
     ap.add_argument("--igm", help="also write the in-game menu's pack here")
+    ap.add_argument("--slot", help="pure-advance's cart shelf: slot's art and sounds (tools/pure_advance/slot)")
     a = ap.parse_args()
     W, H = (int(v) for v in a.size.lower().split("x"))
     s = H / 720.0                       # px per design unit
@@ -245,11 +252,54 @@ def main():
         beta = "|beta" if os.path.exists(os.path.join(tdir, "beta")) else ""
         lines.append("%s|%s%s" % (name, label_of(name, tdir), beta))
     pack.text("themes", "\n".join(lines))
+    if a.slot:
+        slot_art(pack, a.slot, W, H)
 
     raw, z = pack.write(a.out, (W, H))
     print("current pack %dx%d: %d entries, %d bytes (%d raw)" % (W, H, len(pack.entries), z, raw))
     if a.igm:
         igm_pack(a.igm, W, H, u)
+
+
+# pure-advance's cart shelf (documentation/pure-advance-shelf.md, emu/gba/pa_shelf.h): slot's art,
+# drawn for a 720 x 480 screen, scaled by H / 480 for this 3:2 one
+SHELL_RGB = (0x38, 0x38, 0x3D)   # the shell's colour: a GBA cart's dark grey
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
+
+
+def dither565(im):
+    """An ordered dither ahead of the RGB565 cut (Pack.image drops the low bits): no bands."""
+    a = np.asarray(im.convert("RGBA")).astype(np.float64)
+    h, w = a.shape[:2]
+    t = np.tile(BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
+    for ch, step in ((0, 8), (1, 4), (2, 8)):
+        a[:, :, ch] = np.minimum(a[:, :, ch] + t * step, 255)
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
+def tint(im, rgb):
+    """slot's grey shell (mid grey is the colour) in another colour: darker greys darken it towards
+    black, lighter ones lighten it towards white."""
+    a = np.asarray(im.convert("RGBA")).astype(np.float64)
+    base = a[:, :, :3].mean(axis=2)
+    for ch in range(3):
+        c = float(rgb[ch])
+        a[:, :, ch] = np.where(base >= 128, c + (255 - c) * (base - 128) / 127, c * base / 128)
+    return Image.fromarray(np.clip(np.round(a), 0, 255).astype(np.uint8), "RGBA")
+
+
+def slot_art(pack, sdir, W, H):
+    assert W * 480 == H * 720, "slot's art is drawn for a 3:2 screen"
+    k = H / 480.0
+    op = lambda n: Image.open(os.path.join(sdir, n)).convert("RGBA")
+    pack.image24("sl_wood", op("background_default.png").resize((W, H), Image.LANCZOS))
+    for name, src in (("sl_back", "slot_back_dark.png"), ("sl_front", "slot_front_dark.png")):
+        pack.image(name, dither565(op(src).resize((W, round(58 * k)), Image.LANCZOS)))
+    shell = tint(op("gba_neutral.png"), SHELL_RGB).resize((round(360 * k), round(212 * k)), Image.LANCZOS)
+    pack.image("sl_shell", dither565(shell))
+    for name in ("insert", "eject"):
+        with open(os.path.join(sdir, name + ".pcm"), "rb") as f:
+            pack.add("sn_" + name, T_SOUND, 0, 0, f.read())
 
 
 # the in-game menu's own small pack: it is loaded while a game runs, when the menu's pack is gone

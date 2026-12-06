@@ -136,10 +136,18 @@ python3 tools/cheats/build_cheats.py out/sdcard out/cheats-cache ||
 if [ -f "$THEMES_DIR/current/layout" ]; then
 	echo ">> Building the Current theme's packs"
 	for size in 960x640 960x720 1280x960; do
+		# pure-advance's LK (PA_SLOT=1, from build_konkr_kpa.sh; the KPA's screen): the cart shelf's
+		# art and sounds, slot's (tools/pure_advance/slot). The other 960x640 LKs have no shelf.
+		SLOT_ARGS=()
+		[ "$size" = 960x640 ] && [ "${PA_SLOT:-}" = 1 ] && SLOT_ARGS=(--slot tools/pure_advance/slot)
 		python3 tools/ayaneo/pico_current/build_pack.py "$size" "out/sdcard/gammaos/current-$size.pack" \
 			--igm "out/sdcard/gammaos/current-igm-$size.pack" \
-			"${THEME_ARGS[@]}" || exit 1
+			"${THEME_ARGS[@]}" "${SLOT_ARGS[@]}" || exit 1
 	done
+	if [ "${PA_SLOT:-}" = 1 ]; then	# slot's art and sounds ship with their licence
+		mkdir -p out/sdcard/licences/slot
+		cp tools/pure_advance/slot/COPYING tools/pure_advance/slot/README.md out/sdcard/licences/slot/ || exit 1
+	fi
 fi
 # Game names in any script: the glyphs past the menu fonts' own, drawn once at a master size that the
 # LK scales to each font that shows names (tools/ayaneo/pico_current/build_names.py)
