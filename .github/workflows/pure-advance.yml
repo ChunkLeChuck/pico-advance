@@ -1,0 +1,42 @@
+name: Build pure-advance (KONKR Pocket Advance)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          # The bundled LK gcc is a Python wrapper (/usr/bin/python); its logo tools are 32-bit x86.
+          # The cores build with arm-none-eabi-gcc and newlib; the card tools use PIL, numpy,
+          # fontTools and cairosvg.
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y make python3 python-is-python3 openssl \
+            libc6:i386 lib32z1 lib32stdc++6 \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi \
+            python3-pil python3-numpy python3-fonttools python3-cairosvg
+
+      - name: Build and sign
+        run: ./build_konkr_kpa.sh
+
+      - name: Upload the signed LK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lk_a_kpa_signed
+          path: out/lk_a_kpa_signed.img
+          if-no-files-found: error
+
+      - name: Upload the SD card template
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdcard
+          path: out/sdcard
+          if-no-files-found: error
