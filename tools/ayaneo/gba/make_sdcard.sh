@@ -46,9 +46,11 @@ python3 tools/ayaneo/snes/pack_snes.py "$SNES_ASSETS" out/snes_pack.bin \
 
 echo ">> Building the SD card template (out/sdcard)"
 CORE_ARGS=()
-for spec in armgba-pico:armGBA-pico gpsp-pico:gpsp-pico gambatte-pico:gambatte-pico \
-	    snes9x-pico:snes9x-pico armsnes-pico:armSNES-pico genesis-plus-gx-pico:genesis-plus-gx-pico \
-	    armnes-pico:armNES-pico; do
+CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico gambatte-pico:gambatte-pico snes9x-pico:snes9x-pico
+	    armsnes-pico:armSNES-pico genesis-plus-gx-pico:genesis-plus-gx-pico armnes-pico:armNES-pico"
+# pure-advance's LK (PA_SLOT=1) plays only GBA games: only the two GBA cores
+[ "${PA_SLOT:-}" = 1 ] && CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico"
+for spec in $CORE_SPECS; do
 	name="${spec%%:*}"; dir="${spec#*:}"
 	if [ -n "$CORE_REPOS" ]; then
 		repo="$CORE_REPOS/$dir"
@@ -89,8 +91,10 @@ for spec in armgba-pico:armGBA-pico gpsp-pico:gpsp-pico gambatte-pico:gambatte-p
 	fi
 done
 # RetroAchievements (cores/ra-pico): in this tree, not a submodule; built from its sources each time
-# (rcheevos comes from cores/armNES-pico, fetched above)
-if (cd "$ROOT/cores/ra-pico" && ./build.sh >/dev/null 2>&1); then
+# (rcheevos comes from cores/armNES-pico, fetched above). Not for pure-advance: it has no Wi-Fi.
+if [ "${PA_SLOT:-}" = 1 ]; then
+	:
+elif (cd "$ROOT/cores/ra-pico" && ./build.sh >/dev/null 2>&1); then
 	CORE_ARGS+=(--core "ra-pico=$ROOT/cores/ra-pico/out/ra-pico.blob")
 else
 	echo "!! ra-pico: build.sh failed (run it in cores/ra-pico to see why)" >&2
