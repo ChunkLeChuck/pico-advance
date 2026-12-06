@@ -64,6 +64,7 @@ The shelf wraps round: after the last game comes the first.
 | First menu of a power on | | focus on the last game played, else the first game |
 | Empty card | | the empty slot and "No games on the card" |
 
-Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC.
+Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC by
+`tools/pure_advance/make_labels.py` from the label scans on slot's art server.
 A cart without one shows its name on a plain label. Art of another shape (a 224 x 224 cover) is
 fitted inside the label, its shape kept.
