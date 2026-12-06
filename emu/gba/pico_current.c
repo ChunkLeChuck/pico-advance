@@ -3846,15 +3846,19 @@ static const char *pg_value(int i, char *buf)
 }
 static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
 {
-	enum { BX = 48, BY = 22, BW = 144, BH = 113 };
+	enum { BX = 48, BW = 144 };
 	static uint32_t s_sig;
-	char vb[8][96];
-	const char *val[8];
+	char vb[9][96];
+	const char *val[9];
 	int n = igm_lines(G.page, s_igm_ln), sel = G.sel[G.page], i, up = G.show >= .5f;
 	int blink = ((gpt4_get_current_tick() / 6500000u) & 1u) == 0, dim = (int)(128 * igm_ease(G.show));
 	int toast = G.toast[0] && G.toast_t < 2.2f;
+	int P, BH, BY;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 for more */
 	uint32_t sig = 2166136261u;
-	if (n > 8) n = 8;	/* pure-advance's page has seven */
+	if (n > 9) n = 9;	/* pure-advance's page has nine */
+	P = n <= 7 ? 13 : 11;
+	BH = 25 + n * P - (P - 7) / 2;	/* the last focus band ends above the bottom bevel */
+	BY = (160 - BH) / 2 - 4;	/* a little high: the note's label fits under it */
 	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
 		const char *v = val[i] = pg_value(i, vb[i]);
 		for (; v && *v; v++) sig = (sig ^ (uint8_t)*v) * 16777619u;
@@ -3883,10 +3887,10 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	for (i = 0; i < n; i++) {
 		const igm_line *l = &s_igm_ln[i];
 		const char *v = val[i];
-		int ry = BY + 22 + i * 13, f = i == sel, right = BX + BW - 8;
+		int ry = BY + 22 + i * P, f = i == sel, right = BX + BW - 8;
 		int arrows = f && v && (l->kind == IGM_VALUE || ((l->item == G.c->save_item || l->item == G.c->load_item) && G.c->slot_item >= 0));
 		int len = v ? (int)strlen(v) : 0;
-		if (f) pg_rect(BX + 4, ry - 3, BW - 8, 13, PG_FOCUS);
+		if (f) pg_rect(BX + 4, ry - (P - 7) / 2, BW - 8, P, PG_FOCUS);
 		if (f && blink) pg_text(">", BX + 7, ry, PG_INDIGO, 1);
 		pg_text(l->label ? l->label : "", BX + 15, ry, PG_INK, 1);
 		if (!v) continue;

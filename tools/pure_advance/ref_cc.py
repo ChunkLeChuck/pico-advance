@@ -16,7 +16,7 @@ may differ in the last bit and so round a value that sits on a .5 boundary apart
 of 1 is counted and allowed up to --max-off-by-one entries; any larger difference fails.
 --transpose uses each matrix the wrong way round, for the negative control (must fail).
 --same-as OTHER.c only checks that both files hold the same tables once inflated (the deflated
-bytes may differ between zlib versions).
+bytes may differ between zlib versions), and the same ghosting tables (pa_lin20, pa_mid20).
 
 usage: python3 ref_cc.py emu/gba/pa_cc_lut.c [--transpose] [--max-off-by-one N] [--same-as OTHER.c]
 """
@@ -53,10 +53,18 @@ def tables(path):
     return got
 
 
+def words(path):
+    """the ghosting's linear light tables (pa_lin20, pa_mid20), as lists"""
+    text = open(path).read()
+    return [[int(w) for w in re.findall(r"\d+", re.search(r"%s\[\d+\] = \{(.*?)\};" % name, text, re.S).group(1))]
+            for name in ("pa_lin20", "pa_mid20")]
+
+
 def main():
     path = sys.argv[1]
     if "--same-as" in sys.argv:
-        same = tables(path) == tables(sys.argv[sys.argv.index("--same-as") + 1])
+        other = sys.argv[sys.argv.index("--same-as") + 1]
+        same = tables(path) == tables(other) and words(path) == words(other)
         print("the same tables" if same else "the tables differ")
         sys.exit(0 if same else 1)
     transpose = "--transpose" in sys.argv

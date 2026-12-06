@@ -758,6 +758,7 @@ static void __attribute__((unused)) pico_view_of(int sys, int mode, unsigned asp
 }
 #if AYANEO_ROT
 #include "../../../emu/gba/pa_cc.h"
+#include "../../../emu/gba/pa_lcd.h"
 /* pure-advance: the GBA colour table for the one ayaneo_rsz_present call ayaneo_gbc_show_frame
  * makes (0 at any other time: the other systems keep their own colour) */
 static const unsigned int *s_pa_lut;
@@ -2737,17 +2738,22 @@ static void lcd_filter_prescale(unsigned int *vbuf, unsigned fbpitch, const unsi
  * from the table to the layer. The LCD filters are the ones above, as factors in 1/256 (256 = x1,
  * so a part of the picture no filter dims keeps its exact colour): 1-3 dim the last sub column
  * and / or sub row to half, as the C row writer in ayaneo_rsz_present; 4 and 5 are LCD1x / LCD3x
- * from lcd_filter_tables. */
+ * from lcd_filter_tables; PA_GRID_SP and PA_GRID_AGB are the GBA screen's own grid (pa_lcd.c). */
 static unsigned short s_pa_m[8][8][3];
 static unsigned s_pa_key;
 static unsigned int s_pa_row[1024];
 static void pa_mask_tables(int filt, unsigned ph, unsigned pv, int turned)
 {
-	unsigned key = 0x80000000u | ((unsigned)filt << 24) | (ph << 16) | (pv << 8) | (unsigned)turned, j, k, c;
+	unsigned key = 0x80000000u | ((unsigned)filt << 24) | (ph << 16) | (pv << 8) | (unsigned)turned |
+		       (g_rot_ccw ? 2u : 0u), j, k, c;
 	const int dim_col = (filt == 2 || filt == 3) || (turned && filt == 1);   /* grid, or turned scanlines */
 	const int dim_row = (filt == 2 || filt == 3) || (!turned && filt == 1);  /* grid, or upright scanlines */
 	if (key == s_pa_key) return;
 	s_pa_key = key;
+	if (filt == PA_GRID_SP || filt == PA_GRID_AGB) {
+		pa_grid_mask(filt == PA_GRID_AGB, turned ? (g_rot_ccw ? 2 : 1) : 0, ph, pv, s_pa_m);
+		return;
+	}
 	if (filt >= 4) lcd_filter_tables(filt, ph, pv, turned);
 	for (j = 0; j < 8u; j++)
 		for (k = 0; k < 8u; k++)
@@ -2767,12 +2773,29 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 	extern void pa_prescale_row_neon(const unsigned int *src, unsigned sw, unsigned int *dst, unsigned fbpitch,
 					 unsigned ph, unsigned pv, const unsigned short (*mtab)[8][3]);
 	unsigned y, x, j, k;
+	unsigned int *gh = 0;
+	unsigned ga = 0;
+	int greset = 0;
 	pa_mask_tables(filt, ph, pv, turned);
+#if defined(PURE_ADVANCE)
+	{	/* the ghosting: what each pixel showed, from the last frame on; a new picture size, or a
+		 * break of a quarter second (the shelf, a menu, a load), starts it again from this frame */
+		extern int ayaneo_get_ghosting(void), ayaneo_get_color_correct(void);
+		static unsigned s_gh_n, s_gh_tick;
+		unsigned now = gpt4_get_current_tick();
+		if (ayaneo_get_ghosting() && (gh = pa_ghost_hist(sw * sh)) != 0) {
+			greset = s_gh_n != sw * sh || now - s_gh_tick > 13000000u / 4u;
+			s_gh_n = sw * sh; s_gh_tick = now;
+			ga = ayaneo_get_color_correct() ? PA_GHOST_AGB : PA_GHOST_SP;
+		} else s_gh_n = 0;
+	}
+#endif
 	for (y = 0; y < sh; y++) {
 		const unsigned short *srow = pix + y * spitch_px;
 		unsigned int *drow = vbuf + (y * pv) * fbpitch;
 		for (x = 0; x < sw; x++)
 			s_pa_row[x] = s_pa_lut[pa_cc_index(srow[x])];
+		if (gh) pa_ghost_row(s_pa_row, sw, gh + y * sw * 3u, ga, greset);
 		if (ph <= 4u) {
 			pa_prescale_row_neon(s_pa_row, sw, drow, fbpitch, ph, pv, (const unsigned short (*)[8][3])s_pa_m);
 			continue;
@@ -3029,8 +3052,13 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 	 * factor tables (lcd_filter_prescale below). */
 #if AYANEO_ROT
 	if (s_pa_lut && !onscreen && sw <= 1024u && ph <= 8u && pv <= 8u) {
-		pa_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, (filt >= 0 && filt <= 5) ? filt : 0,
-			    PICO_TURN ? 1 : 0);
+		int pf = (filt >= 0 && filt <= 5) ? filt : 0;
+#if defined(PURE_ADVANCE)
+		/* Grid On (any saved filter) is the GBA screen's own grid, the SP's or the GBA's as the Screen row */
+		extern int ayaneo_get_color_correct(void);
+		if (pf) pf = ayaneo_get_color_correct() ? PA_GRID_AGB : PA_GRID_SP;
+#endif
+		pa_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, pf, PICO_TURN ? 1 : 0);
 	} else
 	if (onscreen) {
 		screen_filter_render(vbuf, fbpitch, pix, sw, sh, spitch_px, dw, dh, filt, cc_lut, PICO_TURN ? 1 : 0);

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates emu/gba/pa_cc_lut.c: the GBA screen colour tables of pure-advance.
+"""Generates emu/gba/pa_cc_lut.c: the GBA screen colour tables of pure-advance (and the ghosting's
+linear light tables, gamma_tables below).
 
 Pokefan531's measured LCD colour profiles (libretro slang-shaders, handheld/shaders/color, public
 domain), sRGB profile, Screen Darkness 0:
@@ -22,6 +23,7 @@ ARGB8888 table the game path reads (pa_cc.c).
 
 usage: python3 tools/pure_advance/gen_cc_lut.py [out.c]   (default emu/gba/pa_cc_lut.c)
 """
+import math
 import os
 import sys
 import zlib
@@ -67,6 +69,24 @@ def c_array(name, data):
     return "\n".join(lines)
 
 
+def gamma_tables():
+    """The ghosting's linear light (pa_lcd.c), in 1/2^20: each 8 bit level's, and the value between
+    level n and n + 1 (where a linear value turns into the next level)."""
+    lin = [int(math.floor((v / 255.0) ** GAMMA * (1 << 20) + 0.5)) for v in range(256)]
+    mid = [int(math.floor(((n + 0.5) / 255.0) ** GAMMA * (1 << 20) + 0.5)) for n in range(255)]
+    for v in range(256):	# every level's own value turns back into it
+        assert (v == 0 or mid[v - 1] <= lin[v]) and (v == 255 or lin[v] < mid[v]), v
+    return lin, mid
+
+
+def c_words(name, words):
+    lines = [f"const unsigned int {name}[{len(words)}] = {{"]
+    for i in range(0, len(words), 12):
+        lines.append(" " + ",".join(str(w) for w in words[i:i + 12]) + ",")
+    lines.append("};")
+    return "\n".join(lines)
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "emu", "gba", "pa_cc_lut.c")
@@ -84,6 +104,11 @@ def main():
         parts.append(f"const unsigned int pa_cc_{name}_zlen = {len(z)};")
         parts.append("")
         print(f"{name}: {len(raw)} bytes -> {len(z)} deflated; white {tuple(t[32767])} black {tuple(t[0])}")
+    lin, mid = gamma_tables()
+    parts.append("/* the ghosting's linear light (pa_lcd.c): (v / 255)^2.2 and ((n + 0.5) / 255)^2.2, in 1/2^20 */")
+    parts.append(c_words("pa_lin20", lin))
+    parts.append(c_words("pa_mid20", mid))
+    parts.append("")
     with open(out, "w", newline="\n") as f:
         f.write("\n".join(parts))
 

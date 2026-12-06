@@ -1803,7 +1803,11 @@ unsigned menu_keys(void)	/* exported for gba_menu.c (carousel) */
 #endif
 enum {
 	MI_BRIGHT, MI_VOLUME, MI_FILTER, MI_ASPECT, MI_COLORCORRECT, MI_LOADBOOT, MI_RESUME, MI_BOOTROW, MI_SKIPINTRO,
-	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORE, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3, MI_COUNT
+	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORE, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
+#if defined(PURE_ADVANCE)
+	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
+#endif
+	MI_COUNT
 };
 #define GBA_OD_MENU_MAX 1   /* overdrive is On/Off (On = tuned halo-free profile; live-poke via `oem od:`) */
 
@@ -1824,7 +1828,12 @@ static const char *menu_value(int item, char *buf)
 	switch (item) {
 	case MI_BRIGHT:   p = mi_putu(p, (unsigned)ayaneo_brightness_pct()); p = mi_puts(p, "%"); break;
 	case MI_VOLUME:   p = mi_putu(p, (unsigned)ayaneo_gbc_audio_get_volume()); p = mi_puts(p, "%"); break;
+#if defined(PURE_ADVANCE)   /* Grid: the GBA screen's own (emu/gba/pa_lcd.c) */
+	case MI_FILTER:   p = mi_puts(p, ayaneo_get_lcd_filter_core(1) ? "On" : "Off"); break;
+	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); p = mi_puts(p, ayaneo_get_ghosting() ? "On" : "Off"); } break;
+#else
 	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
+#endif
 #if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the screen profiles of emu/gba/pa_cc.c */
 	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "GBA" : "GBA SP"); break;
 #else
@@ -1928,7 +1937,12 @@ static const char *menu_label(int item)
 	switch (item) {
 	case MI_BRIGHT:    return "Brightness";
 	case MI_VOLUME:    return "Volume";
+#if defined(PURE_ADVANCE)
+	case MI_FILTER:    return "Grid";
+	case MI_GHOST:     return "Ghosting";
+#else
 	case MI_FILTER:    return "LCD Filter";
+#endif
 #if defined(KONKR_KPA) || defined(KONKR_BLOCK)
 	case MI_COLORCORRECT: return "Screen";
 #else
@@ -1985,7 +1999,13 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	switch (item) {
 	case MI_BRIGHT:   if (dir) ayaneo_brightness_step(dir); else changed = 0; break;
 	case MI_VOLUME:   if (dir) ayaneo_gbc_audio_volume_step(dir); else changed = 0; break;
+#if defined(PURE_ADVANCE)   /* Grid On / Off (2: the saved filter value pico_disp.inc reads as On) */
+	case MI_FILTER:   if (dir || act) { ayaneo_set_lcd_filter_core(1, ayaneo_get_lcd_filter_core(1) ? 0 : 2); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
+	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); extern void ayaneo_set_ghosting(int v);
+			    if (dir || act) ayaneo_set_ghosting(!ayaneo_get_ghosting()); else changed = 0; } break;
+#else
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
+#endif
 	case MI_COLORCORRECT: if (dir || act) {
 		ayaneo_set_color_correct(!ayaneo_get_color_correct());
 #if defined(PURE_ADVANCE)
@@ -2167,7 +2187,8 @@ static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
 #if defined(PURE_ADVANCE)
 	/* one page, no settings; Resume is the menu's own first row (pico_current.c) */
-	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_BRIGHT, IGM_TOP, IGM_VALUE },
+	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_FILTER, IGM_TOP, IGM_VALUE }, { MI_GHOST, IGM_TOP, IGM_VALUE },
+	{ MI_BRIGHT, IGM_TOP, IGM_VALUE },
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
 #else

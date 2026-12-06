@@ -66,6 +66,7 @@ static volatile int s_lcd_filter[3] = { 0, 0, 0 };	/* per core [0]=SNES [1]=GBA 
  * is unchanged and old blobs (those bits 0) read back as Pixel. */
 extern volatile int g_gba_aspect, g_gbc_aspect;
 static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, 0 GBA SP AGS-101, 1 GBA AGB-001 (emu/gba/pa_cc.c); else colour correction on/off */
+static volatile int s_ghosting = 0;		/* pure-advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194] */
 static volatile int s_dark_filter = 0;		/* 0-5 dark filter level */
 #if defined(KONKR_BLOCK)
 static volatile int s_skip_gba_intro = 1;	/* skip the GBA BIOS boot-logo intro (SD flow); the Block skips it by default */
@@ -254,7 +255,7 @@ unsigned ayaneo_scale_ratio_x1000(int sys)
 	else ayaneo_scale_custom(sys, &w, &h);
 	return w * 1000u / h;
 }
-/* the settings block's length: 192 bytes up to the fast forward cap, Big Core's two and two spare,
+/* the settings block's length: 192 bytes up to the fast forward cap, Big Core's two, the ghosting's one and one spare,
  * then four per system for the picture scaling. A card written before is shorter and keeps the
  * defaults for what it lacks; a build from before reads the part of a longer one it knows. */
 #define AYANEO_SET_LEN 216
@@ -279,6 +280,7 @@ static void resume_fields_write(unsigned char *b)
 	b[191] = (unsigned char)(0x80u | (unsigned)s_ff_cap);   /* 0 Unlimited, 2..10 */
 	b[192] = (unsigned char)(0x80u | (s_bigcore_mask & 0x1Fu));   /* bit 7: written */
 	b[193] = s_bigcore_mhz10;
+	b[194] = (unsigned char)(0x80u | (s_ghosting ? 1u : 0u));   /* bit 7: written */
 	for (i = 0; i < 5u; i++) {   /* bit 7 of the first byte: written */
 		b[196 + i * 4] = (unsigned char)(0x80u | (s_scale[i].ratio & 15u));
 		b[197 + i * 4] = (unsigned char)((s_scale[i].whole & 3u) | (s_scale[i].onscreen ? 4u : 0u));
@@ -317,6 +319,7 @@ static void resume_fields_read(const unsigned char *b, int len)
 		if (len >= 192 && (b[191] & 0x80u)) ayaneo_set_ff_cap(b[191] & 0x7f);
 	}
 	if (len >= 194 && (b[192] & 0x80u)) { s_bigcore_mask = b[192] & 0x1Fu; s_bigcore_mhz10 = b[193]; }
+	if (len >= 195 && (b[194] & 0x80u)) s_ghosting = b[194] & 1u;
 	if (len >= 216) {
 		int k;
 		for (k = 0; k < 5; k++) {
@@ -418,6 +421,8 @@ int ayaneo_get_lcd_filter_core(int c)      { if (c < 0 || c > 2) c = 0; return s
 void ayaneo_set_lcd_filter_core(int c, int v) { if (c < 0 || c > 2) c = 0; s_lcd_filter[c] = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_color_correct(void)  { return s_color_correct; }
 void ayaneo_set_color_correct(int v){ s_color_correct = v ? 1 : 0; }
+int ayaneo_get_ghosting(void)       { return s_ghosting; }
+void ayaneo_set_ghosting(int v)     { s_ghosting = v ? 1 : 0; }
 int ayaneo_get_dark_filter(void)    { return s_dark_filter; }
 void ayaneo_set_dark_filter(int v)  { s_dark_filter = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_mute_bios(void)      { return s_mute_bios; }
