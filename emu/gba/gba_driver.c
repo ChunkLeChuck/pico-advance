@@ -114,6 +114,7 @@ extern int  ayaneo_boot_audio_active(void);
 extern void ayaneo_gbc_audio_init(void);
 extern void ayaneo_gbc_audio_set_volume(int v);
 extern int  ayaneo_gbc_audio_get_volume(void);
+extern int  ayaneo_gbc_audio_volume_step(int dir);   /* one step of the wheel or a menu, the new level */
 extern void ayaneo_gbc_audio_pause(int on);
 extern void ayaneo_gbc_audio_shutdown(void);
 void ayaneo_power_off_now(void);
@@ -495,9 +496,7 @@ static void poll_volume(void)
 			ayaneo_gbc_osd_show(2, pct);
 			s_sel_modifier = 1;
 		} else {
-			int v = ayaneo_gbc_audio_get_volume() + dir * 5;
-			ayaneo_gbc_audio_set_volume(v);
-			ayaneo_gbc_osd_show(1, ayaneo_gbc_audio_get_volume());
+			ayaneo_gbc_osd_show(1, ayaneo_gbc_audio_volume_step(dir));
 		}
 		/* Defer the persist. ayaneo_settings_save() does a card (FAT) write
 		 * that stalls this loop for many ms; done inline on
@@ -1982,7 +1981,7 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	status[0] = 0;
 	switch (item) {
 	case MI_BRIGHT:   if (dir) ayaneo_brightness_step(dir); else changed = 0; break;
-	case MI_VOLUME:   if (dir) ayaneo_gbc_audio_set_volume(ayaneo_gbc_audio_get_volume() + dir * 5); else changed = 0; break;
+	case MI_VOLUME:   if (dir) ayaneo_gbc_audio_volume_step(dir); else changed = 0; break;
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 	case MI_COLORCORRECT: if (dir || act) ayaneo_set_color_correct(!ayaneo_get_color_correct()); else changed = 0; break;
 	case MI_STROBE:   if (dir) ayaneo_set_strobe((ayaneo_get_strobe() + dir + 4) % 4); else if (act) ayaneo_set_strobe((ayaneo_get_strobe() + 1) % 4); else changed = 0; break;
@@ -3821,7 +3820,7 @@ static int emu_thread(void *arg)
 					 * OSD over the logo; saved once the intro ends */
 					int dir = ayaneo_volume_dir();
 					if (dir) {
-						ayaneo_gbc_audio_set_volume(ayaneo_gbc_audio_get_volume() + dir * 5);
+						ayaneo_gbc_audio_volume_step(dir);
 						intro_vol = 1;
 					}
 				}

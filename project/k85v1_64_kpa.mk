@@ -13,6 +13,9 @@ AYANEO_GBA_SD := yes
 # no longer reads or writes; the LK owns only lk_a on the eMMC). AYANEO_RAINBOW_BOOT stays on: it
 # also carries the emulator display code; the animation itself is compiled out of the SD build.
 AYANEO_BOOT_AUDIO := no
+# The first volume: the level is in 0.6 dB units (ayaneo_settings.inc AYANEO_VOL_DB10), so 80 is
+# -12 dB (the base's 40 would be -36 dB)
+AYANEO_AUDIO_VOLUME := 80
 
 include project/k85v1_64.mk
 

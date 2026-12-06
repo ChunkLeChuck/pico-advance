@@ -10,7 +10,7 @@
 extern int  ayaneo_brightness_pct(void);
 extern void ayaneo_brightness_step(int dir);
 extern int  ayaneo_gbc_audio_get_volume(void);
-extern void ayaneo_gbc_audio_set_volume(int v);
+extern int  ayaneo_gbc_audio_volume_step(int dir);
 extern int  ayaneo_get_strobe(void);
 extern void ayaneo_set_strobe(int v);
 extern const char *ayaneo_strobe_name(int v);
@@ -112,12 +112,10 @@ int pico_set_change(int id, int dir, int act)
 		if (!dir) return 0;
 		ayaneo_brightness_step(dir);
 		break;
-	case PS_VOLUME: {
-		int v = ayaneo_gbc_audio_get_volume() + dir * 5;
+	case PS_VOLUME:
 		if (!dir) return 0;
-		ayaneo_gbc_audio_set_volume(v < 0 ? 0 : v > 100 ? 100 : v);
+		ayaneo_gbc_audio_volume_step(dir);
 		break;
-	}
 	case PS_BFI:
 		if (!flip) return 0;
 		ayaneo_set_strobe((ayaneo_get_strobe() + (dir ? dir : 1) + 4) % 4);

@@ -482,8 +482,8 @@ static void mt6359_hp_mute_ramp(void)
 }
 
 /*
- * Scale the decoded PCM by the configured volume (0-100%). Linear, in place,
- * on the 16-bit stereo buffer. vol>=100 is a no-op (leaves it full-scale).
+ * Scale the decoded PCM by the configured volume (0-100), on the level's dB scale
+ * (AYANEO_VOL_DB10), in place on the 16-bit stereo buffer. vol>=100 is a no-op.
  */
 static void apply_volume(unsigned int pcm_bytes, unsigned int vol)
 {
@@ -493,9 +493,9 @@ static void apply_volume(unsigned int pcm_bytes, unsigned int vol)
 
 	if (vol >= 100)
 		return;
-	q = vol * 256u / 100u;			/* 8.8 fixed-point gain */
+	q = vol_q16(AYANEO_VOL_DB10((int)vol));	/* out of 65536 */
 	for (i = 0; i < n; i++)
-		s[i] = (short)((s[i] * (int)q) >> 8);
+		s[i] = (short)((s[i] * (int)q) >> 16);
 }
 
 /*
@@ -787,8 +787,8 @@ extern S32 mt_set_gpio_pull_enable(u32 pin, u32 en);
 extern S32 mt_set_gpio_pull_select(u32 pin, u32 sel);
 
 /* HP analog volume (ZCD_CON2 index): idx0 = +8dB, 1dB/step, idx9 = -1dB (stock 100%
- * ceiling), idx30 = -22dB, idx31 = mute. We never go above idx9 and keep a quiet
- * floor for earbuds; the user's 0..100 software volume maps onto this range (note 3). */
+ * ceiling), idx30 = -22dB, idx31 = mute. We never go above idx9; once up, the driver
+ * sits at idx9 and the software volume does the rest (jack_hp_codec_up). */
 #define JACK_HP_IDX_CEIL	9	/* loudest we allow: stock 100% = -1 dB */
 #define JACK_HP_IDX_FLOOR	30	/* quietest active step: -22 dB */
 #define JACK_HP_IDX_MUTE	0x1f	/* -40 dB, mute */
@@ -841,18 +841,6 @@ int jack_plugged(void)
 	return s_jack_last;
 }
 
-/* map the 0..100 software volume onto the HP analog index, idx9 as the ceiling. */
-static int jack_hp_idx_for_vol(int vol)
-{
-	int idx;
-	if (vol < 0) vol = 0;
-	if (vol > 100) vol = 100;
-	idx = JACK_HP_IDX_CEIL + (100 - vol) * (JACK_HP_IDX_FLOOR - JACK_HP_IDX_CEIL) / 100;
-	if (idx < JACK_HP_IDX_CEIL) idx = JACK_HP_IDX_CEIL;
-	if (idx > JACK_HP_IDX_FLOOR) idx = JACK_HP_IDX_FLOOR;
-	return idx;
-}
-
 /* HP output pull-down to VCM: on clamps (0 -> 7), off releases (7 -> 0). Konkr's
  * copy; the file's hp_pull_down_* early-return on Konkr so the jack path has its own. */
 static void jack_hp_pull_down(int on)
@@ -887,11 +875,13 @@ static void jack_hp_vol_ramp_to(int target)
  * Bring the MT6359 headphone driver up from the main DAC, ramped so there is no
  * click (note: "MT6359 HP power up"). Adapted from the file's non-Konkr mt6359_hp_on
  * body: same codec front-end + driver writes, but it starts with the volume preset
- * at -22 dB (idx30) and ramps up to the level mapped from the software volume.
+ * at -22 dB (idx30) and ramps up to the ceiling (idx9).
  */
 static void jack_hp_codec_up(void)
 {
-	int target = jack_hp_idx_for_vol(s_gbc_vol);
+	int target = JACK_HP_IDX_CEIL;	/* the analog stage at its ceiling: the streams take the whole
+					 * volume curve on both routes, so what is in the ring is
+					 * right for either one when the route changes */
 
 	mt6359_dl_common_on();			/* supplies, clocks, NCP, AFE DL, DL LDO rails */
 
@@ -1138,8 +1128,7 @@ void jack_detect_init(void)
 /*
  * Throttled poll hook from the audio submit path. Cheap when nothing changed (one
  * comparator read every ~100 ms). On a confirmed plug change it does the accdet
- * housekeeping and switches the route; while on headphones it also eases the analog
- * gain one step towards the level mapped from the current software volume.
+ * housekeeping and switches the route.
  */
 void jack_poll(void)
 {
@@ -1158,15 +1147,6 @@ void jack_poll(void)
 	if (p >= 0 && p != s_jack_route) {
 		jack_eint_after_change(p);
 		jack_route(p);
-		return;
-	}
-	if (s_jack_route == 1) {
-		int want = jack_hp_idx_for_vol(s_gbc_vol);
-		if (want != s_jack_hp_cur_idx) {
-			s_jack_hp_cur_idx += (want > s_jack_hp_cur_idx) ? 1 : -1;
-			pmic_rmw(MT6359_ZCD_CON2, JACK_ZCD_MASK,
-				 ((unsigned)s_jack_hp_cur_idx << 7) | (unsigned)s_jack_hp_cur_idx);
-		}
 	}
 }
 

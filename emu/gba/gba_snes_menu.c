@@ -235,6 +235,7 @@ extern void mt_power_off(void);
  * write does not stall the loop (mirror of gba_driver.c poll_volume). */
 extern int  ayaneo_gbc_audio_get_volume(void);
 extern void ayaneo_gbc_audio_set_volume(int v);
+extern int  ayaneo_gbc_audio_volume_step(int dir);
 extern int  ayaneo_brightness_step(int dir);
 extern int  ayaneo_brightness_pct(void);
 extern int  mtk_detect_key(unsigned short key);   /* HW keycode: 0x11 vol+, 0x00 vol- */
@@ -315,10 +316,8 @@ static void menu_av_poll(void)
 			s_av_kind = 2;
 			s_av_pct = ayaneo_brightness_step(dir);
 		} else {
-			int v = ayaneo_gbc_audio_get_volume() + dir * 5;
-			ayaneo_gbc_audio_set_volume(v);
 			s_av_kind = 1;
-			s_av_pct = ayaneo_gbc_audio_get_volume();   /* clamped 0..100 */
+			s_av_pct = ayaneo_gbc_audio_volume_step(dir);   /* clamped 0..100 */
 		}
 		if (s_av_pct < 0) s_av_pct = 0; else if (s_av_pct > 100) s_av_pct = 100;
 		s_av_until = gpt4_get_current_tick() + 19500000u;   /* ~1.5s */

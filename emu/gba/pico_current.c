@@ -42,6 +42,16 @@
 #else
 #define HOME_LINK 0                 /* pure-advance: the cart shelf and Settings (Select) */
 #endif
+/* the headers' name, in two weights, after the logo (BRAND_DX: its room, 0 with none) */
+#if defined(PURE_ADVANCE)
+#define BRAND_NAME "Pico"
+#define BRAND_SUB  "Advance"
+#define BRAND_DX   0
+#else
+#define BRAND_NAME "GammaOS"
+#define BRAND_SUB  "Pico"
+#define BRAND_DX   U(31)
+#endif
 #include "fat_ro.h"
 #include "fat_wr.h"
 #include "pico_i18n.h"          /* tr(): the menus' languages */
@@ -1188,10 +1198,10 @@ static void header(const char *realm)
 #else
 	int x = U(s_p), w, r, chg = S.chg, pct = S.batt, clock_x = U(s_uw - s_p);
 #endif
-	draw_mask(&A.gamma, x, U(28), C_INK, 256);
-	w = text(&A.brand, x + U(31), U(47), "GammaOS", C_INK, 256, 0, 0, 0);
-	w = x + U(31) + w + U(8);
-	w += text(&A.sub, w, U(47), "Pico", C_MUTED, 256, 0, 0, 0);
+	if (BRAND_DX) draw_mask(&A.gamma, x, U(28), C_INK, 256);
+	w = text(&A.brand, x + BRAND_DX, U(47), BRAND_NAME, C_INK, 256, 0, 0, 0);
+	w = x + BRAND_DX + w + U(8);
+	w += text(&A.sub, w, U(47), BRAND_SUB, C_MUTED, 256, 0, 0, 0);
 	fill(w + U(14), U(31), 1, U(17), C_MUTED, 115);
 	text(&A.realm, w + U(32), U(46), tr(realm), C_MUTED, 256, 0, 0, 0);
 	if (pct >= 0) {	/* the battery: an outline, its level, the percent */
@@ -1520,7 +1530,7 @@ static void home_settings(void)
 		text_fit(&A.lib, U(s_p), U(mid + 178), t, C_MUTED, 256, U(xx - s_p - 20));
 	} else if (it == SET_ABOUT) {	/* the name, its version, the build and its warning */
 		char t[96];
-		text_fit(&A.dname, U(s_p), U(mid + 141), "GammaOS Pico", C_INK, 256, U(xx - s_p - 20));
+		text_fit(&A.dname, U(s_p), U(mid + 141), BRAND_NAME " " BRAND_SUB, C_INK, 256, U(xx - s_p - 20));
 		snprintf(t, sizeof t, tr("Version %s"), pico_version());
 		text_fit(&A.lib, U(s_p), U(mid + 178), t, C_INK, 256, U(xx - s_p - 20));
 		snprintf(t, sizeof t, tr("Build %s, %s"), pico_commit(), pico_build_day());
@@ -3816,9 +3826,9 @@ static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, 
 	{	/* the header: the brand, the battery */
 		float px = 30;
 		int x = IX(px), w, pct, chg = 0;
-		draw_mask(&G.gamma, x, U(28), C_INK, op);
-		w = text(&G.brand, x + U(31), U(47), "GammaOS", C_INK, op, 0, 0, 0);
-		text(&G.sub, x + U(31) + w + U(7), U(47), "Pico", C_MUTED, op, 0, 0, 0);
+		if (BRAND_DX) draw_mask(&G.gamma, x, U(28), C_INK, op);
+		w = text(&G.brand, x + BRAND_DX, U(47), BRAND_NAME, C_INK, op, 0, 0, 0);
+		text(&G.sub, x + BRAND_DX + w + U(7), U(47), BRAND_SUB, C_MUTED, op, 0, 0, 0);
 		pct = G.batt; chg = G.chg;
 #if defined(PURE_ADVANCE)
 		{	/* the battery is on the LED only: the time alone */
@@ -3971,10 +3981,10 @@ static int link_paint(const struct lui_progress *p)
 	}
 	{	/* the header, as the menu's */
 		int hx = U(x), w;
-		draw_mask(&G.gamma, hx, U(28), C_INK, 256);
-		w = text(&G.brand, hx + U(31), U(47), "GammaOS", C_INK, 256, 0, 0, 0);
-		w = hx + U(31) + w + U(8);
-		w += text(&G.sub, w, U(47), "Pico", C_MUTED, 256, 0, 0, 0);
+		if (BRAND_DX) draw_mask(&G.gamma, hx, U(28), C_INK, 256);
+		w = text(&G.brand, hx + BRAND_DX, U(47), BRAND_NAME, C_INK, 256, 0, 0, 0);
+		w = hx + BRAND_DX + w + U(8);
+		w += text(&G.sub, w, U(47), BRAND_SUB, C_MUTED, 256, 0, 0, 0);
 		fill(w + U(14), U(31), 1, U(17), C_MUTED, 115);
 		text(&G.realm, w + U(32), U(46), p->realm ? p->realm : tr("Link"), C_MUTED, 256, 0, 0, 0);
 	}

@@ -367,6 +367,26 @@ void ayaneo_gbc_audio_set_volume(int v)
 	if (v > 100) v = 100;
 	s_gbc_vol = v;
 }
+/* The level heard: each unit of the 0-100 volume is 0.6 dB, so 100 is full and 2 is -58.8 dB (0 is
+ * silent). A straight line in the level put most of its travel at the loud end, and its lowest step
+ * was still loud. A step of the wheel or a menu is AYANEO_VOL_STEP: 1.2 dB. */
+#define AYANEO_VOL_STEP		2
+#define AYANEO_VOL_DB10(v)	((100 - (v)) * 6)	/* the cut at level v, in tenths of a dB */
+int ayaneo_gbc_audio_volume_step(int dir)
+{
+	ayaneo_gbc_audio_set_volume(s_gbc_vol + dir * AYANEO_VOL_STEP);
+	return s_gbc_vol;
+}
+/* a cut of db10 tenths of a dB as a gain out of 65536 (65536: none); a few dozen steps, once a
+ * buffer */
+static unsigned vol_q16(int db10)
+{
+	unsigned q = 65536u;
+	int k;
+	for (k = db10 / 10; k > 0; k--) q = q * 58409u >> 16;   /* -1 dB: 10^(-1/20) */
+	for (k = db10 % 10; k > 0; k--) q = q * 64786u >> 16;   /* -0.1 dB */
+	return q;
+}
 
 /* apply a backlight level (clamped) to the hardware and remember it */
 static void ayaneo_set_brightness(int level)

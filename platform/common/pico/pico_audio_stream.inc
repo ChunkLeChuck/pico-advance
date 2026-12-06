@@ -8,6 +8,13 @@
 /* is the boot chime still playing? (emulator waits for it before taking over) */
 int ayaneo_boot_audio_active(void) { return s_audio_active; }
 
+/* The streams' gain for volume vol, out of 65536: the level's whole cut (AYANEO_VOL_DB10), the same
+ * on every route. 0 is silent. */
+static unsigned aud_gain(int vol)
+{
+	return vol <= 0 ? 0u : vol_q16(AYANEO_VOL_DB10(vol));
+}
+
 /*
  * Tear the streaming audio down to a clean, cold state (mute -> drain -> amp off
  * -> stop DMA -> park DAC), exactly like the boot chime does when it finishes.
@@ -74,7 +81,7 @@ void ayaneo_gbc_audio_init(void)
 void ayaneo_gbc_audio_submit(const unsigned int *samples, unsigned count)
 {
 	int vol = s_gbc_vol;
-	unsigned q = (vol >= 100) ? 256u : ((unsigned)vol * 256u / 100u);
+	unsigned q = aud_gain(vol);
 	unsigned i;
 
 	unsigned thr;
@@ -105,7 +112,7 @@ void ayaneo_gbc_audio_submit(const unsigned int *samples, unsigned count)
 			or_ = (int)(s_rs_accr / (long long)s_rs_n);
 			s_rs_accl = s_rs_accr = 0;
 			s_rs_n = 0;
-			if (q < 256) { ol = (ol * (int)q) >> 8; or_ = (or_ * (int)q) >> 8; }
+			if (q < 65536u) { ol = (ol * (int)q) >> 16; or_ = (or_ * (int)q) >> 16; }
 			idx = s_gbc_widx & (GBC_RING_FRAMES - 1);
 			s_gbc_ring[idx * 2 + 0] = (short)ol;
 			s_gbc_ring[idx * 2 + 1] = (short)or_;
@@ -194,7 +201,7 @@ void ayaneo_gba_audio_submit(const short *interleaved, unsigned frames)
 {
 	extern volatile unsigned int g_dbg_asub_calls, g_dbg_asub_done, g_dbg_asub_frames;
 	int vol = s_gbc_vol;
-	unsigned q = (vol >= 100) ? 256u : ((unsigned)vol * 256u / 100u);
+	unsigned q = aud_gain(vol);
 	unsigned i;
 
 	if (s_gba_rw_capture) {			/* rewind: divert into the capture buffer, do not ring */
@@ -246,7 +253,7 @@ void ayaneo_gba_audio_submit(const short *interleaved, unsigned frames)
 				int fl = s_ga_pl + (((cl - s_ga_pl) * (int)s_ga_phase) >> 16);
 				int fr = s_ga_pr + (((cr - s_ga_pr) * (int)s_ga_phase) >> 16);
 				unsigned idx = s_gbc_widx & (GBC_RING_FRAMES - 1);
-				if (q < 256) { fl = (fl * (int)q) >> 8; fr = (fr * (int)q) >> 8; }
+				if (q < 65536u) { fl = (fl * (int)q) >> 16; fr = (fr * (int)q) >> 16; }
 				s_gbc_ring[idx * 2 + 0] = (short)fl;
 				s_gbc_ring[idx * 2 + 1] = (short)fr;
 				s_gbc_widx++;
@@ -332,14 +339,14 @@ int ayaneo_menu_audio_room(void)
 void ayaneo_menu_audio_submit(const short *stereo, unsigned frames)
 {
 	int vol = s_gbc_vol;
-	unsigned q = (vol >= 100) ? 256u : ((unsigned)vol * 256u / 100u);
+	unsigned q = aud_gain(vol);
 	unsigned i;
 	if (!s_gbc_audio_on || s_gbc_paused)
 		return;
 	for (i = 0; i < frames; i++) {
 		int l = stereo[i * 2 + 0], r = stereo[i * 2 + 1];
 		unsigned idx = s_gbc_widx & (GBC_RING_FRAMES - 1);
-		if (q < 256) { l = (l * (int)q) >> 8; r = (r * (int)q) >> 8; }
+		if (q < 65536u) { l = (l * (int)q) >> 16; r = (r * (int)q) >> 16; }
 		s_gbc_ring[idx * 2 + 0] = (short)l;
 		s_gbc_ring[idx * 2 + 1] = (short)r;
 		s_gbc_widx++;
@@ -383,7 +390,7 @@ void ayaneo_audio_reverse_flip(void)
 void ayaneo_snes_audio_submit(const short *interleaved, unsigned frames, unsigned src_hz)
 {
 	int vol = s_gbc_vol;
-	unsigned q = (vol >= 100) ? 256u : ((unsigned)vol * 256u / 100u);
+	unsigned q = aud_gain(vol);
 	unsigned step, i;
 
 	if (!s_gbc_audio_on || s_gbc_paused || !frames)
@@ -406,7 +413,7 @@ void ayaneo_snes_audio_submit(const short *interleaved, unsigned frames, unsigne
 			int fl = s_sn_pl + (((cl - s_sn_pl) * (int)s_sn_phase) >> 16);
 			int fr = s_sn_pr + (((cr - s_sn_pr) * (int)s_sn_phase) >> 16);
 			unsigned idx = s_gbc_widx & (GBC_RING_FRAMES - 1);
-			if (q < 256) { fl = (fl * (int)q) >> 8; fr = (fr * (int)q) >> 8; }
+			if (q < 65536u) { fl = (fl * (int)q) >> 16; fr = (fr * (int)q) >> 16; }
 			s_gbc_ring[idx * 2 + 0] = (short)fl;
 			s_gbc_ring[idx * 2 + 1] = (short)fr;
 			s_gbc_widx++;
