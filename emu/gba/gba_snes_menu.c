@@ -606,9 +606,13 @@ int gba_launch_state(char *ext)
  * theme, the default; Classic is saved by its own name once picked. */
 unsigned int gba_menu_theme(void)
 {
+#if defined(PURE_ADVANCE)
+	return snes_hash("current");   /* one look: its in-game menu is the one-page pure-advance menu */
+#else
 	extern unsigned int ayaneo_get_menu_theme(void);
 	unsigned int t = ayaneo_get_menu_theme();
 	return t ? t : snes_hash("current");
+#endif
 }
 static void theme_apply(void)
 {

@@ -2144,6 +2144,12 @@ static void menu_tick(unsigned char *state)
 static const char *gba_sd_current_name(void);
 static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
+#if defined(PURE_ADVANCE)
+	/* one page, no settings; Resume is the menu's own first row (pico_current.c) */
+	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_BRIGHT, IGM_TOP, IGM_VALUE },
+	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
+	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
+#else
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ IGM_DISPLAY, IGM_TOP, IGM_LINK }, { IGM_SOUND, IGM_TOP, IGM_LINK },
 	{ IGM_PLAY, IGM_TOP, IGM_LINK }, { IGM_SYSTEM, IGM_TOP, IGM_LINK },
@@ -2169,6 +2175,7 @@ static const struct igm_row k_gba_igm_rows[] = {
 	{ MI_RESUME, IGM_SYSTEM, IGM_VALUE }, { MI_LOADBOOT, IGM_SYSTEM, IGM_VALUE },
 	{ MI_BOOTROW, IGM_SYSTEM, IGM_VALUE }, { MI_SKIPINTRO, IGM_SYSTEM, IGM_VALUE },
 	{ MI_BATTERY, IGM_SYSTEM, IGM_INFO },
+#endif
 };
 /* the save and load rows work in the game loop's scratch: always the same buffer, so a hotkey's save
  * (pico_input.c, the menu shut, perhaps never opened this game) has it too */

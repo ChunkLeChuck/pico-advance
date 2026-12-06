@@ -658,8 +658,13 @@ typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BO
 				 SET_CLOCK12 == PS_CLOCK12 && SET_ABOUT == PS_ABOUT) ? 1 : -1];
 #define SET_ROWS 12                   /* rows in a settings list, at most, with its end */
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
+#if defined(PURE_ADVANCE)   /* one theme (gba_menu_theme): no Theme row */
+	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
+	  SET_BOOT_OS, SET_ABOUT, -1 },
+#else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
+#endif
 	{ SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, -1 },
 	{ SET_RESUME_BOOT, SET_RESUME_OPEN, -1 },
 	{ SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12, -1 },
@@ -2770,6 +2775,7 @@ static int igm_lines(int page, igm_line *out)
 		return n;
 	}
 	if (page == IGM_TOP) { out[0].kind = IGM_ACTION; out[0].item = -1; out[0].icon = IC_PLAY; out[0].label = tr("Resume"); n = 1; }
+#if !defined(PURE_ADVANCE)   /* pure-advance: the top page is Resume and the core's own rows only */
 	if (page == IGM_TOP && igm_ra_on()) {	/* RetroAchievements: the game's set, under Resume */
 		out[n].kind = IGM_LINK; out[n].item = IGM_ACH; out[n].icon = k_igm_page_ic[IGM_ACH];
 		out[n].label = k_igm_page[IGM_ACH];
@@ -2790,6 +2796,7 @@ static int igm_lines(int page, igm_line *out)
 		out[n].label = tr(k_igm_page[IGM_NET]);
 		n++;
 	}
+#endif
 	for (i = 0; i < c->nrows && n < IGM_ROWS; i++) {
 		const struct igm_row *r = &c->rows[i];
 		igm_line *l = &out[n];
@@ -2802,7 +2809,10 @@ static int igm_lines(int page, igm_line *out)
 		else if (r->item == c->load_item) { l->label = tr("Load state"); l->icon = IC_LOAD; }
 		else if (r->item == c->reset_item) { l->label = tr("Reset game"); l->icon = IC_RESET; }
 		else if (r->item == c->exit_item) { l->label = tr("Exit game"); l->icon = IC_EXIT; }
-		else l->label = tr(c->label(r->item));
+		else {
+			l->label = tr(c->label(r->item));
+			if (r->kind == IGM_VALUE) l->icon = IC_DISPLAY;   /* pure-advance's Screen and Brightness on the top page */
+		}
 		if (page != IGM_TOP) l->icon = IC_NONE;
 		n++;
 	}

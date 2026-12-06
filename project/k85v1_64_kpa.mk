@@ -23,6 +23,9 @@ DEFINES += KONKR_KPA
 # a unique fastboot / androidboot serial from the SoC efuse key (devinfo 12/13) instead of the
 # shared default 0123456789ABCDEF (the stock LK shipped the default too)
 DEFINES += CONFIG_MTK_USB_UNIQUE_SERIAL
+# pure-advance: the GBA-only console. Its in-game menu is one page with no settings
+# (emu/gba/gba_driver.c k_gba_igm_rows, emu/gba/pico_current.c).
+DEFINES += PURE_ADVANCE
 
 # Sitronix ST7123, 640x960 native portrait, mounted landscape. The LK frame buffer
 # stays portrait and everything is rotated into it in software, exactly as the
