@@ -11,9 +11,9 @@ by hand, row by row, in 64 bit float, from the shader text (columns of the mat4 
     G' = 0.10   R + 0.65  G + 0.25 B
     B' = 0.1575 R + 0.1425 G + 0.70 B
 
-Compares every entry of the generated tables with it. 32 bit float (the generator, as the GPU) and
-64 bit float may round a value that sits on a .5 boundary apart, so a difference of 1 is counted
-and allowed up to --max-off-by-one entries; any larger difference fails.
+Compares every entry of the generated tables with it. The generator's numpy pow and Python's pow
+may differ in the last bit and so round a value that sits on a .5 boundary apart, so a difference
+of 1 is counted and allowed up to --max-off-by-one entries; any larger difference fails.
 --transpose uses each matrix the wrong way round, for the negative control (must fail).
 --same-as OTHER.c only checks that both files hold the same tables once inflated (the deflated
 bytes may differ between zlib versions).

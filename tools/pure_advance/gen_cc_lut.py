@@ -4,7 +4,7 @@
 Pokefan531's measured LCD colour profiles (libretro slang-shaders, handheld/shaders/color, public
 domain), sRGB profile, Screen Darkness 0:
   sp101  sp101-color.slang  Game Boy Advance SP AGS-101 (backlit)   the default
-  agb001 gba-color.slang    Game Boy Advance AGB-001 (front lit)    SELECT+A
+  agb001 gba-color.slang    Game Boy Advance AGB-001 (front lit)
 
 The shader per pixel, as RetroArch runs it on a GBA core's XRGB8888 output:
   texel  = (c5 << 3 | c5 >> 2) / 255             each channel's 5 bit GBA level, as the core widens it
@@ -12,7 +12,9 @@ The shader per pixel, as RetroArch runs it on a GBA core's XRGB8888 output:
   screen = mat3(M) * screen * lum                M column major: column i is input channel i's share
   screen = clamp(screen, 0, 1)
   out    = pow(screen, 1 / 2.2)                  then stored as 8 bit, round to nearest
-computed here in 32 bit float, as the GPU does, for all 32768 GBA colours.
+computed here for all 32768 GBA colours in 64 bit float, with the matrix product written out in a
+fixed order (no BLAS): 32 bit float pow and matrix products round differently from one CPU to the
+next, and the tables must come out the same on every PC (test_pa.sh step 1).
 
 Each table is three planes (R, G, B; 32768 bytes each, index r5 << 10 | g5 << 5 | b5) in one raw
 deflate stream (zlib window -15, the LK's zunzip). The LK inflates the profile in use and builds the
@@ -26,7 +28,7 @@ import zlib
 
 import numpy as np
 
-GAMMA = np.float32(2.2)
+GAMMA = 2.2
 
 # (columns as written in the shader's mat4, lum)
 PROFILES = {
@@ -37,15 +39,15 @@ PROFILES = {
 
 def table(cols, lum):
     c5 = np.arange(32, dtype=np.uint32)
-    level = ((c5 << 3) | (c5 >> 2)).astype(np.float32) / np.float32(255.0)
-    lin = np.power(level, GAMMA, dtype=np.float32)
+    level = ((c5 << 3) | (c5 >> 2)).astype(np.float64) / 255.0
+    lin = np.power(level, GAMMA)
     idx = np.arange(32768, dtype=np.uint32)
-    rgb = np.stack([lin[(idx >> 10) & 31], lin[(idx >> 5) & 31], lin[idx & 31]], axis=1)   # N x 3
-    m = np.array(cols, dtype=np.float32).T            # rows = output channel, columns = input channel
-    out = (rgb @ m.T) * np.float32(lum)
-    out = np.clip(out, np.float32(0.0), np.float32(1.0))
-    out = np.power(out, np.float32(1.0) / GAMMA, dtype=np.float32)
-    return np.floor(out * np.float32(255.0) + np.float32(0.5)).astype(np.uint8)   # N x 3
+    rgb = (lin[(idx >> 10) & 31], lin[(idx >> 5) & 31], lin[idx & 31])
+    # output channel o = sum over input channel i of column i's share o
+    out = np.stack([(cols[0][o] * rgb[0] + cols[1][o] * rgb[1] + cols[2][o] * rgb[2]) * lum
+                    for o in range(3)], axis=1)       # N x 3
+    out = np.power(np.clip(out, 0.0, 1.0), 1.0 / GAMMA)
+    return np.floor(out * 255.0 + 0.5).astype(np.uint8)   # N x 3
 
 
 def planes(t):
