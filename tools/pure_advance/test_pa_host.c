@@ -17,6 +17,17 @@ extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen;
 static int s_profile;
 int ayaneo_get_color_correct(void) { return s_profile; }
 
+/* the LK's memory window (ayaneo_rewind.c), here a static buffer filled with junk: the table and
+ * the planes must not depend on what the window held before */
+static unsigned int s_window[0x200000 / 4];
+void *ayaneo_pacc_arena(unsigned int *size)
+{
+	static int filled;
+	if (!filled) { memset(s_window, 0xA5, sizeof(s_window)); filled = 1; }
+	*size = sizeof(s_window);
+	return s_window;
+}
+
 int zunzip(unsigned char *src, unsigned long *lenp, void *dst, int dstlen, int offset)
 {
 	z_stream s;
