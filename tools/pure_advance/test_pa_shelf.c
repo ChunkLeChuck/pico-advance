@@ -13,6 +13,65 @@ static void check(int ok, const char *what, double got, double want)
 }
 #define NEAR(what, got, want, tol) check(fabs((double)(got) - (double)(want)) <= (tol), what, got, want)
 
+/* pa_blit against the same sample places worked out in double: premultiplied bilinear, then over.
+ * The cart sits in a larger buffer whose rest is bright green, so a read past it shows. */
+static unsigned rnd(void) { static unsigned x = 12345; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; }
+static void blit_case(int brk, const char *name, int sw, int sh, int dx, int dy, int dw, int dh)
+{
+	enum { W = 160, H = 90 };
+	static uint32_t fb[W * H], ref[W * H], buf[600 * 320 + 4096];
+	uint32_t *s = buf + 2048;
+	int i, j, k, worst = 0, moved = 0;
+	for (i = 0; i < (int)(sizeof buf / 4); i++) buf[i] = 0xFF00FF00u;
+	for (i = 0; i < sw * sh; i++) {	/* clear, opaque and in between, premultiplied */
+		unsigned a = (i / 7) % 5 == 0 ? 0 : (i / 7) % 5 == 1 ? 255 : rnd() & 255, c[3];
+		for (k = 0; k < 3; k++) c[k] = a ? rnd() % (a + 1) : 0;
+		s[i] = a << 24 | c[0] << 16 | c[1] << 8 | c[2];
+	}
+	for (i = 0; i < W * H; i++) fb[i] = ref[i] = 0xFF000000u | (rnd() & 0xFFFFFFu);
+	for (j = 0; j < dh; j++) for (i = 0; i < dw; i++) {
+		int x = dx + i, y = dy + j, fx, fy, x0, y0;
+		double wx, wy, px[4] = { 0, 0, 0, 0 };
+		if (x < 0 || y < 0 || x >= W || y >= H) continue;
+		if (dw == sw && dh == sh) { x0 = i; y0 = j; wx = wy = 0; }
+		else {
+			fx = ((i * 2 + 1) * sw * 128) / (2 * dw) - 64; fy = ((j * 2 + 1) * sh * 128) / (2 * dh) - 64;
+			if (fx < 0) fx = 0;
+			if (fy < 0) fy = 0;
+			if (fx > (sw - 1) * 128 - 1) fx = (sw - 1) * 128 - 1;
+			if (fy > (sh - 1) * 128 - 1) fy = (sh - 1) * 128 - 1;
+			x0 = fx >> 7; y0 = fy >> 7; wx = (fx & 127) / 128.0; wy = (fy & 127) / 128.0;
+		}
+		for (k = 0; k < 4; k++) {	/* a r g b */
+			int sh8 = 24 - 8 * k;
+			uint32_t t0 = s[y0 * sw + x0], t1 = wx ? s[y0 * sw + x0 + 1] : 0, t2 = wy ? s[(y0 + 1) * sw + x0] : 0,
+				 t3 = wx && wy ? s[(y0 + 1) * sw + x0 + 1] : 0;
+			px[k] = ((t0 >> sh8) & 255) * (1 - wx) * (1 - wy) + ((t1 >> sh8) & 255) * wx * (1 - wy) +
+				((t2 >> sh8) & 255) * (1 - wx) * wy + ((t3 >> sh8) & 255) * wx * wy;
+		}
+		{
+			uint32_t d = ref[y * W + x], o = 0xFF000000u;
+			for (k = 1; k < 4; k++) {
+				int sh8 = 24 - 8 * k;
+				double v = px[k] + ((d >> sh8) & 255) * (1 - px[0] / 255);
+				o |= (uint32_t)(v + .5 > 255 ? 255 : v + .5) << sh8;
+			}
+			ref[y * W + x] = o;
+		}
+	}
+	pa_blit(fb, W, H, s, sw, sh, dx, dy, dw, dh);
+	if (brk) fb[(dy + dh / 2) * W + dx + dw / 2] ^= 0x00404040u;
+	for (i = 0; i < W * H; i++) {
+		if (fb[i] >> 24 != 255) moved = 1;
+		for (k = 0; k < 3; k++) {
+			int e = abs((int)((fb[i] >> (8 * k)) & 255) - (int)((ref[i] >> (8 * k)) & 255));
+			if (e > worst) worst = e;
+		}
+	}
+	check(!moved, name, 0, 1);
+	check(worst <= 5, name, worst, 5);   /* the weights in 256ths and two truncations: a fault gives tens */
+}
+
 int main(void)
 {
 	int brk = getenv("PA_BREAK") != NULL, i;
@@ -57,6 +116,15 @@ int main(void)
 		for (i = 0; i < 10; i++) pa_spring(&pos, &vel, 0, .1f);
 		NEAR("the spring at 10 Hz after 1 s", pos, 0, .01);
 	}
+	/* the cart blit: at its own size, shrunk, at the side carts' 0.78, cut off at each edge, and a
+	 * PA_BREAK run must fail */
+	blit_case(0, "blit 1:1", 61, 37, 5, 7, 61, 37);
+	blit_case(0, "blit shrunk", 61, 37, 10, 12, 47, 29);
+	blit_case(0, "blit side size", 480, 283, -150, -100, 374, 221);
+	blit_case(0, "blit cut left and top", 61, 37, -13, -5, 50, 30);
+	blit_case(0, "blit cut right and bottom", 61, 37, 130, 70, 50, 30);
+	blit_case(0, "blit 1:1 cut", 61, 37, 140, -20, 61, 37);
+	blit_case(brk, "blit broken on purpose (PA_BREAK)", 61, 37, 20, 20, 40, 25);
 	printf(bad ? "!! shelf FAILED\n" : "shelf ok\n");
 	return bad;
 }

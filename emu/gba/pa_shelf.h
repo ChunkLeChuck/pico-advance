@@ -5,6 +5,7 @@
  */
 #ifndef PA_SHELF_H
 #define PA_SHELF_H
+#include <stdint.h>
 
 #define PA_DH         480.f     /* the design screen's height */
 #define PA_CART_W     360.f     /* a GBA cart on the shelf */
@@ -94,6 +95,66 @@ static inline void pa_spring(float *pos, float *vel, float goal, float dt)
 	float off = *pos - goal, pull = *vel + PA_OMEGA * off, d = pa_exp_neg(PA_OMEGA * dt);
 	*pos = goal + (off + pull * dt) * d;
 	*vel = (*vel - PA_OMEGA * pull * dt) * d;
+}
+
+/* premultiplied s over the opaque frame pixel d (0xAARRGGBB) */
+static inline uint32_t pa_over(uint32_t d, uint32_t s)
+{
+	uint32_t a = s >> 24, k;
+	if (a == 255) return s;
+	k = 256 - a - (a >> 7);   /* 255 - a, out of 256 */
+	return 0xFF000000u | ((((d & 0xFF00FFu) * k >> 8) & 0xFF00FFu) + (s & 0xFF00FFu)) |
+	       ((((d & 0x00FF00u) * k >> 8) & 0x00FF00u) + (s & 0x00FF00u));
+}
+/* A built cart (premultiplied ARGB, sw x sh) over a dw x dh box at dx, dy of the frame fb (W x H):
+ * as it is at its own size, else bilinear, the four texels weighted out of 256 two channels at a
+ * time (premultiplied: no dark fringe at the edges, and no division). Clipped to the frame. */
+static inline void pa_blit(uint32_t *fb, int W, int H, const uint32_t *s, int sw, int sh,
+			   int dx, int dy, int dw, int dh)
+{
+	static uint16_t cx[1024];
+	static uint8_t cwx[1024];
+	int i, j, i0 = dx < 0 ? -dx : 0, i1 = dx + dw > W ? W - dx : dw;
+	if (dw <= 0 || dh <= 0 || dw > 1024 || sw < 2 || sh < 2 || i0 >= i1) return;
+	if (dw == sw && dh == sh) {
+		for (j = 0; j < dh; j++) {
+			const uint32_t *r = s + j * sw;
+			uint32_t *d;
+			if ((unsigned)(dy + j) >= (unsigned)H) continue;
+			d = fb + (dy + j) * W + dx;
+			for (i = i0; i < i1; i++) if (r[i] >> 24) d[i] = pa_over(d[i], r[i]);
+		}
+		return;
+	}
+	for (i = i0; i < i1; i++) {	/* the left texel and the weight of the right one, 0..127 */
+		int fx = ((i * 2 + 1) * sw * 128) / (2 * dw) - 64;
+		if (fx < 0) fx = 0;
+		if (fx > (sw - 1) * 128 - 1) fx = (sw - 1) * 128 - 1;   /* the right texel stays in the row */
+		cx[i] = (uint16_t)(fx >> 7); cwx[i] = (uint8_t)(fx & 127);
+	}
+	for (j = 0; j < dh; j++) {
+		int fy = ((j * 2 + 1) * sh * 128) / (2 * dh) - 64, yy = dy + j;
+		uint32_t wy;
+		const uint32_t *r0, *r1;
+		uint32_t *d;
+		if ((unsigned)yy >= (unsigned)H) continue;
+		if (fy < 0) fy = 0;
+		if (fy > (sh - 1) * 128 - 1) fy = (sh - 1) * 128 - 1;
+		wy = (uint32_t)fy & 127;
+		r0 = s + (fy >> 7) * sw; r1 = r0 + sw;
+		d = fb + yy * W + dx;
+		for (i = i0; i < i1; i++) {
+			const uint32_t *p = r0 + cx[i], *q = r1 + cx[i];
+			uint32_t a = p[0], b = p[1], c = q[0], e = q[1], wx = cwx[i], w0, w1, w2, w3, rb, ag;
+			if (!((a | b | c | e) >> 24)) continue;   /* clear */
+			w0 = ((128 - wx) * (128 - wy)) >> 6; w1 = (wx * (128 - wy)) >> 6; w2 = ((128 - wx) * wy) >> 6;
+			w3 = 256 - w0 - w1 - w2;   /* the four make 256 exactly: a lane stays under 65536 */
+			rb = (a & 0xFF00FFu) * w0 + (b & 0xFF00FFu) * w1 + (c & 0xFF00FFu) * w2 + (e & 0xFF00FFu) * w3;
+			ag = ((a >> 8) & 0xFF00FFu) * w0 + ((b >> 8) & 0xFF00FFu) * w1 + ((c >> 8) & 0xFF00FFu) * w2 + ((e >> 8) & 0xFF00FFu) * w3;
+			a = ((rb >> 8) & 0xFF00FFu) | (ag & 0xFF00FF00u);
+			if (a >> 24) d[i] = pa_over(d[i], a);
+		}
+	}
 }
 
 #endif

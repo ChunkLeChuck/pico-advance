@@ -13,7 +13,8 @@
  * Memory (the classic menu's buffers are free while this theme runs), each buffer up to 6 MB:
  *   0x50000000  the unpacked pack
  *   0x51000000  the frame, composed each refresh and copied to the canvas
- *   0x51600000  the still part of the backdrop (its gradients), plain
+ *   0x51600000  the still part of the backdrop (its gradients), plain; under PURE_ADVANCE the
+ *               shelf's table, and after it, up to 0x51C00000, the built carts (pa_art)
  *   0x51C00000  the same with the reading shade of the library and the settings
  *   0x52200000  the menu itself (premultiplied ARGB, transparent around it), drawn on a change
  *   0x52A00000  the compressed pack while it loads (the classic menu's deflate staging, which the
@@ -1659,7 +1660,14 @@ static struct {
 	float rep;                    /* s to its next repeat */
 } P;
 static cimg s_pa_back, s_pa_front, s_pa_shell;
-static int s_pa_wood;                 /* the table is in PA_WOOD_PA */
+static int s_pa_wood;                 /* the table, the slot's back on it, is in PA_WOOD_PA */
+/* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
+ * buffer after the table, a few at a time: the visible ones are at most five */
+#define PA_SPR_MAX 8
+static struct { int rom, art; unsigned int use; } s_spr[PA_SPR_MAX];
+static int s_spr_n;
+static unsigned int s_spr_clock;
+static uint32_t *s_spr_base;          /* the first build, set by pa_art */
 static snes_mixer s_pa_mix;
 static int16_t s_pa_buf[2 * 512];
 static int s_pa_snd;                  /* the sound ring is being fed */
@@ -1685,11 +1693,24 @@ static void pa_art(void)
 		uint32_t *d = (uint32_t *)PA_WOOD_PA;
 		const uint8_t *s = wood.rgb24;
 		int i;
+		uint32_t *fb = g_fb;
 		for (i = 0; i < g_W * g_H; i++, s += 3)
 			d[i] = 0xFF000000u | (uint32_t)s[0] << 16 | (uint32_t)s[1] << 8 | s[2];
+		g_fb = d;	/* the slot's back, under every cart, is part of the still table */
+		draw_img(&s_pa_back, 0, (int)(PA_BAND_Y * g_H / PA_DH + .5f), 256);
+		g_fb = fb;
 		s_pa_wood = 1;
 	}
+	{	/* the carts' room: what is left of the table's 6 MB */
+		uint32_t at = (PA_WOOD_PA + (uint32_t)g_W * g_H * 4 + 0xFFFu) & ~0xFFFu, one = (uint32_t)s_pa_shell.w * s_pa_shell.h * 4;
+		int i;
+		s_spr_n = one ? (int)((CUR_BG1_PA - at) / one) : 0;
+		if (s_spr_n > PA_SPR_MAX) s_spr_n = PA_SPR_MAX;
+		for (i = 0; i < PA_SPR_MAX; i++) s_spr[i].rom = -1;
+		s_spr_base = (uint32_t *)at;
+	}
 }
+static uint32_t *pa_spr_at(int i) { return s_spr_base + (uint32_t)i * s_pa_shell.w * s_pa_shell.h; }
 static void pa_focus(int rom)
 {
 	int s = pa_sys(), k;
@@ -1725,73 +1746,20 @@ static void pa_pump(void)
 	}
 }
 
-/* an image (RGB565 and alpha) scaled into a dw x dh box, bilinear, the colours weighted by their
- * alpha so the edges keep no dark fringe: the cart shells */
-static void img_scaled(const cimg *im, int dx, int dy, int dw, int dh)
+/* a cart built at full size into dst: slot's shell, the game's label on it (its .ART box art), or
+ * its name on a plain label while it has none. Drawn with the menu's own helpers into dst as the
+ * frame (they blend premultiplied, so dst starts clear and keeps the shell's alpha). */
+static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned int sw, unsigned int sh)
 {
-	static uint16_t cx0[1024], cx1[1024];
-	static uint8_t cwx[1024];
-	int i, j, sw = im->w, sh = im->h;
-	if (!im->rgb || dw <= 0 || dh <= 0) return;
-	if (dw == sw && dh == sh) { draw_img(im, dx, dy, 256); return; }
-	if (dw > 1024) dw = 1024;
-	for (i = 0; i < dw; i++) {
-		int fx = ((i * 2 + 1) * sw * 128) / (2 * dw) - 64;
-		if (fx < 0) fx = 0;
-		cx0[i] = (uint16_t)(fx >> 7); cwx[i] = (uint8_t)(fx & 127);
-		cx1[i] = (uint16_t)(cx0[i] + 1 < sw ? cx0[i] + 1 : cx0[i]);
-	}
-	for (j = 0; j < dh; j++) {
-		int fy = ((j * 2 + 1) * sh * 128) / (2 * dh) - 64, y0, y1, wy, yy = dy + j;
-		const uint16_t *c0, *c1;
-		const uint8_t *a0, *a1;
-		uint32_t *d;
-		if ((unsigned)yy >= (unsigned)g_H) continue;
-		if (fy < 0) fy = 0;
-		y0 = fy >> 7; wy = fy & 127; y1 = y0 + 1 < sh ? y0 + 1 : y0;
-		c0 = im->rgb + y0 * sw; c1 = im->rgb + y1 * sw;
-		a0 = im->a ? im->a + y0 * sw : 0; a1 = im->a ? im->a + y1 * sw : 0;
-		d = g_fb + yy * g_W;
-		touch(yy, dx, dx + dw);
-		for (i = 0; i < dw; i++) {
-			int xx = dx + i, wx = cwx[i], k;
-			uint16_t px[4] = { c0[cx0[i]], c0[cx1[i]], c1[cx0[i]], c1[cx1[i]] };
-			uint32_t al[4] = { a0 ? a0[cx0[i]] : 255u, a0 ? a0[cx1[i]] : 255u, a1 ? a1[cx0[i]] : 255u, a1 ? a1[cx1[i]] : 255u };
-			uint32_t w4[4] = { (uint32_t)((128 - wx) * (128 - wy)), (uint32_t)(wx * (128 - wy)), (uint32_t)((128 - wx) * wy), (uint32_t)(wx * wy) };
-			uint32_t r = 0, g = 0, b = 0, a = 0;
-			if ((unsigned)xx >= (unsigned)g_W) continue;
-			for (k = 0; k < 4; k++) {
-				uint32_t wa = w4[k] * al[k], c = from565(px[k]);   /* weight times alpha: up to 2^14 * 255 */
-				r += (c >> 16) * (wa >> 8);   /* from565: the same colours as the unscaled draw_img */
-				g += ((c >> 8) & 255u) * (wa >> 8);
-				b += (c & 255u) * (wa >> 8);
-				a += wa;
-			}
-			if (a < 256) continue;   /* clear */
-			{
-				uint32_t aw = a >> 8, rgb;   /* the colour: the weighted sum over the alpha's */
-				rgb = (r / aw) << 16 | (g / aw) << 8 | (b / aw);
-				a >>= 14;   /* 0..255 */
-				if (a >= 255) d[xx] = 0xFF000000u | rgb;
-				else d[xx] = mix(d[xx], rgb, (int)(a + (a >> 7)));
-			}
-		}
-	}
-}
-
-/* a cart in a box (px): slot's shell, the game's label on it (its .ART box art), or its name on a
- * plain label while it has none */
-static void pa_cart(int rom, float x, float y, float w, float h)
-{
-	int lx = (int)(x + w * PA_LABEL_X0 + .5f), ly = (int)(y + h * PA_LABEL_Y0 + .5f);
-	int lw = (int)(x + w * PA_LABEL_X1 + .5f) - lx, lh = (int)(y + h * PA_LABEL_Y1 + .5f) - ly;
-	unsigned int sw, sh;
-	const unsigned char *px;
-	img_scaled(&s_pa_shell, (int)(x + .5f), (int)(y + .5f), (int)(w + .5f), (int)(h + .5f));
-	if (rom < 0 || lw <= 0 || lh <= 0) return;
-	px = gba_menu_boxart(rom, &sw, &sh);
+	uint32_t *fb = g_fb;
+	int W = g_W, H = g_H, track = g_track, cw = s_pa_shell.w, ch = s_pa_shell.h;
+	int lx = (int)(cw * PA_LABEL_X0 + .5f), ly = (int)(ch * PA_LABEL_Y0 + .5f);
+	int lw = (int)(cw * PA_LABEL_X1 + .5f) - lx, lh = (int)(ch * PA_LABEL_Y1 + .5f) - ly;
+	g_fb = dst; g_W = cw; g_H = ch; g_track = 0;
+	memset(dst, 0, (size_t)cw * ch * 4);
+	draw_img(&s_pa_shell, 0, 0, 256);
 	fill(lx, ly, lw, lh, 0xDCD8CFu, 256);
-	if (px && sw && sh) {	/* fitted, its own shape kept: a cover of another shape sits on the label */
+	if (px) {	/* fitted, its own shape kept: a cover of another shape sits on the label */
 		int fw = lw, fh = (int)((long)lw * sh / sw);
 		if (fh > lh) { fh = lh; fw = (int)((long)lh * sw / sh); }
 		if (fw > 0 && fh > 0) draw_art(px, (int)sw, (int)sh, lx + (lw - fw) / 2, ly + (lh - fh) / 2, fw, fh);
@@ -1800,6 +1768,30 @@ static void pa_cart(int rom, float x, float y, float w, float h)
 		text(&A.rowf, lx + lw / 2, ly + lh / 2 + A.rowf.px / 3,
 		     fit_str(&A.rowf, s_names[rom], lw - U(16), buf, sizeof buf), 0x26262Au, 256, 1, 0, 0);
 	}
+	g_fb = fb; g_W = W; g_H = H; g_track = track;
+}
+/* a cart in a box (px): its build from the cache, made again once its label art has come */
+static void pa_cart(int rom, float x, float y, float w, float h)
+{
+	unsigned int sw = 0, sh = 0;
+	const unsigned char *px = 0;
+	int i, k = -1;
+	if (rom < 0 || !s_spr_n) return;
+	for (i = 0; i < s_spr_n; i++) if (s_spr[i].rom == rom) k = i;
+	if (k < 0 || !s_spr[k].art) {	/* built with its art: no look-up, no card read */
+		px = gba_menu_boxart(rom, &sw, &sh);
+		if (!sw || !sh) px = 0;
+	}
+	if (k < 0 || (px && !s_spr[k].art)) {
+		if (k < 0) {	/* the slot used longest ago */
+			k = 0;
+			for (i = 1; i < s_spr_n; i++) if (s_spr[i].use < s_spr[k].use) k = i;
+		}
+		pa_build(pa_spr_at(k), rom, px, sw, sh);
+		s_spr[k].rom = rom; s_spr[k].art = px != 0;
+	}
+	s_spr[k].use = ++s_spr_clock;
+	pa_blit(g_fb, g_W, g_H, pa_spr_at(k), s_pa_shell.w, s_pa_shell.h, (int)(x + .5f), (int)(y + .5f), (int)(w + .5f), (int)(h + .5f));
 }
 
 /* the seat of the cart going in or coming out, 0 on the shelf .. 1 in the slot */
@@ -1814,9 +1806,8 @@ static void shelf_draw(void)
 {
 	float k = (float)g_H / PA_DH, mid = (float)g_W / 2 / k;
 	int n = pa_n(), band = (int)(PA_BAND_Y * k + .5f), moving = P.phase != PA_SHELF;
-	if (s_pa_wood) memcpy(g_fb, (const void *)PA_WOOD_PA, (size_t)g_W * g_H * 4);
-	else fill(0, 0, g_W, g_H, 0x2B1E17u, 256);
-	draw_img(&s_pa_back, 0, band, 256);
+	if (s_pa_wood) memcpy(g_fb, (const void *)PA_WOOD_PA, (size_t)g_W * g_H * 4);   /* the slot's back on it */
+	else { fill(0, 0, g_W, g_H, 0x2B1E17u, 256); draw_img(&s_pa_back, 0, band, 256); }
 	if (!n) text(&A.empty, g_W / 2, (int)(PA_FOOT * k) - U(60), tr("No games on the card"), C_INK, 256, 1, 0, 0);
 	else {
 		int base = (int)P.pos - (P.pos < (float)(int)P.pos), d;
