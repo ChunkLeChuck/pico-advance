@@ -5215,7 +5215,9 @@ static int card_frame(int open)
 	}
 	s_cd_have = card;
 	if (card) s_cd = c;
-	if (!s_cd_up) { s_cd_up = 1; s_cd_fresh = 1; }
+	/* a layer coming up gets the whole picture: its buffers hold whatever used their memory last
+	 * (the shelf, after a game closed with a card up and s_cd_up still set) */
+	if (!s_cd_up || !ayaneo_overlay_live_up()) { s_cd_up = 1; s_cd_fresh = 1; }
 	g_ra_card_on_layer = 1;
 	ayaneo_overlay_live(card_paint, 1);	/* (both themes: melonds-nano's cards, the theme's fonts) */
 	return 1;
