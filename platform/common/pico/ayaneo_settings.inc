@@ -130,6 +130,16 @@ const char *ayaneo_ff_cap_name(char *buf)
 /* the most frames a fast forward refresh may run, the committed one included: each core's batch
  * stops there, or earlier when the refresh has no time for another (ayaneo_ff_fits) */
 int  ayaneo_ff_cap_frames(void) { return s_ff_cap ? s_ff_cap : 121; }
+/* Fast forward (pure-advance's Settings), On by default: Off, its trigger and hold do nothing
+ * (pico_joypad_toggles.inc). b[195] bit 2 set = Off. */
+static int  s_ff_on = 1;
+int  ayaneo_get_ff_on(void)  { return s_ff_on; }
+void ayaneo_set_ff_on(int v) { s_ff_on = v ? 1 : 0; }
+/* the rumble motor's strength (pure-advance's Settings): 0 Off, 1 Weak, 2 Medium (Android's, the
+ * default), 3 Strong; the drive bytes per strength are the board's (ayaneo_rumble.c). b[195] bits 0-1. */
+static int  s_rumble = 2;
+int  ayaneo_get_rumble(void)      { return s_rumble; }
+void ayaneo_step_rumble(int dir)  { s_rumble = (s_rumble + (dir < 0 ? 3 : 1)) & 3; }   /* round */
 static char s_resume_name[100];
 static int  s_resume_set;
 #define AYANEO_RESUME_MAGIC 0x52455355u   /* "RESU" */
@@ -255,7 +265,7 @@ unsigned ayaneo_scale_ratio_x1000(int sys)
 	else ayaneo_scale_custom(sys, &w, &h);
 	return w * 1000u / h;
 }
-/* the settings block's length: 192 bytes up to the fast forward cap, Big Core's two, the ghosting's one and one spare,
+/* the settings block's length: 192 bytes up to the fast forward cap, Big Core's two, the ghosting's one, the rumble's and fast forward's one,
  * then four per system for the picture scaling. A card written before is shorter and keeps the
  * defaults for what it lacks; a build from before reads the part of a longer one it knows. */
 #define AYANEO_SET_LEN 216
@@ -281,6 +291,7 @@ static void resume_fields_write(unsigned char *b)
 	b[192] = (unsigned char)(0x80u | (s_bigcore_mask & 0x1Fu));   /* bit 7: written */
 	b[193] = s_bigcore_mhz10;
 	b[194] = (unsigned char)(0x80u | (s_ghosting ? 1u : 0u));   /* bit 7: written */
+	b[195] = (unsigned char)(0x80u | ((unsigned)s_rumble & 3u) | (s_ff_on ? 0u : 4u));   /* bit 7: written */
 	for (i = 0; i < 5u; i++) {   /* bit 7 of the first byte: written */
 		b[196 + i * 4] = (unsigned char)(0x80u | (s_scale[i].ratio & 15u));
 		b[197 + i * 4] = (unsigned char)((s_scale[i].whole & 3u) | (s_scale[i].onscreen ? 4u : 0u));
@@ -320,6 +331,7 @@ static void resume_fields_read(const unsigned char *b, int len)
 	}
 	if (len >= 194 && (b[192] & 0x80u)) { s_bigcore_mask = b[192] & 0x1Fu; s_bigcore_mhz10 = b[193]; }
 	if (len >= 195 && (b[194] & 0x80u)) s_ghosting = b[194] & 1u;
+	if (len >= 196 && (b[195] & 0x80u)) { s_rumble = b[195] & 3u; s_ff_on = !(b[195] & 4u); }
 	if (len >= 216) {
 		int k;
 		for (k = 0; k < 5; k++) {

@@ -120,16 +120,20 @@ void ayaneo_joypad_rw_force(int on)
 
 int ayaneo_joypad_ff_level(void)
 {
+	extern int ayaneo_get_ff_on(void);
 	int on = kpa_toggle_poll(&s_ff_tog);   /* R2 toggles fast forward */
 	if (pico_input_hot_down && pico_input_hot_down(KPA_HOT_FF_HOLD)) on = 1;   /* or a button held for it */
+	if (!ayaneo_get_ff_on()) { s_ff_tog.on = 0; return 0; }   /* Fast forward Off in Settings */
 	return on ? 255 : 0;
 }
 
 int ayaneo_joypad_rewind_level(void)
 {
 	extern int pico_ra_hardcore(void) __attribute__((weak));
+	extern int ayaneo_get_rewind(void);
 	int on = kpa_toggle_poll(&s_rw_tog);   /* L2 toggles rewind */
 	if (pico_input_hot_down && pico_input_hot_down(KPA_HOT_RW_HOLD)) on = 1;   /* or a button held for it */
+	if (!ayaneo_get_rewind()) { s_rw_tog.on = 0; return 0; }   /* Rewind Off: no history to go back through */
 	if (on && pico_ra_hardcore && pico_ra_hardcore()) {	/* RetroAchievements' hardcore: no rewind */
 		s_rw_tog.on = 0;
 		return 0;

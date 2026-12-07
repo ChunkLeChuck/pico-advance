@@ -30,7 +30,13 @@ static const unsigned char s_drive[3][9] = {
 	{ 0x40, 0x30, 0x6e, 0x86, 0x7d, 0x12, 0x00, 0x00, 0x04 },
 	{ 0x40, 0x36, 0x5e, 0x86, 0x7d, 0x12, 0x00, 0x00, 0x04 },
 };
-#define VIB_STRENGTH 1
+/* the strength picked (ayaneo_settings.inc): 0 off, 1 weak, 2 medium (the default), 3 strong */
+extern int ayaneo_get_rumble(void);
+static const unsigned char *vib_drive(void)
+{
+	int l = ayaneo_get_rumble();
+	return s_drive[l >= 1 && l <= 3 ? l - 1 : 1];   /* off: the middle row (oem rumble's set up) */
+}
 
 static void vib_i2c(mt_i2c *i2c)
 {
@@ -44,7 +50,8 @@ static void vib_i2c(mt_i2c *i2c)
 
 static void vib_lock(void) { ayaneo_i2c6_lock(); }
 static void vib_unlock(void) { ayaneo_i2c6_unlock(); }
-#define VIB_DRIVE_BYTES s_drive[VIB_STRENGTH]
+#define VIB_DRIVE_BYTES vib_drive()
+#define VIB_LEVEL() ayaneo_get_rumble()
 #define VIB_NAME "vmd501a@6"
 
 #include "../common/pico/pico_rumble_vmd.inc"

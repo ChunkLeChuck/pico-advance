@@ -144,10 +144,22 @@ int pico_set_change(int id, int dir, int act)
 		pico_clock_set_local(&tm);
 		return 1;   /* the clock is not a saved setting */
 	}
-	case PS_ZONE: {	/* quarter hours, as the world's zones go */
-		int q = pico_clock_zone() + dir;
+	case PS_ZONE: {	/* the offsets in use, in quarter hours: whole hours and the few others (India +5:30, Nepal +5:45),
+			 * summer's too, as the clock keeps no summer time (Newfoundland -2:30, Chatham +13:45) */
+		static const signed char k_zone[] = { -48, -44, -40, -38, -36, -32, -28, -24, -20, -16, -14, -12, -10, -8, -4, 0,
+			4, 8, 12, 14, 16, 18, 20, 22, 23, 24, 26, 28, 32, 35, 36, 38, 40, 42, 44, 48, 51, 52, 55, 56 };
+		int q = pico_clock_zone(), n = (int)sizeof k_zone, i;
 		if (!dir) return 0;
-		pico_clock_set_zone(q < -48 ? 56 : q > 56 ? -48 : q);
+		if (dir > 0) {	/* the next one up (a value saved before, not in the list, steps to its neighbour), round */
+			i = 0;
+			while (i < n && k_zone[i] <= q) i++;
+			q = i < n ? k_zone[i] : k_zone[0];
+		} else {
+			i = n - 1;
+			while (i >= 0 && k_zone[i] >= q) i--;
+			q = i >= 0 ? k_zone[i] : k_zone[n - 1];
+		}
+		pico_clock_set_zone(q);
 		break;
 	}
 	case PS_BOOT_OS:
