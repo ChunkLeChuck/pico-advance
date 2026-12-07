@@ -606,6 +606,8 @@ void nui_view(struct nui_view *v)
 			    st == PICO_RA_SIGNED_IN && s_sel == RA_ROW_WAITING && pico_ra_waiting() ?
 				    tr("A sends them now; they also go by themselves whenever there is a network") :
 			    st == PICO_RA_SIGNED_IN && s_sel >= RA_ROW_CARDS && s_sel < RA_ROW_CARDS + 3 ? tr(k_ra_cards[s_sel - RA_ROW_CARDS][1]) :
+			    st == PICO_RA_SIGNED_IN && s_sel == RA_ROW_SIGN_OUT ?
+				    tr("Signs this account out: no achievements until you sign in again") :
 			    st == PICO_RA_SIGNED_IN ? tr("Softcore. Unlocks made without a network are sent later.") :
 			    pico_ra_note()[0] ? pico_ra_note() : tr("Sign in with your retroachievements.org account");
 		v->nhints = 2;
