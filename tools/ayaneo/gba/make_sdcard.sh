@@ -99,8 +99,13 @@ elif (cd "$ROOT/cores/ra-pico" && ./build.sh >/dev/null 2>&1); then
 else
 	echo "!! ra-pico: build.sh failed (run it in cores/ra-pico to see why)" >&2
 fi
-python3 tools/ayaneo/gba/build_sdcard.py out/snes_pack.bin out/sdcard "${CORE_ARGS[@]}"
+PA_ARGS=()
+[ "${PA_SLOT:-}" = 1 ] && PA_ARGS=(--gba-only)
+python3 tools/ayaneo/gba/build_sdcard.py out/snes_pack.bin out/sdcard "${CORE_ARGS[@]}" "${PA_ARGS[@]}"
 
+# pure-advance has no Wi-Fi, Bluetooth or cheats: none of their files on its card (to the "fi" after
+# the cheat packs)
+if [ "${PA_SLOT:-}" != 1 ]; then
 # HTTPS's trusted roots for the consoles with Wi-Fi (pico_tls): this PC's root bundle as DER. The LK
 # keeps at most 128 KB of them (WF_ROOTS_AREA_LEN) and trusts none from a file cut short, so a
 # bundle that has grown past that stops the template here instead of shipping a card that trusts
@@ -132,14 +137,17 @@ done
 echo ">> Building the cheat packs"
 python3 tools/cheats/build_cheats.py out/sdcard out/cheats-cache ||
 	echo "!! the cheat packs could not be made (the card has none)" >&2
+fi   # PA_SLOT != 1
 
 # A theme with a menu of its own (a 'layout' file in its folder) brings its card packs, one per
 # screen it was drawn for: the Current theme's are built from tools/ayaneo/pico_current. 960x640
 # is the Konkr Pocket Advance's screen, 960x720 the Konkr Pocket Block's, 1280x960 the Pocket Air
-# Mini's.
+# Mini's. pure-advance's card (PA_SLOT=1) is the KPA's alone.
+SIZES="960x640 960x720 1280x960"
+[ "${PA_SLOT:-}" = 1 ] && SIZES=960x640
 if [ -f "$THEMES_DIR/current/layout" ]; then
 	echo ">> Building the Current theme's packs"
-	for size in 960x640 960x720 1280x960; do
+	for size in $SIZES; do
 		# pure-advance's LK (PA_SLOT=1, from build_konkr_kpa.sh; the KPA's screen): the cart shelf's
 		# art and sounds, slot's (tools/pure_advance/slot). The other 960x640 LKs have no shelf.
 		SLOT_ARGS=()
@@ -160,9 +168,12 @@ python3 tools/ayaneo/pico_current/build_names.py out/sdcard/gammaos/names.pack |
 # The menus' languages: a pack per language and screen, its words and the glyphs the fonts lack
 # (tools/ayaneo/pico_current/i18n). Any theme reads them; English needs none. The Classic themes'
 # letters go only to the Konkr screens: the Pocket Air Mini's LK has no Classic themes (emu/pico.mk).
+# pure-advance is in English only (pico_i18n.c): no language packs.
+if [ "${PA_SLOT:-}" != 1 ]; then
 echo ">> Building the language packs"
 for size in 960x640 960x720 1280x960; do
 	classic=
 	[ "$size" = 1280x960 ] && classic=--no-classic
 	python3 tools/ayaneo/pico_current/build_lang.py "$size" out/sdcard/gammaos $classic || exit 1
 done
+fi

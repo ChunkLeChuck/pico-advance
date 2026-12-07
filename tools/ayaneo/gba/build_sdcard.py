@@ -70,7 +70,14 @@ def main():
     ap.add_argument("pack", help="the raw menu pack (pack_snes.py output)")
     ap.add_argument("out", help="the card template folder (emptied first)")
     ap.add_argument("--core", action="append", default=[], metavar="NAME=PATH")
+    ap.add_argument("--gba-only", action="store_true",
+                    help="pure-advance's card: roms/gba only; no Wi-Fi or Bluetooth files in bios/")
     a = ap.parse_args()
+    rom_dirs = ["gba"] if a.gba_only else ROM_DIRS
+    bios_readme = BIOS_README
+    if a.gba_only:   # no connsys or certs; no Core row in pure-advance's in-game menu
+        bios_readme = BIOS_README.split("\n\n")[0].replace(
+            "(when armGBA is not in cores/, or chosen in the in-game menu)", "(when armGBA is not in cores/)") + "\n"
 
     pack = open(a.pack, "rb").read()
     if not 0 < len(pack) <= RAW_MAX:
@@ -82,14 +89,14 @@ def main():
 
     if os.path.isdir(a.out):
         shutil.rmtree(a.out)
-    for d in ["gammaos", "cores", "bios"] + ["roms/" + r for r in ROM_DIRS]:
+    for d in ["gammaos", "cores", "bios"] + ["roms/" + r for r in rom_dirs]:
         os.makedirs(os.path.join(a.out, d))
     with open(os.path.join(a.out, "gammaos", "menu.pack"), "wb") as f:
         f.write(struct.pack("<III", SNES_MAGIC, len(pack), len(comp)) + comp)
     with open(os.path.join(a.out, "gammaos", "boot.cfg"), "w", newline="\n") as f:
         f.write(BOOT_CFG)
     with open(os.path.join(a.out, "bios", "README.txt"), "w", newline="\n") as f:
-        f.write(BIOS_README)
+        f.write(bios_readme)
     for spec in a.core:
         name, _, path = spec.partition("=")
         data = open(path, "rb").read()
