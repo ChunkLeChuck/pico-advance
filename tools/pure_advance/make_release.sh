@@ -1,0 +1,68 @@
+#!/bin/bash
+# Pack the Pico Advance release from what ./build_konkr_kpa.sh made (out/lk_a_kpa_signed.img and the
+# card template out/sdcard). Run from the tree root after that build; CI runs it on every push.
+#
+#   tools/pure_advance/make_release.sh [version]     (default: the VERSION file's)
+#
+# Output in out/release/:
+#   pico-advance-<version>-flash.zip    SP Flash Tool v5: the Pico Advance LK to lk_a, and the stock
+#                                       LK to lk_a to go back (README.txt says how)
+#   pico-advance-<version>-sdcard.zip   the microSD card's files, with the licences
+#   SHA256SUMS
+# The zips have sorted entries and fixed times (det_zip.py): they differ only where the files do.
+set -e
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+VER="${1:-$(head -1 VERSION 2>/dev/null)}"
+[ -n "$VER" ] || { echo "!! no version: VERSION is missing and none was given" >&2; exit 1; }
+STOCK=tools/konkr/stock
+SCATTER=MT6785_Android_scatter.txt
+PRELOADER=preloader_k85v1_64.bin
+R=out/release
+F=$R/files/pico-advance-$VER-flash
+S=$R/files/pico-advance-$VER-sdcard
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+
+[ -f out/lk_a_kpa_signed.img ] || { echo "!! no out/lk_a_kpa_signed.img: run ./build_konkr_kpa.sh first" >&2; exit 1; }
+for f in gammaos/menu.pack gammaos/current-960x640.pack gammaos/current-igm-960x640.pack \
+	 gammaos/names.pack cores/armgba-pico.blob cores/gpsp-pico.blob; do
+	[ -s "out/sdcard/$f" ] || { echo "!! the card template has no $f" >&2; exit 1; }
+done
+(cd "$STOCK" && sha256sum -c --quiet SHA256SUMS) || { echo "!! $STOCK does not match its SHA256SUMS" >&2; exit 1; }
+
+rm -rf "$R"
+mkdir -p "$F/pico-advance" "$F/stock" "$S"
+
+echo ">> flash package"
+# each folder: its LK, the preloader (read by SP Flash Tool to connect, never written) and a scatter
+# that ticks lk_a alone
+cp out/lk_a_kpa_signed.img "$F/pico-advance/lk_pico_advance.img"
+cp "$STOCK/lk.img" "$F/stock/lk_stock.img"
+for which in pico-advance stock; do
+	img=lk_pico_advance.img
+	[ $which = stock ] && img=lk_stock.img
+	cp "$STOCK/$PRELOADER" "$F/$which/"
+	python3 tools/release/lk_scatter.py "$STOCK/$SCATTER" "$F/$which/$SCATTER" $img lk_a
+done
+sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pure_advance/README_flash.txt > "$F/README.txt"
+(cd "$F" && find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||' | xargs sha256sum > SHA256SUMS)
+
+echo ">> card package"
+cp -r out/sdcard/. "$S/"
+for core in armGBA-pico gpsp-pico; do
+	d="$S/licences/cores/$core"
+	mkdir -p "$d"
+	cp cores/$core/LICENSE "$d/LICENSE"
+	[ -f cores/$core/THIRD_PARTY_NOTICES.md ] && cp cores/$core/THIRD_PARTY_NOTICES.md "$d/"
+	printf 'Built from https://github.com/TheGammaSqueeze/%s at commit %s.\n' \
+		"$core" "$(git -C cores/$core rev-parse HEAD)" > "$d/SOURCE.txt"
+done
+mkdir -p "$S/licences/fonts"   # the menu's fonts and the game names' glyphs are drawn from them
+cp tools/ayaneo/pico_current/art/fonts/OFL.txt "$S/licences/fonts/Inter-OFL.txt"
+cp tools/ayaneo/pico_current/art/fonts/OFL-Noto.txt "$S/licences/fonts/Noto-OFL.txt"
+sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pure_advance/README_sdcard.txt > "$S/README.txt"
+
+python3 tools/release/det_zip.py "$F" "$R/pico-advance-$VER-flash.zip"
+python3 tools/release/det_zip.py "$S" "$R/pico-advance-$VER-sdcard.zip"
+(cd "$R" && sha256sum pico-advance-$VER-flash.zip pico-advance-$VER-sdcard.zip > SHA256SUMS)
+cat "$R/SHA256SUMS"

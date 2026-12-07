@@ -3,6 +3,7 @@ name: Build pure-advance (KONKR Pocket Advance)
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]   # a tag v<VERSION> makes a draft release (the build job's last step)
   workflow_dispatch:
 
 jobs:
@@ -23,6 +24,8 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # the draft release on a tag
     steps:
       - name: Checkout sources
         uses: actions/checkout@v4
@@ -79,3 +82,33 @@ jobs:
           name: sdcard
           path: out/sdcard
           if-no-files-found: error
+
+      - name: Release packages
+        run: |
+          # a tag is the release's version and must be the one the LK shows (VERSION, Settings > About)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "v$(head -1 VERSION)" ] ||
+              { echo "!! tag $GITHUB_REF_NAME is not v$(head -1 VERSION) (the VERSION file)"; exit 1; }
+            ver=$(head -1 VERSION)
+          else
+            ver=dev-$(git rev-parse --short HEAD)
+          fi
+          bash tools/pure_advance/make_release.sh "$ver"
+
+      - name: Upload the release packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            out/release/*.zip
+            out/release/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Draft release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/release/*.zip out/release/SHA256SUMS --draft \
+            --title "Pico Advance ${GITHUB_REF_NAME#v}" \
+            --notes "Install steps: see the README. Flash the flash package with SP Flash Tool v5, copy the sdcard package to a microSD card."

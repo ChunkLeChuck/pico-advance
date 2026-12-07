@@ -108,13 +108,14 @@ At power on:
 
 Pico Advance writes one partition, `lk_a`. Android, its data and every other partition stay as
 they are. Download the two packages from the
-[latest release](https://github.com/ChunkLeChuck/pure-advance/releases/latest): the flash
-package and the SD card package.
+[latest release](https://github.com/ChunkLeChuck/pure-advance/releases/latest):
+`pico-advance-<version>-flash.zip` and `pico-advance-<version>-sdcard.zip`.
 
 ### 1. The microSD card
 
 1. Format a microSD card as FAT32 or exFAT.
-2. Copy everything in the SD card package to the root of the card.
+2. Unzip the SD card package. Copy everything inside its `pico-advance-<version>-sdcard` folder
+   to the root of the card.
 3. Put your games in `roms/gba/` (see below), and the BIOS in `bios/` (see below).
 
 ### 2. Flash the bootloader (Windows)
@@ -124,8 +125,8 @@ MediaTek's USB driver. The `windows-tools` package on the
 [GammaOS Pico releases page](https://github.com/TheGammaSqueeze/GammaOSPico/releases) has both.
 
 1. Install the MediaTek USB driver once.
-2. Open `flash_tool.exe`. On the Download tab, browse to `MT6785_Android_scatter.txt` in the
-   flash package.
+2. Unzip the flash package. Open `flash_tool.exe`. On the Download tab, browse to
+   `MT6785_Android_scatter.txt` in the package's `pico-advance` folder.
 3. Set the mode to **Download Only**. Make sure only `lk_a` is ticked. Never use "Format All +
    Download" or "Firmware Upgrade": they rewrite the whole flash.
 4. Switch the console off, click Download, then connect the console over USB.
@@ -136,8 +137,8 @@ locked bootloader. Nothing is unlocked or wiped.
 
 ### Back to stock
 
-Flash the stock LK the same way: in SP Flash Tool, point `lk_a` at `stock/lk.img` from the flash
-package, with only `lk_a` ticked. The console then starts Android as it did from the factory.
+Do the same steps with the scatter file in the flash package's `stock` folder. It writes the
+stock LK back to `lk_a`, and the console then starts Android as it did from the factory.
 
 ## Games and BIOS
 
@@ -146,7 +147,7 @@ package, with only `lk_a` ticked. The console then starts Android as it did from
   16384 bytes. Games then start with the real boot logo and run on Nintendo's own BIOS routines.
   Without it a built-in replacement runs most games, but not all of them the same way. The BIOS
   is Nintendo's and is not included.
-- **Saves** are kept in `saves/gba/` and save states in `states/gba/`. Both are made by the
+- **Saves** are kept in `saves/gba/` and save states in `states/armgba/`. Both are made by the
   console.
 
 ## Cart labels
@@ -175,7 +176,8 @@ python3 tools/pure_advance/make_labels.py <card>/roms/gba <cache> --base "Mother
 ### Your own pictures
 
 Put a PNG named like the game (`<game>.png`) in `roms/gba/boxart/`. At the next power on the
-console turns it into the game's `.ART`, fitted to the cart's label, and deletes the PNG.
+console turns it into the game's `.ART`, fitted to the cart's label, and deletes the PNG, so keep
+a copy elsewhere.
 
 ## Build from source
 
