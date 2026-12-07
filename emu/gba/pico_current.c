@@ -663,14 +663,20 @@ enum { SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_BIOS, SET_RES
        SET_LANGUAGE, SET_CLOCK, SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12,
        SET_ABOUT, SET_N };
 enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
+#if defined(PURE_ADVANCE)
+/* pure-advance's own rows: each opens a page of pico_net_ui. Past every shared setting (PS_N), so
+ * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
+enum { SET_PA_WIFI = 100, SET_PA_RA };
+typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
+#endif
 /* the rows are the shared settings' (pico_settings.h), in its order */
 typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BOOT_OS && SET_LANGUAGE == PS_LANGUAGE &&
 				 SET_CLOCK12 == PS_CLOCK12 && SET_ABOUT == PS_ABOUT) ? 1 : -1];
 #define SET_ROWS 12                   /* rows in a settings list, at most, with its end */
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
-#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it) and About; the rest keep their defaults. No
-			     * Android row: the boot's key combination stays the way there */
-	{ SET_CLOCK, SET_ABOUT, -1 },
+#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements and About; the rest
+			     * keep their defaults. No Android row: the boot's key combination stays the way there */
+	{ SET_CLOCK, SET_PA_WIFI, SET_PA_RA, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -1661,6 +1667,7 @@ static cimg s_pa_back, s_pa_front, s_pa_shell;
 static int s_pa_wood;                 /* the table, the slot's back on it, is in PA_WOOD_PA */
 static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
 static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
+static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico_net_ui) is open over Settings */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
  * buffer after the table, a few at a time: the visible ones are at most five */
 #define PA_SPR_MAX 8
@@ -2721,9 +2728,16 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				(void)link_busy;
 				int etop = pa_top_edge(), emenu = pa_menu_edge();   /* every frame, whatever the tab */
 				if (S.tab == TAB_GAMES) { if (pa_keys(&in, etop, emenu, dt)) dirty = 1; }
-				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && eb))) {
+				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && !s_pa_net && eb))) {
+					if (s_pa_net) { nui_close(); s_pa_net = 0; }
 					S.tab = TAB_GAMES; S.dip = .45f; dirty = 1;   /* back to the shelf */
 					keys_hold(); pa_keys_wait();
+				} else if (S.tab == TAB_SETTINGS && s_pa_net) {	/* Wi-Fi or RetroAchievements: its flow */
+					unsigned int e = (up ? NUI_UP : 0) | (dn ? NUI_DOWN : 0) | (lf ? NUI_LEFT : 0) |
+							 (rt ? NUI_RIGHT : 0) | (ea ? NUI_A : 0) | (eb ? NUI_B : 0) |
+							 (ex ? NUI_X : 0) | (ey ? NUI_Y : 0);
+					if (nui_input(e) == NUI_ACT_CLOSE) { s_pa_net = 0; S.dip = .45f; }
+					dirty = 1;	/* what it shows moves on by itself (searching, joining, signing in) */
 				} else
 #else
 				if (lb && S.tab > 0 && !link_busy) { S.tab--; S.dip = .45f; }
@@ -2821,6 +2835,12 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						S.dip = .45f;
 					}
 					if (it == SET_BOOT_OS && ea) pico_set_change(it, 0, 1);   /* never returns */
+#if defined(PURE_ADVANCE)
+					if ((it == SET_PA_WIFI || it == SET_PA_RA) && ea) {
+						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : NUI_RA);
+						s_pa_net = 1; S.dip = .45f;
+					}
+#endif
 				}
 			}
 		}
@@ -3832,8 +3852,30 @@ static int igm_paint(unsigned int *buf, unsigned int pitch, unsigned int W, unsi
  * 240 x 160 grid, each of its pixels a block of the screen's (4 x 4 at 960 x 640), with a 5 x 7 pixel
  * font of our own; the game behind darkened by half. The keys, the rows and what they do are the
  * menu's own (pico_igm_frame, igm_lines, igm_value). */
-static const uint8_t k_pg_font[64][7] = {	/* ' ' .. '_', each row 5 bits, the left pixel the high one */
+static const uint8_t k_pg_font[95][7] = {	/* ' ' .. '~', each row 5 bits, the left pixel the high one */
 	[' ' - 32] = { 0 },                        ['!' - 32] = { 4, 4, 4, 4, 4, 0, 4 },
+	['"' - 32] = { 10, 10, 10, 0, 0, 0, 0 },   ['#' - 32] = { 10, 10, 31, 10, 31, 10, 10 },
+	['$' - 32] = { 4, 15, 20, 14, 5, 30, 4 },  ['*' - 32] = { 0, 4, 21, 14, 21, 4, 0 },
+	[';' - 32] = { 0, 12, 12, 0, 12, 4, 8 },   ['=' - 32] = { 0, 0, 31, 0, 31, 0, 0 },
+	['@' - 32] = { 14, 17, 1, 13, 21, 21, 14 }, ['[' - 32] = { 14, 8, 8, 8, 8, 8, 14 },
+	['\\' - 32] = { 16, 16, 8, 4, 2, 1, 1 },   [']' - 32] = { 14, 2, 2, 2, 2, 2, 14 },
+	['^' - 32] = { 4, 10, 17, 0, 0, 0, 0 },    ['`' - 32] = { 8, 4, 0, 0, 0, 0, 0 },
+	['{' - 32] = { 2, 4, 4, 8, 4, 4, 2 },      ['|' - 32] = { 4, 4, 4, 4, 4, 4, 4 },
+	['}' - 32] = { 8, 4, 4, 2, 4, 4, 8 },      ['~' - 32] = { 0, 0, 8, 21, 2, 0, 0 },
+	/* small letters: only for what is shown as it was typed (pg_case: a network's name, a password) */
+	['a' - 32] = { 0, 0, 14, 1, 15, 17, 15 },  ['b' - 32] = { 16, 16, 22, 25, 17, 17, 30 },
+	['c' - 32] = { 0, 0, 14, 16, 16, 17, 14 }, ['d' - 32] = { 1, 1, 13, 19, 17, 17, 15 },
+	['e' - 32] = { 0, 0, 14, 17, 31, 16, 14 }, ['f' - 32] = { 6, 9, 8, 28, 8, 8, 8 },
+	['g' - 32] = { 0, 15, 17, 17, 15, 1, 14 }, ['h' - 32] = { 16, 16, 22, 25, 17, 17, 17 },
+	['i' - 32] = { 4, 0, 12, 4, 4, 4, 14 },    ['j' - 32] = { 2, 0, 6, 2, 2, 18, 12 },
+	['k' - 32] = { 16, 16, 18, 20, 24, 20, 18 }, ['l' - 32] = { 12, 4, 4, 4, 4, 4, 14 },
+	['m' - 32] = { 0, 0, 26, 21, 21, 17, 17 }, ['n' - 32] = { 0, 0, 22, 25, 17, 17, 17 },
+	['o' - 32] = { 0, 0, 14, 17, 17, 17, 14 }, ['p' - 32] = { 0, 0, 30, 17, 30, 16, 16 },
+	['q' - 32] = { 0, 0, 13, 19, 15, 1, 1 },   ['r' - 32] = { 0, 0, 22, 25, 16, 16, 16 },
+	['s' - 32] = { 0, 0, 14, 16, 14, 1, 30 },  ['t' - 32] = { 8, 8, 28, 8, 8, 9, 6 },
+	['u' - 32] = { 0, 0, 17, 17, 17, 19, 13 }, ['v' - 32] = { 0, 0, 17, 17, 17, 10, 4 },
+	['w' - 32] = { 0, 0, 17, 17, 21, 21, 10 }, ['x' - 32] = { 0, 0, 17, 10, 4, 10, 17 },
+	['y' - 32] = { 0, 0, 17, 17, 15, 1, 14 },  ['z' - 32] = { 0, 0, 31, 2, 4, 8, 31 },
 	['%' - 32] = { 24, 25, 2, 4, 8, 19, 3 },   ['&' - 32] = { 12, 18, 20, 8, 21, 18, 13 },
 	['\'' - 32] = { 4, 4, 0, 0, 0, 0, 0 },
 	['(' - 32] = { 2, 4, 8, 8, 8, 4, 2 },      [')' - 32] = { 8, 4, 2, 2, 2, 4, 8 },
@@ -3875,15 +3917,17 @@ static void pg_rect(int x, int y, int w, int h, uint32_t rgb)
 {
 	fill(s_pg_ox + x * s_pg_s, s_pg_oy + y * s_pg_s, w * s_pg_s, h * s_pg_s, rgb, 256);
 }
-/* ASCII in capitals (a byte past it, a letter of another script, is left out); returns the width */
+static int s_pg_case;	/* pg_text draws small letters as small (what was typed), not as capitals */
+/* ASCII in capitals, or as it is with s_pg_case (a byte past it, a letter of another script, is left
+ * out); returns the width */
 static int pg_text(const char *s, int x, int y, uint32_t rgb, int draw)
 {
 	int x0 = x, i, j;
 	for (; *s; s++) {
 		int c = (unsigned char)*s;
 		if (c >= 0x80) continue;
-		if (c >= 'a' && c <= 'z') c -= 32;
-		if (c < 32 || c > 95) c = 32;
+		if (!s_pg_case && c >= 'a' && c <= 'z') c -= 32;
+		if (c < 32 || c > 126) c = 32;
 		if (draw)
 			for (j = 0; j < 7; j++)
 				for (i = 0; i < 5; i++)
@@ -3915,11 +3959,25 @@ static int pg_blink(void) { return ((gpt4_get_current_tick() / 6500000u) & 1u) =
 /* The cart label (the in-game menu, pure-advance's Settings): the title in the band, up to nine
  * rows, each a label and a value (or none), arrows on the focused row where it steps; a note on a
  * small label of its own under it (none: 0 or ""). Onto g_fb, placed by pg_place. */
+static int s_pg_wide;		/* pg_panel: the wide label (the network pages: names are long) */
+static unsigned int s_pg_keep;	/* pg_panel: bit i row i's label, bit 16 + i its value, as typed (s_pg_case) */
+static int s_pg_more;		/* pg_panel: bit 0 more rows above, bit 1 more below (a long list) */
+/* text cut to fit w pixels ("..", at the end, where it is cut) into buf */
+static const char *pg_fit(const char *s, int w, char *buf, int cap)
+{
+	int n = (w + 1) / 6, len = (int)strlen(s);
+	if (len <= n || n < 3 || cap < 4) return s;
+	if (n > cap - 1) n = cap - 1;
+	memcpy(buf, s, (unsigned)(n - 2));
+	buf[n - 2] = '.'; buf[n - 1] = '.'; buf[n] = 0;
+	return buf;
+}
 static void pg_panel(const char *title, int n, const char *const *lab, const char *const *val,
 		     const unsigned char *steps, int sel, int blink, const char *note)
 {
-	enum { BX = 48, BW = 144 };
+	const int BX = s_pg_wide ? 8 : 48, BW = s_pg_wide ? 224 : 144;
 	int P, BH, BY, i;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 for more */
+	char cut[48];
 	if (n > 9) n = 9;
 	P = n <= 7 ? 13 : 11;
 	BH = 25 + n * P - (P - 7) / 2;	/* the last focus band ends above the bottom bevel */
@@ -3931,37 +3989,60 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 	pg_rect(BX + 2, BY + BH - 3, BW - 4, 1, PG_SHADE); pg_rect(BX + BW - 3, BY + 2, 1, BH - 4, PG_SHADE);
 	pg_rect(BX + 2, BY + 2, BW - 4, 15, PG_INDIGO);
 	pg_text(title, BX + (BW - pg_text(title, 0, 0, 0, 0)) / 2, BY + 6, PG_LABEL, 1);
+	for (i = 0; i < 3; i++) {	/* the list goes on above (up) or below (down): small marks in the band */
+		if (s_pg_more & 1) pg_rect(BX + BW - 20 + 2 - i, BY + 7 + i, 1 + 2 * i, 1, PG_LABEL);
+		if (s_pg_more & 2) pg_rect(BX + BW - 12 + i, BY + 7 + i, 5 - 2 * i, 1, PG_LABEL);
+	}
 	for (i = 0; i < n; i++) {
 		const char *v = val[i];
-		int ry = BY + 22 + i * P, f = i == sel, right = BX + BW - 8;
+		int ry = BY + 22 + i * P, f = i == sel, right = BX + BW - 8, lx = BX + 15;
 		int arrows = f && v && steps[i];
 		int len = v ? (int)strlen(v) : 0;
+		int vx = right + 6;	/* where the value starts: the label is cut before it */
 		if (f) pg_rect(BX + 4, ry - (P - 7) / 2, BW - 8, P, PG_FOCUS);
 		if (f && blink) pg_text(">", BX + 7, ry, PG_INDIGO, 1);
-		pg_text(lab[i] ? lab[i] : "", BX + 15, ry, PG_INK, 1);
-		if (!v) continue;
-		if (len >= 2 && v[len - 1] == '%' && v[0] >= '0' && v[0] <= '9') {	/* a level: five blocks */
+		if (v && len >= 2 && v[len - 1] == '%' && v[0] >= '0' && v[0] <= '9') {	/* a level: five blocks */
 			int pct = 0, k, on, bx = right - 25 - (arrows ? 8 : 0);
 			const char *q = v;
 			while (*q >= '0' && *q <= '9') pct = pct * 10 + (*q++ - '0');
 			on = (pct * 5 + 99) / 100;
 			for (k = 0; k < 5; k++) pg_rect(bx + k * 5, ry + 1, 4, 5, k < on ? (f ? PG_INDIGO : PG_INK) : PG_OFF);
 			if (arrows) { pg_text("<", bx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); }
-		} else {
-			int wv = pg_text(v, 0, 0, 0, 0), vx = right - wv - (arrows ? 8 : 0);
+			vx = arrows ? bx - 8 : bx;
+		} else if (v) {
+			int wv;
+			s_pg_case = (s_pg_keep >> (16 + i)) & 1;
+			v = pg_fit(v, right - lx - 24 - (arrows ? 16 : 0), cut, sizeof cut);	/* a label keeps a few letters */
+			wv = pg_text(v, 0, 0, 0, 0);
+			vx = right - wv - (arrows ? 8 : 0);
 			pg_text(v, vx, ry, PG_INK, 1);
-			if (arrows) { pg_text("<", vx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); }
+			s_pg_case = 0;
+			if (arrows) { pg_text("<", vx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); vx -= 8; }
 		}
+		s_pg_case = (s_pg_keep >> i) & 1;
+		pg_text(pg_fit(lab[i] ? lab[i] : "", vx - 6 - lx, cut, sizeof cut), lx, ry, PG_INK, 1);
+		s_pg_case = 0;
 	}
-	if (note && note[0]) {	/* a note (the state saved, ...): a small label of its own under the menu */
-		char t[38];
-		int tw, tx;
-		snprintf(t, sizeof t, "%s", note);
-		tw = pg_text(t, 0, 0, 0, 0); tx = (240 - tw - 12) / 2;
-		pg_rect(tx + 2, BY + BH + 7, tw + 12, 13, 0);
-		pg_rect(tx, BY + BH + 5, tw + 12, 13, PG_EDGE);
-		pg_rect(tx + 1, BY + BH + 6, tw + 10, 11, PG_LABEL);
-		pg_text(t, tx + 6, BY + BH + 8, PG_INK, 1);
+	if (note && note[0]) {	/* a note (the state saved, ...): a small label of its own under the menu, two lines at most */
+		char t[2][40];
+		int nl = 1, tw, tx, h, k = (int)strlen(note);
+		if (k <= 37) snprintf(t[0], sizeof t[0], "%s", note);
+		else {	/* cut at the last space that fits */
+			int c = 37;
+			while (c > 10 && note[c] != ' ') c--;
+			if (note[c] != ' ') c = 37;
+			memcpy(t[0], note, (unsigned)c); t[0][c] = 0;
+			while (note[c] == ' ') c++;
+			snprintf(t[1], sizeof t[1], "%s", pg_fit(note + c, 221, cut, sizeof cut));
+			nl = 2;
+		}
+		tw = pg_text(t[0], 0, 0, 0, 0);
+		if (nl == 2 && pg_text(t[1], 0, 0, 0, 0) > tw) tw = pg_text(t[1], 0, 0, 0, 0);
+		tx = (240 - tw - 12) / 2; h = nl == 2 ? 22 : 13;
+		pg_rect(tx + 2, BY + BH + 7, tw + 12, h, 0);
+		pg_rect(tx, BY + BH + 5, tw + 12, h, PG_EDGE);
+		pg_rect(tx + 1, BY + BH + 6, tw + 10, h - 2, PG_LABEL);
+		for (k = 0; k < nl; k++) pg_text(t[k], tx + 6, BY + BH + 8 + k * 9, PG_INK, 1);
 	}
 }
 static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
@@ -4000,6 +4081,81 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 /* pure-advance's Settings over the shelf (opened by the menu key), in the in-game menu's look:
  * Date & Time (the time; its page the clock's rows) and About (the version; the build under the
  * label). Into the menu layer (ui_compose): the shelf darkened by half, the label over it. */
+/* the keyboard of a Wi-Fi or RetroAchievements page (nui_view's kb), on a wide label: the field,
+ * the text as typed in a well, four rows of ten keys and the wide keys, a note and the buttons */
+static void pa_kb_paint(const struct nui_view *v)
+{
+	enum { BX = 8, BW = 224, BY = 6, BH = 142, KW = 20, KH = 13, GX = BX + (BW - 10 * KW) / 2, GY = BY + 48 };
+	const struct nui_kb *k = &v->kb;
+	const char *title = v->title ? v->title : "";
+	char cut[48], hint[64], ch[2] = { 0, 0 };
+	int r, c, i, w, f;
+	pg_rect(BX + 3, BY + 3, BW, BH, 0);
+	pg_rect(BX, BY, BW, BH, PG_EDGE);
+	pg_rect(BX + 2, BY + 2, BW - 4, BH - 4, PG_LABEL);
+	pg_rect(BX + 2, BY + 2, BW - 4, 1, PG_LIGHT); pg_rect(BX + 2, BY + 2, 1, BH - 4, PG_LIGHT);
+	pg_rect(BX + 2, BY + BH - 3, BW - 4, 1, PG_SHADE); pg_rect(BX + BW - 3, BY + 2, 1, BH - 4, PG_SHADE);
+	pg_rect(BX + 2, BY + 2, BW - 4, 15, PG_INDIGO);
+	pg_text(title, BX + (BW - pg_text(title, 0, 0, 0, 0)) / 2, BY + 6, PG_LABEL, 1);
+	pg_text(pg_fit(k->field ? k->field : "", BW - 24, cut, sizeof cut), BX + 12, BY + 22, PG_INK, 1);
+	pg_rect(BX + 10, BY + 32, BW - 20, 11, PG_EDGE);	/* the well: the text, its end in view */
+	pg_rect(BX + 11, BY + 33, BW - 22, 9, PG_LIGHT);
+	{
+		const char *s = k->shown;
+		int len = (int)strlen(s), max = (BW - 32) / 6;
+		if (len > max) s += len - max;
+		s_pg_case = 1;
+		w = pg_text(s, BX + 13, BY + 34, PG_INK, 1);
+		s_pg_case = 0;
+		if (pg_blink()) pg_rect(BX + 13 + w + (w ? 1 : 0), BY + 41, 5, 1, PG_INDIGO);	/* the cursor */
+	}
+	s_pg_case = 1;
+	for (r = 0; r < 4; r++)
+		for (c = 0; c < 10 && k->keys[r] && k->keys[r][c]; c++) {
+			f = k->r == r && k->c == c;
+			pg_rect(GX + c * KW + 1, GY + r * KH + 1, KW - 2, KH - 2, f ? PG_INDIGO : PG_FOCUS);
+			ch[0] = k->keys[r][c];
+			pg_text(ch, GX + c * KW + (KW - 5) / 2, GY + r * KH + 3, f ? PG_LABEL : PG_INK, 1);
+		}
+	s_pg_case = 0;
+	for (i = 0; i < 5; i++) {	/* the wide keys: Shift, symbols, Space, Delete, OK */
+		const struct nui_key *q = &k->wide[i];
+		const char *l = q->label ? q->label : "";
+		int x = GX + q->col * KW, kw = q->span * KW;
+		f = k->r == 4 && k->c == q->col;
+		pg_rect(x + 1, GY + 4 * KH + 1, kw - 2, KH - 2, f ? PG_INDIGO : PG_FOCUS);
+		pg_text(l, x + (kw - pg_text(l, 0, 0, 0, 0)) / 2, GY + 4 * KH + 3, f ? PG_LABEL : PG_INK, 1);
+	}
+	if (k->note && k->note[0]) {
+		const char *s = pg_fit(k->note, BW - 16, cut, sizeof cut);
+		pg_text(s, BX + (BW - pg_text(s, 0, 0, 0, 0)) / 2, GY + 5 * KH + 4, PG_INK, 1);
+	}
+	hint[0] = 0;
+	for (i = 0; i < v->nhints && i < 4; i++) {
+		w = (int)strlen(hint);
+		snprintf(hint + w, sizeof hint - (unsigned)w, "%s%s %s", i ? "  " : "", v->hint_code[i], v->hint_label[i]);
+	}
+	pg_text(hint, BX + (BW - pg_text(hint, 0, 0, 0, 0)) / 2, BY + BH - 12, PG_INDIGO, 1);
+}
+/* a Wi-Fi or RetroAchievements page (pico_net_ui) over Settings, on the wide label */
+static void pa_net_paint(void)
+{
+	static struct nui_view v;
+	const char *lab[9], *val[9];
+	unsigned char steps[9];
+	int i, n;
+	nui_view(&v);
+	if (v.screen == NUI_KEYBOARD) { pa_kb_paint(&v); return; }
+	n = v.nrows < 9 ? v.nrows : 9;
+	for (i = 0; i < n; i++) {
+		lab[i] = v.rows[i];
+		val[i] = v.values[i] && v.values[i][0] ? v.values[i] : 0;
+		steps[i] = 0;
+	}
+	s_pg_wide = 1; s_pg_keep = v.as_typed; s_pg_more = (v.more_up ? 1 : 0) | (v.more_down ? 2 : 0);
+	pg_panel(v.title ? v.title : "", n, lab, val, steps, v.sel, pg_blink(), v.status);
+	s_pg_wide = 0; s_pg_keep = 0; s_pg_more = 0;
+}
 static void pa_settings_paint(void)
 {
 	static char vb[SET_ROWS][64];
@@ -4007,13 +4163,25 @@ static void pa_settings_paint(void)
 	unsigned char steps[SET_ROWS];
 	char note[48];
 	int i, num, n = set_count(S.set_page), it = set_item();
+	unsigned int keep = 0;	/* (s_pg_keep: the network's name as typed) */
 	if (n > 9) n = 9;
 	pg_place(g_W, g_H);
 	fill(0, 0, g_W, g_H, 0, 128);
+	if (s_pa_net) { pa_net_paint(); return; }
 	for (i = 0; i < n; i++) {
 		int k = k_set_page[S.set_page][i];
 		lab[i] = pico_set_name(k);
-		if (k == SET_CLOCK) pico_clock_time_text(pico_clock_local(), vb[i], sizeof vb[i]);
+		if (k == SET_PA_WIFI) {	/* the network joined (as typed, cut to fit), or how Wi-Fi stands */
+			char cutw[16];
+			lab[i] = "Wi-Fi";
+			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(nui_wifi_summary(), 83, cutw, sizeof cutw));	/* 14: "WI-FI" keeps its room */
+			if (nui_wifi_online()) keep |= 1u << (16 + i);
+		} else if (k == SET_PA_RA) {	/* the account, and the unlocks still to send ("Send 3") */
+			lab[i] = "Achievements";
+			if (pico_ra_state() != PICO_RA_SIGNED_IN) snprintf(vb[i], sizeof vb[i], "%s", "Off");
+			else if (pico_ra_waiting()) snprintf(vb[i], sizeof vb[i], "Send %u", pico_ra_waiting());
+			else snprintf(vb[i], sizeof vb[i], "%s", "On");
+		} else if (k == SET_CLOCK) pico_clock_time_text(pico_clock_local(), vb[i], sizeof vb[i]);
 		else set_value(k, vb[i], sizeof vb[i], &num);
 		if (k == SET_ZONE && !strncmp(vb[i], "UTC", 3)) memmove(vb[i], vb[i] + 3, strlen(vb[i] + 3) + 1);   /* "+01:00": it fits */
 		val[i] = vb[i][0] ? vb[i] : 0;
@@ -4021,7 +4189,9 @@ static void pa_settings_paint(void)
 	}
 	note[0] = 0;
 	if (it == SET_ABOUT) snprintf(note, sizeof note, "Build %s %s", pico_commit(), pico_build_day());
+	s_pg_keep = keep;
 	pg_panel(S.set_page ? k_set_page_name[S.set_page] : "Settings", n, lab, val, steps, S.set_sel, pg_blink(), note);
+	s_pg_keep = 0;
 }
 #endif
 static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H, int *box)

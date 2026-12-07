@@ -57,6 +57,14 @@ for core in armGBA-pico gpsp-pico; do
 	printf 'Built from https://github.com/TheGammaSqueeze/%s at commit %s.\n' \
 		"$core" "$(git -C cores/$core rev-parse HEAD)" > "$d/SOURCE.txt"
 done
+d="$S/licences/cores/ra-pico"   # RetroAchievements: GammaOS's glue (GPL-2.0-or-later), rcheevos (MIT)
+mkdir -p "$d"
+cp cores/ra-pico/README.md "$d/README.md"
+cp gcc/COPYING "$d/COPYING"
+cp cores/ra-pico/rcheevos/LICENSE "$d/rcheevos-LICENSE"
+printf 'Built from cores/ra-pico of https://github.com/ChunkLeChuck/pure-advance at commit %s.\n' "$COMMIT" > "$d/SOURCE.txt"
+mkdir -p "$S/licences/connsys"   # the Wi-Fi chip's firmware: the chip maker's, unchanged
+cp tools/release/connsys/README.md "$S/licences/connsys/README.md"
 mkdir -p "$S/licences/fonts"   # the menu's fonts and the game names' glyphs are drawn from them
 cp tools/ayaneo/pico_current/art/fonts/OFL.txt "$S/licences/fonts/Inter-OFL.txt"
 cp tools/ayaneo/pico_current/art/fonts/OFL-Noto.txt "$S/licences/fonts/Noto-OFL.txt"

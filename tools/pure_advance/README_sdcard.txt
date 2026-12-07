@@ -5,7 +5,10 @@ card in the console and switch it on. The console needs the Pico Advance bootloa
 flash package).
 
   gammaos/          the menu and its settings (boot.cfg: boot=sd starts Pico Advance)
-  cores/            the Game Boy Advance emulators: armGBA, and gpSP when armGBA is missing
+  cores/            the Game Boy Advance emulators: armGBA, and gpSP when armGBA is missing; and
+                    ra-pico, RetroAchievements
+  bios/connsys/     the Wi-Fi chip's firmware, as the console's Android has it
+  bios/certs/       the certificates Wi-Fi's secure connections are checked against
   bios/             put your own Game Boy Advance BIOS here as gba_bios.bin (16384 bytes). Games
                     then start with the real boot logo and run on Nintendo's own BIOS routines.
                     Without it a built-in replacement runs most games, but not all of them the
@@ -14,9 +17,12 @@ flash package).
   roms/gba/boxart/  the cart labels: <game>.ART, named like the game file without its extension.
                     A PNG named <game>.png put here becomes the game's label at the next power on,
                     and the PNG is then deleted (keep a copy elsewhere)
-  licences/         the licences of the emulators, the fonts and the shelf's art and sounds
+  licences/         the licences of the emulators, RetroAchievements, the fonts and the shelf's
+                    art and sounds
 
-The console makes saves/gba/ (saves) and states/armgba/ (save states) itself.
+The console makes saves/gba/ (saves), states/armgba/ (save states) and gammaos/ra/ and
+gammaos/net/ (the RetroAchievements account and the unlocks to send, the saved Wi-Fi networks)
+itself.
 
 Labels from scans: tools/pure_advance/make_labels.py in the source finds each game's label scan by
 its CRC32 and writes the .ART files (see the README on the project page).

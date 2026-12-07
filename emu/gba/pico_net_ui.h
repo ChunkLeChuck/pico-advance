@@ -52,9 +52,14 @@ struct nui_view {
 	const char *hint_code[4];
 	const char *hint_label[4];
 	struct nui_kb kb;		/* screen NUI_KEYBOARD */
+	unsigned int as_typed;		/* bit i: row i's name, bit 16 + i: its value, is a name as typed (a
+					 * network's, an account's): a theme drawing in capitals keeps its case */
 };
 
 void nui_open(void);			/* the Network tab's home */
+/* one page as the first (NUI_WIFI or NUI_RA), for a menu with no Network home: B there closes it
+ * (nui_input returns NUI_ACT_CLOSE) */
+void nui_open_at(int screen);
 int  nui_is_open(void);
 void nui_close(void);
 /* the menu starts over the card's games (box art); vol: the card */
@@ -66,5 +71,6 @@ int  nui_input(int edges);
 int  nui_tick(void);
 /* the Network tab's home value lines, for a theme's tab or summary ("Connected to SkyBox") */
 const char *nui_wifi_summary(void);
+int  nui_wifi_online(void);		/* a network is joined: nui_wifi_summary is its name */
 
 #endif

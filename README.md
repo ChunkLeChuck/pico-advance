@@ -33,6 +33,12 @@ down to the Game Boy Advance and given a home screen of its own.
 - **The battery.** The shelf shows the battery level beside the clock. The power light turns
   red at 10 % or less, and shows green for 10 seconds at power on when the battery is at 90 % or
   more.
+- **RetroAchievements, also offline.** Sign in once with a retroachievements.org account.
+  Achievements unlock with or without a network: unlocks are kept on the card and sent when Wi-Fi
+  is on. A game needs Wi-Fi at its first start, to get its achievement list; after that it
+  works offline too. Softcore only.
+- **Wi-Fi only when you want it.** Wi-Fi is off at every power on and goes on only from
+  Settings. Nothing uses the network while a game plays.
 - **Zipped games.** Games can stay in .zip or .7z archives.
 - **Android stays.** Only the bootloader changes. Take out the card and the console starts
   Android, untouched.
@@ -102,7 +108,12 @@ At power on:
 | Row | Does |
 |---|---|
 | Date & Time | the console's clock, which games with a clock in the cart use |
+| Wi-Fi | Wi-Fi on or off, the networks nearby, join one (a keyboard for the password), the saved networks |
+| Achievements | RetroAchievements: sign in, your points, the unlocks still to send, sign out |
 | About | the version |
+
+On the Wi-Fi keyboard: A types the key, Y is Shift, X is Done, B deletes (B on an empty field
+goes back). A saved network is joined by itself when Wi-Fi is on and it is in range.
 
 ## Install
 

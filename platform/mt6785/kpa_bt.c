@@ -397,7 +397,7 @@ void kpa_bt_register_cmds(void)
 	pico_bt_register_cmds();
 	fastboot_register("oem btpwr", cmd_btpwr, 1, 0);
 	fastboot_register("oem btrd:", cmd_btrd, 1, 0);
-#if !defined(PURE_ADVANCE)   /* pure-advance has no Wi-Fi: not even the PC's fastboot commands start it */
+#if !defined(PURE_ADVANCE)   /* pure-advance: Wi-Fi only from Settings, never from the PC's fastboot commands */
 	pico_wifi_register_cmds();
 #endif
 }

@@ -91,10 +91,13 @@ for spec in $CORE_SPECS; do
 	fi
 done
 # RetroAchievements (cores/ra-pico): in this tree, not a submodule; built from its sources each time
-# (rcheevos comes from cores/armNES-pico, fetched above). Not for pure-advance: it has no Wi-Fi.
-if [ "${PA_SLOT:-}" = 1 ]; then
-	:
-elif (cd "$ROOT/cores/ra-pico" && ./build.sh >/dev/null 2>&1); then
+# (libretro.h comes from cores/armNES-pico, fetched above; pure-advance fetches it only for this)
+if [ "${PA_SLOT:-}" = 1 ] && [ -z "$CORE_REPOS" ] && [ ! -d "$ROOT/cores/armNES-pico/upstream/armulators" ]; then
+	echo "   fetching cores/armNES-pico (libretro.h for ra-pico)"
+	git -C "$ROOT" submodule update --init --recursive -- cores/armNES-pico ||
+		echo "!! cores/armNES-pico could not be fetched" >&2
+fi
+if (cd "$ROOT/cores/ra-pico" && ./build.sh >/dev/null 2>&1); then
 	CORE_ARGS+=(--core "ra-pico=$ROOT/cores/ra-pico/out/ra-pico.blob")
 else
 	echo "!! ra-pico: build.sh failed (run it in cores/ra-pico to see why)" >&2
@@ -103,9 +106,6 @@ PA_ARGS=()
 [ "${PA_SLOT:-}" = 1 ] && PA_ARGS=(--gba-only)
 python3 tools/ayaneo/gba/build_sdcard.py out/snes_pack.bin out/sdcard "${CORE_ARGS[@]}" "${PA_ARGS[@]}"
 
-# pure-advance has no Wi-Fi, Bluetooth or cheats: none of their files on its card (to the "fi" after
-# the cheat packs)
-if [ "${PA_SLOT:-}" != 1 ]; then
 # HTTPS's trusted roots for the consoles with Wi-Fi (pico_tls): this PC's root bundle as DER. The LK
 # keeps at most 128 KB of them (WF_ROOTS_AREA_LEN) and trusts none from a file cut short, so a
 # bundle that has grown past that stops the template here instead of shipping a card that trusts
@@ -121,8 +121,11 @@ fi
 # The Wi-Fi and Bluetooth chip's firmware (tools/release/connsys: each console's stock vendor
 # firmware, both consoles' sets on the one card): the LK loads it from bios/connsys/. A set missing
 # would ship a card on which Wi-Fi and Bluetooth do not start, so that stops the template here.
+# pure-advance's card is the Konkr Pocket Advance's alone: its set only.
+CONNSYS_SETS="1a_1 2a_1"
+[ "${PA_SLOT:-}" = 1 ] && CONNSYS_SETS="2a_1"
 mkdir -p out/sdcard/bios/connsys
-for v in 1a_1 2a_1; do
+for v in $CONNSYS_SETS; do
 	for f in soc1_0_ram_mcu_${v}_hdr.bin soc1_0_ram_bt_${v}_hdr.bin soc1_0_ram_wifi_${v}_hdr.bin \
 		 soc1_0_patch_mcu_${v}_hdr.bin WIFI_RAM_CODE_soc1_0_${v}.bin; do
 		[ -f "tools/release/connsys/$f" ] || { echo "!! tools/release/connsys/$f is missing" >&2; exit 1; }
@@ -131,6 +134,8 @@ for v in 1a_1 2a_1; do
 done
 (cd tools/release/connsys && sha256sum -c --quiet SHA256SUMS) || { echo "!! the connsys firmware does not match SHA256SUMS" >&2; exit 1; }
 
+# pure-advance has no cheats: no packs on its card (to the "fi" after them)
+if [ "${PA_SLOT:-}" != 1 ]; then
 # The cheat packs (gammaos/cheats/<system>.gcd, and their licence under licences/cheats): made from
 # libretro-database at the commit tools/cheats/build_cheats.py pins, fetched once into
 # out/cheats-cache. Without them the card works, with only the cheats players put there themselves.

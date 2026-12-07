@@ -25,6 +25,7 @@ enum { KB_WIFI_PASS, KB_RA_USER, KB_RA_PASS };
 enum { LAYOUT_LOWER, LAYOUT_UPPER, LAYOUT_SYMBOLS };
 
 static int s_screen = NUI_CLOSED, s_sel, s_top;
+static int s_root = NUI_HOME;		/* the page B closes from (nui_open_at), else the home */
 static fat_vol *s_vol;
 static const gba_rom_entry *s_roms;
 static int s_nrom;
@@ -87,7 +88,7 @@ void nui_set_roms(fat_vol *vol, const gba_rom_entry *roms, int nrom)
 	/* Wi-Fi on at the last use: on again (once per power on), two seconds after the menu is up
 	 * so its start never holds the menu's first frames; a saved network in range is joined */
 #if defined(PURE_ADVANCE)
-	resumed = 1;   /* pure-advance has no Network tab and no Wi-Fi: a card's remembered "on" is not used */
+	resumed = 1;   /* pure-advance: Wi-Fi is off at every power on, online only when the player turns it on */
 #endif
 	if (vol && !resumed) {
 		struct netsvc_status ns;
@@ -103,9 +104,25 @@ void nui_set_roms(fat_vol *vol, const gba_rom_entry *roms, int nrom)
 
 void nui_open(void)
 {
-	s_screen = NUI_HOME;
+	s_screen = s_root = NUI_HOME;
 	s_sel = 0;
 	s_msg[0] = 0;
+}
+
+void nui_open_at(int screen)
+{
+	s_screen = s_root = screen;
+	s_sel = 0; s_top = 0;
+	s_msg[0] = 0;
+	s_ra_confirm = 0;
+}
+
+/* B on a page: back to the Network home, or closed when the page was opened as the first */
+static int page_back(int home_sel)
+{
+	if (s_root == s_screen) { s_screen = NUI_CLOSED; return NUI_ACT_CLOSE; }
+	s_screen = NUI_HOME; s_sel = home_sel;
+	return NUI_ACT_NONE;
 }
 
 int nui_is_open(void) { return s_screen != NUI_CLOSED; }
@@ -124,6 +141,8 @@ const char *nui_wifi_summary(void)
 	default:              return tr("Not connected");
 	}
 }
+
+int nui_wifi_online(void) { return s_st.state == NETSVC_ONLINE; }
 
 /* the games the menu found no box art for (its art index), -1 not known */
 static int art_missing(void)
@@ -263,8 +282,8 @@ int nui_input(int e)
 		int in = pico_ra_state() == PICO_RA_SIGNED_IN, rows = in ? RA_IN_ROWS : 3;
 		if (e & NUI_B) {
 			if (s_ra_confirm) { s_ra_confirm = 0; return NUI_ACT_NONE; }	/* B: not signing out after all */
-			s_screen = NUI_HOME; s_sel = 2; memset(s_ra_pass, 0, sizeof s_ra_pass);
-			return NUI_ACT_NONE;
+			memset(s_ra_pass, 0, sizeof s_ra_pass);
+			return page_back(2);
 		}
 		if (e & (NUI_UP | NUI_DOWN)) s_ra_confirm = 0;
 		if (e & NUI_UP) s_sel = s_sel > 0 ? s_sel - 1 : rows - 1;
@@ -296,7 +315,7 @@ int nui_input(int e)
 	}
 	case NUI_WIFI:
 		n = wifi_rows(kind, ap, NUI_ROWS + MAX_APS);
-		if (e & NUI_B) { s_screen = NUI_HOME; s_sel = 0; return NUI_ACT_NONE; }
+		if (e & NUI_B) return page_back(0);
 		if (e & NUI_UP) s_sel = s_sel > 0 ? s_sel - 1 : n - 1;
 		if (e & NUI_DOWN) s_sel = s_sel < n - 1 ? s_sel + 1 : 0;
 		if (s_sel >= n) s_sel = n - 1;
@@ -503,6 +522,7 @@ void nui_view(struct nui_view *v)
 				int joined = s_st.state == NETSVC_ONLINE && !strcmp(s_st.ssid, a->ssid);
 				int joining = s_st.state == NETSVC_JOINING && !strcmp(s_st.ssid, a->ssid);
 				v->rows[k] = a->ssid;
+				v->as_typed |= 1u << k;
 				snprintf(s_val[k], sizeof s_val[k], "%s%s%s", joined ? tr("Connected") : joining ? tr("Connecting...") :
 					 a->saved ? tr("Saved") : !a->usable ? tr("Not supported") : a->secured ? tr("Locked") : tr("Open"),
 					 "  ", signal_word(a->dbm));
@@ -532,6 +552,7 @@ void nui_view(struct nui_view *v)
 		for (i = s_top; i < s_nsaved && v->nrows < LIST_ROWS; i++) {
 			int k = v->nrows;
 			v->rows[k] = s_saved[i];
+			v->as_typed |= 1u << k;
 			v->values[k] = i == s_forget_confirm ? tr("Press A again to forget") : saved_state(s_saved[i]);
 			if (i == s_sel) v->sel = k;
 			v->nrows++;
@@ -551,6 +572,7 @@ void nui_view(struct nui_view *v)
 			v->nrows = RA_IN_ROWS;
 			v->rows[RA_ROW_ACCOUNT] = tr("Account");
 			v->values[RA_ROW_ACCOUNT] = pico_ra_user();
+			v->as_typed = 1u << (16 + RA_ROW_ACCOUNT);
 			v->rows[RA_ROW_POINTS] = tr("Points");
 			snprintf(s_val[RA_ROW_POINTS], sizeof s_val[0], "%u", pico_ra_points());
 			v->values[RA_ROW_POINTS] = s_val[RA_ROW_POINTS];
@@ -562,6 +584,7 @@ void nui_view(struct nui_view *v)
 			v->nrows = 3;
 			v->rows[0] = tr("User name");
 			v->values[0] = s_ra_name[0] ? s_ra_name : tr("Not set");
+			if (s_ra_name[0]) v->as_typed = 1u << 16;
 			v->rows[1] = tr("Password");
 			v->values[1] = s_ra_pass[0] ? "********" : tr("Not set");
 			v->rows[2] = st == PICO_RA_SIGNING_IN ? tr("Signing in...") : tr("Sign in");
