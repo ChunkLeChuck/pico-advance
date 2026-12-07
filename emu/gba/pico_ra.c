@@ -1875,9 +1875,9 @@ int pico_ra_list(void)
 		s_state == PICO_RA_SIGNED_IN ? "Unlocks count as softcore" : "Sign in on the menu's Network tab");
 	row_switch("Achievements", PREF_ON, s_game_on || s_pref[PREF_ON] ? "Counting for this game" :
 		   "From the next game started: this one started with them off");
-	row_switch("Unlock cards", PREF_UNLOCK_CARDS, "A card over the game when one unlocks");
-	row_switch("Progress cards", PREF_PROGRESS_CARDS, "A card when an achievement with a count moves on");
-	row_switch("Game start card", PREF_START_CARD, "The game's name and how far you are, at its start");
+	row_switch("Unlock pop-up", PREF_UNLOCK_CARDS, "Off only hides the pop-up: achievements still unlock");	/* (the */
+	row_switch("Progress pop-up", PREF_PROGRESS_CARDS, "Off only hides the pop-up: progress still counts");	/* shelf's */
+	row_switch("Game start pop-up", PREF_START_CARD, "Off only hides the pop-up: achievements still work");	/* words) */
 	if (PICO_RA_HARDCORE) {
 		struct ra_row *r = row_add("Hardcore", s_pref[PREF_HARDCORE] == HC_ON ? "On" :
 					   s_pref[PREF_HARDCORE] == HC_OFF ? "Off" : "Automatic",

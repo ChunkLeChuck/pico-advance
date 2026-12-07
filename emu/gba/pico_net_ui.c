@@ -55,9 +55,9 @@ static char s_ra_name[64], s_ra_pass[64];	/* typed for signing in (the password 
 static int s_ra_confirm;			/* Sign out pressed once: the next A signs out */
 enum { RA_ROW_ACCOUNT, RA_ROW_POINTS, RA_ROW_WAITING, RA_ROW_CARDS, RA_ROW_SIGN_OUT = RA_ROW_CARDS + 3, RA_IN_ROWS };
 static const char *const k_ra_cards[3][2] = {	/* the cards' switches (pico_ra_card_pref): the row, its note */
-	{ "Unlock cards", "A card over the game when one unlocks" },	/* (the in-game rows' words: */
-	{ "Progress cards", "A card when an achievement with a count moves on" },	/* translated once) */
-	{ "Game start card", "The game's name and how far you are, at its start" },
+	{ "Unlock pop-up", "Off only hides the pop-up: achievements still unlock" },
+	{ "Progress pop-up", "Off only hides the pop-up: progress still counts" },
+	{ "Game start pop-up", "Off only hides the pop-up: achievements still work" },
 };
 
 static const char *const k_layouts[3][4] = {
