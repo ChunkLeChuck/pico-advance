@@ -4253,8 +4253,11 @@ static int emu_thread(void *arg)
 				 * look-ahead frame drawn after it redraws them, and the savestate keeps the line
 				 * cache with the picture, so a rewind to this frame is consistent. Decided before
 				 * the frame from the menu and from last frame's fast forward: a fast forward
-				 * starting now ends in a drawn frame of its own. */
-				s_cskip_frame = !s_menu_open && !s_benchmark && !s_ff_active &&
+				 * starting now ends in a drawn frame of its own. A close asked for already (the
+				 * Eject key, in update_buttons above) draws it: the exit's picture is taken from
+				 * this frame, and an undrawn one still holds the last drawn committed frame's
+				 * picture, up to CSKIP_HOLD frames old (owner 2026-12-07). */
+				s_cskip_frame = !s_menu_open && !s_close_req && !s_benchmark && !s_ff_active &&
 				                preempt_effective_depth() > 0;
 				gba_core_skip_render(s_cskip_frame && cskip_now());
 				lp_mark(1);
