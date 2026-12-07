@@ -1666,12 +1666,14 @@ static struct {
 	int goal;                     /* the focused cart, a place on the shelf (any whole number: it wraps) */
 	float pos, vel;               /* where the shelf is, rolling to goal on its spring */
 	float t;                      /* s into the insert or the eject */
-	int rep_dir, rep_n;           /* a held Left or Right, and its repeats so far */
+	int rep_dir, rep_n;           /* a held L1 or R1, and its repeats so far */
 	float rep;                    /* s to its next repeat */
+	float a_held;                 /* s A has been held (PA_A_HOLD_S: the hidden insert) */
 } P;
 static cimg s_pa_back, s_pa_front, s_pa_shell;
 static int s_pa_wood;                 /* the table, the slot's back on it, is in PA_WOOD_PA */
 static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
+static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
  * buffer after the table, a few at a time: the visible ones are at most five */
 #define PA_SPR_MAX 8
@@ -1701,6 +1703,7 @@ static void pa_art(void)
 	s_pa_back = img("sl_back"); s_pa_front = img("sl_front"); s_pa_shell = img("sl_shell");
 	s_pa_wood = 0;
 	s_pa_top = 99;   /* the top button counts once let go (it may still be down from an eject) */
+	s_pa_menu = 99;  /* the menu key too (held, it closes a game) */
 	if (wood.rgb24 && wood.w == g_W && wood.h == g_H) {
 		uint32_t *d = (uint32_t *)PA_WOOD_PA;
 		const uint8_t *s = wood.rgb24;
@@ -1863,21 +1866,38 @@ static void pa_letter(int dir)
 	P.goal += k;
 }
 
-/* the blue top button, pressed now: it puts the cart in, as A and START do (pico_input.h
- * PB_KPA_TOP). Two reads down in a row (a glitch never starts a game); held as the menu starts
- * (the eject from a game), it counts once let go. */
-static int pa_top_edge(void)
+/* a line pressed now: two reads down in a row (a glitch never starts a game); held as the menu
+ * starts (the top button from an eject, the menu key from closing a game), it counts once let go */
+static int pa_line_edge(int line, int *run)
 {
-	if (!((pico_input_raw() >> PB_KPA_TOP) & 1u)) { s_pa_top = 0; return 0; }
-	if (s_pa_top < 99) s_pa_top++;
-	return s_pa_top == 2;
+	if (!((pico_input_raw() >> line) & 1u)) { *run = 0; return 0; }
+	if (*run < 99) (*run)++;
+	return *run == 2;
 }
-/* the keys on the shelf (nothing while a cart moves): roll, jump a letter, insert, Settings */
-static void pa_keys(const snes_input *in, int ea, int est, int esel, int lb, int rb, float dt)
+/* the blue top button (pico_input.h PB_KPA_TOP): it puts the cart in */
+static int pa_top_edge(void) { return pa_line_edge(PB_KPA_TOP, &s_pa_top); }
+/* the menu key, the in-game menu's: Settings on the shelf, and back */
+static int pa_menu_edge(void) { return pa_line_edge(PB_MENU, &s_pa_menu); }
+
+static int fire(int i, int level, float dt);
+#define PA_A_HOLD_S 3.f               /* s A is held to put the cart in: a fallback, not shown */
+/* the keys on the shelf (nothing while a cart moves), and no other key does anything here: L1
+ * and R1 roll it, L2 and R2 jump a letter, the top button puts the cart in, the menu key opens
+ * Settings */
+static void pa_keys(const snes_input *in, int etop, int emenu, float dt)
 {
-	int dir = in->right && !in->left ? 1 : in->left && !in->right ? -1 : 0;
+	static unsigned s_l2r2;	/* L2 and R2 at the last read: two reads down in a row press one */
+	unsigned lr = pico_input_raw() & (1u << PB_L2 | 1u << PB_R2), down = lr & s_l2r2;
+	int dir = in->rb && !in->lb ? 1 : in->lb && !in->rb ? -1 : 0, ins = etop;
+	int l2 = fire(6, (down >> PB_L2) & 1u, dt), r2 = fire(7, (down >> PB_R2) & 1u, dt);
+	s_l2r2 = lr;
+	if (in->a) {
+		float was = P.a_held;
+		P.a_held += dt;
+		if (was < PA_A_HOLD_S && P.a_held >= PA_A_HOLD_S) ins = 1;
+	} else P.a_held = 0;
 	if (P.phase != PA_SHELF) { P.rep_dir = 0; return; }
-	if (esel) { S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f; P.rep_dir = 0; return; }
+	if (emenu) { S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f; P.rep_dir = 0; return; }
 	if (!pa_n()) return;
 	if (pa_n() < 2) dir = 0;   /* one cart: nothing to roll */
 	if (dir != P.rep_dir) {	/* a new press: one step, then slot's repeats */
@@ -1887,8 +1907,8 @@ static void pa_keys(const snes_input *in, int ea, int est, int esel, int lb, int
 		P.rep -= dt;
 		while (P.rep <= 0) { P.goal += dir; P.rep += pa_repeat_gap(P.rep_n); P.rep_n++; }
 	}
-	if (lb || rb) pa_letter(rb ? 1 : -1);
-	if ((ea || est) && launch_check(pa_rom(P.goal)) >= 0) {
+	if (l2 || r2) pa_letter(r2 ? 1 : -1);
+	if (ins && launch_check(pa_rom(P.goal)) >= 0) {
 		P.phase = PA_INSERT; P.t = 0; P.sounded = 0; P.rom = pa_rom(P.goal);
 	}
 }
@@ -2359,7 +2379,7 @@ static void note_draw(void)
 }
 
 /* ---- input ------------------------------------------------------------------------------------- */
-static struct { int prev[6]; float rep[6], held[6]; } K;   /* up down left right lb rb: held, repeat timer, held for */
+static struct { int prev[8]; float rep[8], held[8]; } K;   /* up down left right lb rb (l2 r2: the shelf): held, repeat timer, held for */
 /* a press, and repeats while held (0.32 s, then every 0.085 s) */
 static int fire(int i, int level, float dt)
 {
@@ -2673,9 +2693,9 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #endif
 #if defined(PURE_ADVANCE)
 				(void)link_busy;
-				int etop = pa_top_edge();   /* every frame, whatever the tab */
-				if (S.tab == TAB_GAMES) pa_keys(&in, etop || ea, est, esel, lb, rb, dt);
-				else if (S.tab == TAB_SETTINGS && !S.set_page && (eb || esel)) {
+				int etop = pa_top_edge(), emenu = pa_menu_edge();   /* every frame, whatever the tab */
+				if (S.tab == TAB_GAMES) pa_keys(&in, etop, emenu, dt);
+				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && eb))) {
 					S.tab = TAB_GAMES; S.dip = .45f;   /* back to the shelf */
 				} else
 #else

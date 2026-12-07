@@ -1,8 +1,8 @@
 # pure-advance: the cart shelf
 
 The home screen of pure-advance is a shelf of GBA carts on a wooden table, after slot
-(github.com/slot-cfw/slot). Left and Right roll the carts; A drops the focused cart into the slot
-at the bottom of the screen with slot's click, and the game starts. Leaving a game brings the
+(github.com/slot-cfw/slot). L1 and R1 roll the carts; the blue top button drops the focused cart
+into the slot at the bottom of the screen with slot's click, and the game starts. Leaving a game brings the
 cart back up out of the slot.
 
 Our code is our own. From slot we take its art and its two cart sounds (GPL-3.0, shipped as
@@ -28,7 +28,7 @@ The shelf wraps round: after the last game comes the first.
 ## Motion
 
 - Scroll: a critically damped spring, omega 16 per second (settles in about 0.3 s).
-- Key repeat: the first repeat after 400 ms, then gaps of 110, 85, 65, then 50 ms.
+- Key repeat (L1, R1): the first repeat after 400 ms, then gaps of 110, 85, 65, then 50 ms.
 - Insert, 0.73 s: the seat goes 0 to 1 over 0.45 s. The cart falls, shrinking to the seated
   size, until its foot meets the slot's lip (42 % of the seat), creeps 3 % of the way while it
   catches (to 62 %), then slides in. Both moves use the quintic smoothstep. The insert sound
@@ -43,11 +43,13 @@ The shelf wraps round: after the last game comes the first.
 
 | State | Event | Result |
 |---|---|---|
-| Shelf | Left / Right, press or repeat | focus moves one cart (wraps); the spring rolls the shelf |
-| Shelf | L / R | focus to the first game of the next / this (or previous) letter |
-| Shelf | A or Start | launch check fails: the note says why, stay. Passes: Inserting |
-| Shelf | Select | Settings (in the Current look); B on its main page: back to the shelf |
-| Shelf | B, X, Y | nothing |
+| Shelf | L1 / R1, press or repeat | focus moves one cart (wraps); the spring rolls the shelf |
+| Shelf | L2 / R2, press or repeat | focus to the first game of the next / this (or previous) letter |
+| Shelf | the blue top button | launch check fails: the note says why, stay. Passes: Inserting |
+| Shelf | A held 3 s (a fallback, not shown) | as the top button |
+| Shelf | the menu key (the in-game menu's) | Settings; the menu key again, or B on its main page: back to the shelf |
+| Shelf | D-pad, stick, A, B, X, Y, Start, Select | nothing |
+| Shelf | top button or menu key held as the menu starts | counts once let go |
 | Inserting | any key | ignored |
 | Inserting | t reaches 0.268 s | insert sound starts (once), heard from 0.353 s |
 | Inserting | t reaches 0.73 s | game remembered as last played; opening armed; the menu returns it |
@@ -56,10 +58,10 @@ The shelf wraps round: after the last game comes the first.
 | Ejecting | any key | ignored |
 | Ejecting | first frame | eject sound starts; the cart holds 85 ms, then rises |
 | Ejecting | t reaches 0.45 s (after the hold) | Shelf |
-| Shelf, 1 game | Left / Right | nothing; the one cart only, no copies at the sides |
+| Shelf, 1 game | L1 / R1 | nothing; the one cart only, no copies at the sides |
 | Shelf, 2 games | | the other game at both sides (the wrap) |
 | Inserting or Ejecting | | no copy of the moving game on the shelf |
-| Shelf, all games one letter | L / R | nothing |
+| Shelf, all games one letter | L2 / R2 | nothing |
 | Any | volume / brightness keys | the menu's own bar, as before |
 | First menu of a power on | | focus on the last game played, else the first game |
 | Empty card | | the empty slot and "No games on the card" |
