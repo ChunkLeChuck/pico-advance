@@ -1667,7 +1667,7 @@ static struct {
 	int goal;                     /* the focused cart, a place on the shelf (any whole number: it wraps) */
 	float pos, vel;               /* where the shelf is, rolling to goal on its spring */
 	float t;                      /* s into the insert or the eject */
-	int rep_dir, rep_n;           /* a held L1 or R1, and its repeats so far */
+	int rep_dir, rep_n;           /* a held roll key (L1, R1, D-pad left or right), and its repeats so far */
 	float rep;                    /* s to its next repeat */
 	float a_held;                 /* s A has been held (PA_A_HOLD_S: the hidden insert) */
 } P;
@@ -1882,17 +1882,27 @@ static int pa_top_edge(void) { return pa_line_edge(PB_KPA_TOP, &s_pa_top); }
 static int pa_menu_edge(void) { return pa_line_edge(PB_MENU, &s_pa_menu); }
 
 static int fire(int i, int level, float dt);
+static void keys_hold(void);
 #define PA_A_HOLD_S 3.f               /* s A is held to put the cart in: a fallback, not shown */
+/* the shelf's keys, raw lines (not the stick): L1, R1, L2, R2, the D-pad's left and right */
+#define PA_KEYS (1u << PB_L | 1u << PB_R | 1u << PB_L2 | 1u << PB_R2 | 1u << PB_LEFT | 1u << PB_RIGHT)
+static unsigned s_pa_raw;   /* the shelf's keys at the last read: two reads down in a row press one */
+static unsigned s_pa_wait;  /* held when Settings closed or the shelf started: nothing until let go */
+static void pa_keys_wait(void) { s_pa_wait = s_pa_raw = pico_input_raw() & PA_KEYS; }
 /* the keys on the shelf (nothing while a cart moves), and no other key does anything here: L1
- * and R1 roll it, L2 and R2 jump a letter, the top button puts the cart in, the menu key opens
- * Settings. 1 when the menu layer is to be drawn again (Settings opened, a cart tried: its note). */
+ * and R1 or the D-pad's left and right roll it, L2 and R2 jump a letter, the top button puts the
+ * cart in, the menu key opens Settings. 1 when the menu layer is to be drawn again (Settings
+ * opened, a cart tried: its note). */
 static int pa_keys(const snes_input *in, int etop, int emenu, float dt)
 {
-	static unsigned s_l2r2;	/* L2 and R2 at the last read: two reads down in a row press one */
-	unsigned lr = pico_input_raw() & (1u << PB_L2 | 1u << PB_R2), down = lr & s_l2r2;
-	int dir = in->rb && !in->lb ? 1 : in->lb && !in->rb ? -1 : 0, ins = etop;
-	int l2 = fire(6, (down >> PB_L2) & 1u, dt), r2 = fire(7, (down >> PB_R2) & 1u, dt);
-	s_l2r2 = lr;
+	unsigned lines = pico_input_raw() & PA_KEYS, down;
+	int rt, lf, dir, ins = etop, l2, r2;
+	s_pa_wait &= lines;
+	down = lines & s_pa_raw & ~s_pa_wait;
+	s_pa_raw = lines;
+	rt = (down >> PB_R | down >> PB_RIGHT) & 1u; lf = (down >> PB_L | down >> PB_LEFT) & 1u;
+	dir = rt && !lf ? 1 : lf && !rt ? -1 : 0;
+	l2 = fire(6, (down >> PB_L2) & 1u, dt); r2 = fire(7, (down >> PB_R2) & 1u, dt);
 	if (in->a) {
 		float was = P.a_held;
 		P.a_held += dt;
@@ -1902,6 +1912,7 @@ static int pa_keys(const snes_input *in, int etop, int emenu, float dt)
 	if (emenu) {
 		S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f;
 		P.rep_dir = 0; P.a_held = 0;
+		keys_hold();
 		return 1;
 	}
 	if (!pa_n()) return ins;
@@ -2401,6 +2412,12 @@ static int fire(int i, int level, float dt)
 	K.prev[i] = level;
 	return f;
 }
+/* a page changes under the keys: one held now does nothing more until it is let go */
+static void keys_hold(void)
+{
+	int i;
+	for (i = 0; i < 8; i++) K.rep[i] = 1e9f;
+}
 /* rows a held Up or Down moves at each repeat: one, then more the longer it is held, so a list of
  * thousands is crossed in seconds */
 static int step_of(int i) { return K.held[i] > 2.4f ? 24 : K.held[i] > 1.2f ? 5 : 1; }
@@ -2541,6 +2558,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	 * the slot (the closing lands on it seated); nothing moving otherwise */
 	if (!P.ready) { P.ready = 1; P.goal = 0; P.pos = 0; if (S.nrec) pa_focus(S.rec[0]); }
 	P.phase = PA_SHELF; P.vel = 0; P.rep_dir = 0;
+	pa_keys_wait();   /* a key held from the game does nothing on the shelf until let go */
 	s_pa_snd = 0;
 	if (do_reverse && !failed && start_sel >= 0 && start_sel < s_nrom && s_roms[start_sel].type == GBA_CONSOLE_GBA) {
 		S.tab = TAB_GAMES; S.lib = 0; S.search = 0;
@@ -2715,6 +2733,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				if (S.tab == TAB_GAMES) { if (pa_keys(&in, etop, emenu, dt)) dirty = 1; }
 				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && eb))) {
 					S.tab = TAB_GAMES; S.dip = .45f; dirty = 1;   /* back to the shelf */
+					keys_hold(); pa_keys_wait();
 				} else
 #else
 				if (lb && S.tab > 0 && !link_busy) { S.tab--; S.dip = .45f; }
