@@ -53,7 +53,12 @@ static struct {
 } K;
 static char s_ra_name[64], s_ra_pass[64];	/* typed for signing in (the password only until then) */
 static int s_ra_confirm;			/* Sign out pressed once: the next A signs out */
-enum { RA_ROW_ACCOUNT, RA_ROW_POINTS, RA_ROW_WAITING, RA_ROW_SIGN_OUT, RA_IN_ROWS };
+enum { RA_ROW_ACCOUNT, RA_ROW_POINTS, RA_ROW_WAITING, RA_ROW_CARDS, RA_ROW_SIGN_OUT = RA_ROW_CARDS + 3, RA_IN_ROWS };
+static const char *const k_ra_cards[3][2] = {	/* the cards' switches (pico_ra_card_pref): the row, its note */
+	{ "Unlock cards", "A card over the game when one unlocks" },	/* (the in-game rows' words: */
+	{ "Progress cards", "A card when an achievement with a count moves on" },	/* translated once) */
+	{ "Game start card", "The game's name and how far you are, at its start" },
+};
 
 static const char *const k_layouts[3][4] = {
 	{ "1234567890", "qwertyuiop", "asdfghjkl@", "zxcvbnm.-_" },
@@ -295,6 +300,8 @@ int nui_input(int e)
 			if (s_sel == RA_ROW_WAITING && pico_ra_waiting()) {
 				if (s_st.state != NETSVC_ONLINE) snprintf(s_msg, sizeof s_msg, "%s", tr("Connect to a Wi-Fi network first"));
 				else { pico_ra_send_now(); snprintf(s_msg, sizeof s_msg, "%s", tr("Sending the unlocks...")); }
+			} else if (s_sel >= RA_ROW_CARDS && s_sel < RA_ROW_CARDS + 3) {
+				pico_ra_card_pref_flip(s_sel - RA_ROW_CARDS);
 			} else if (s_sel == RA_ROW_SIGN_OUT) {
 				if (!s_ra_confirm) s_ra_confirm = 1;	/* once more to be sure */
 				else { s_ra_confirm = 0; pico_ra_sign_out(); s_sel = 0; }
@@ -579,6 +586,10 @@ void nui_view(struct nui_view *v)
 			v->rows[RA_ROW_WAITING] = tr("Unlocks waiting to be sent");
 			if (pico_ra_waiting()) snprintf(s_val[RA_ROW_WAITING], sizeof s_val[0], "%u", pico_ra_waiting());
 			v->values[RA_ROW_WAITING] = pico_ra_waiting() ? s_val[RA_ROW_WAITING] : tr("None");
+			for (i = 0; i < 3; i++) {
+				v->rows[RA_ROW_CARDS + i] = tr(k_ra_cards[i][0]);
+				v->values[RA_ROW_CARDS + i] = pico_ra_card_pref(i) ? tr("On") : tr("Off");
+			}
 			v->rows[RA_ROW_SIGN_OUT] = s_ra_confirm ? tr("Press A again to sign out") : tr("Sign out");
 		} else {
 			v->nrows = 3;
@@ -594,6 +605,7 @@ void nui_view(struct nui_view *v)
 		v->status = s_msg[0] ? s_msg : st == PICO_RA_NO_BLOB ? tr("RetroAchievements is missing from the card (/cores)") :
 			    st == PICO_RA_SIGNED_IN && s_sel == RA_ROW_WAITING && pico_ra_waiting() ?
 				    tr("A sends them now; they also go by themselves whenever there is a network") :
+			    st == PICO_RA_SIGNED_IN && s_sel >= RA_ROW_CARDS && s_sel < RA_ROW_CARDS + 3 ? tr(k_ra_cards[s_sel - RA_ROW_CARDS][1]) :
 			    st == PICO_RA_SIGNED_IN ? tr("Softcore. Unlocks made without a network are sent later.") :
 			    pico_ra_note()[0] ? pico_ra_note() : tr("Sign in with your retroachievements.org account");
 		v->nhints = 2;

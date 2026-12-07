@@ -26,6 +26,9 @@ const char *pico_ra_user(void);			/* the name signed in ("" none) */
 const char *pico_ra_note(void);			/* the last outcome to show ("" none) */
 unsigned pico_ra_points(void);			/* softcore points, signed in */
 unsigned pico_ra_waiting(void);			/* unlocks on the card not yet sent */
+/* the cards' switches, as the in-game menu's rows: k 0 unlocks, 1 progress, 2 the game's start card */
+int  pico_ra_card_pref(int k);
+void pico_ra_card_pref_flip(int k);
 
 /* the menu: sign in with a password (the token is kept, never the password), sign out */
 void pico_ra_sign_in(const char *user, const char *password);

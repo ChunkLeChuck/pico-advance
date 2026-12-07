@@ -1382,6 +1382,13 @@ const char *pico_ra_user(void) { return s_state == PICO_RA_SIGNED_IN || s_state 
 const char *pico_ra_note(void) { return s_note; }
 unsigned pico_ra_points(void) { return s_points; }
 unsigned pico_ra_waiting(void) { return (unsigned)s_nq; }
+int pico_ra_card_pref(int k) { return k >= 0 && k < 3 ? s_pref[PREF_UNLOCK_CARDS + k] : 0; }
+void pico_ra_card_pref_flip(int k)
+{
+	if (k < 0 || k >= 3) return;
+	s_pref[PREF_UNLOCK_CARDS + k] ^= 1;
+	prefs_store();
+}
 
 void pico_ra_sign_in(const char *user, const char *password)
 {

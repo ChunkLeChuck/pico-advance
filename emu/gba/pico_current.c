@@ -5063,6 +5063,184 @@ static int igm_detail_keys(int up, int dn, int a, int b)
 	}
 	return 1;		/* (the panel holds the keys while open) */
 }
+#if defined(PURE_ADVANCE)
+/* ---- pure-advance's cards: small cart labels on the GBA's grid (pg_*), the menu's look ----------
+ * No ticker: a long title is cut (".."), so a card is drawn once per change and only fades after. */
+#define PA_GOLD  0xC8962Cu
+#define PA_GREEN 0x3F7F3Au
+#define PA_RED   0x9A3030u
+#define PA_NOTE  0x625D51u   /* the mastery's note, under the description */
+/* the card's text in the font's ASCII: the Latin-1 letters by their plain letter, curly quotes and
+ * dashes as ASCII, any other letter left out */
+static const char *pa_fold(const char *s, char *b, int cap)
+{
+	static const char k[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+	int n = 0;
+	for (; *s && n < cap - 1; s++) {
+		unsigned c = (unsigned char)s[0], d = (unsigned char)s[1];
+		if (c < 0x80) b[n++] = (char)c;
+		else if (c == 0xC3 && d >= 0x80 && d < 0xC0) { b[n++] = k[d - 0x80]; s++; }
+		else if (c == 0xE2 && d == 0x80 && s[2]) {
+			unsigned e = (unsigned char)s[2];
+			if (e == 0x98 || e == 0x99) b[n++] = '\'';
+			else if (e == 0x9C || e == 0x9D) b[n++] = '"';
+			else if (e == 0x93 || e == 0x94) b[n++] = '-';
+			s += 2;
+		}
+	}
+	b[n] = 0;
+	return b;
+}
+/* a small cart label at grid x, y (w x h, its hard shadow under it), an indigo band band px high
+ * (0 none), its edge in edge; r: its box in the screen's pixels */
+static void pa_label(int x, int y, int w, int h, int band, uint32_t edge, int *r)
+{
+	pg_rect(x + 2, y + 2, w, h, 0);
+	pg_rect(x, y, w, h, edge);
+	pg_rect(x + 2, y + 2, w - 4, h - 4, PG_LABEL);
+	pg_rect(x + 2, y + 2, w - 4, 1, PG_LIGHT); pg_rect(x + 2, y + 2, 1, h - 4, PG_LIGHT);
+	pg_rect(x + 2, y + h - 3, w - 4, 1, PG_SHADE); pg_rect(x + w - 3, y + 2, 1, h - 4, PG_SHADE);
+	if (band) pg_rect(x + 2, y + 2, w - 4, band, PG_INDIGO);
+	r[0] = s_pg_ox + x * s_pg_s; r[1] = s_pg_oy + y * s_pg_s;
+	r[2] = s_pg_ox + (x + w + 2) * s_pg_s; r[3] = s_pg_oy + (y + h + 2) * s_pg_s;
+}
+/* the badge (48 x 48) at grid x, y, 12 grid px (1:1 at 4 x), grey when failed; a cup in its place */
+static void pa_badge(int x, int y, const char *name, int grey)
+{
+	static const uint8_t cup[7] = { 31, 31, 14, 4, 4, 14, 0 };
+	const unsigned short *px = name && name[0] ? pico_ra_badge(name) : 0;
+	int S = 12 * s_pg_s, X = s_pg_ox + x * s_pg_s, Y = s_pg_oy + y * s_pg_s, i, j;
+	if (!px) {
+		pg_rect(x, y, 12, 12, PG_INDIGO);
+		for (j = 0; j < 7; j++) for (i = 0; i < 5; i++) if (cup[j] & (16 >> i)) pg_rect(x + 4 + i, y + 3 + j, 1, 1, PG_LABEL);
+		return;
+	}
+	for (j = 0; j < S; j++) {
+		uint32_t *d;
+		if (Y + j < 0 || Y + j >= g_H) continue;
+		d = g_fb + (Y + j) * g_W + X;
+		for (i = 0; i < S && X + i < g_W; i++) {
+			uint32_t v = from565(px[(j * PICO_RA_BADGE / S) * PICO_RA_BADGE + i * PICO_RA_BADGE / S]);
+			if (grey) {
+				uint32_t l = ((((v >> 16) & 255) * 77 + ((v >> 8) & 255) * 150 + (v & 255) * 29) >> 8) * 3 / 4;
+				v = l << 16 | l << 8 | l;
+			}
+			if (X + i >= 0) d[i] = 0xFF000000u | v;
+		}
+	}
+}
+/* text in up to two lines of n characters, cut at the last space that fits; how many lines */
+static int pa_wrap2(const char *s, int n, char (*t)[48])
+{
+	int c = (int)strlen(s);
+	char cut[48];
+	if (n > 47) n = 47;
+	if (c <= n) { snprintf(t[0], 48, "%s", s); return 1; }
+	c = n;
+	while (c > n / 2 && s[c] != ' ') c--;
+	if (s[c] != ' ') c = n;
+	memcpy(t[0], s, (unsigned)c); t[0][c] = 0;
+	while (s[c] == ' ') c++;
+	snprintf(t[1], 48, "%s", pg_fit(s + c, n * 6 - 1, cut, sizeof cut));
+	return 2;
+}
+/* a card at the top right: the band with its head (and the points or a score at its right), the badge,
+ * the title, the description in two lines at most, the mastery's note */
+static void pa_card(const struct pico_ra_card *c, int *r)
+{
+	char head[64], title[96], line[96], note[64], chip[32], cut[48], ln[2][48];
+	int tx = c->plain ? 6 : 25, chipw, cw, W, H, x, y = 6, area, nl = 0, ty, k;
+	int gold = c->kind == PICO_RA_CARD_UNLOCK || c->kind == PICO_RA_CARD_MASTERED;
+	pa_fold(c->head, head, sizeof head); pa_fold(c->title, title, sizeof title);
+	{	/* the band is short: "RetroAchievements: Offline softcore" says its mode, "Achievement
+		 * unlocked" its news */
+		const char *p = strstr(head, ": ");
+		if (p) memmove(head, p + 2, strlen(p + 2) + 1);
+		else if (!strncmp(head, "Achievement ", 12)) memmove(head, head + 12, strlen(head + 12) + 1);
+		else if (!strncmp(head, "Game ", 5)) memmove(head, head + 5, strlen(head + 5) + 1);	/* "Mastered" */
+	}
+	pa_fold(c->line, line, sizeof line); pa_fold(c->note, note, sizeof note);
+	chip[0] = 0;
+	if (c->chip[0]) pa_fold(c->chip, chip, sizeof chip);
+	else if (c->points >= 0) snprintf(chip, sizeof chip, "+%d", c->points);
+	chipw = chip[0] ? pg_text(chip, 0, 0, 0, 0) + 8 : 0;
+	cw = pg_text(head, 0, 0, 0, 0) + chipw;
+	s_pg_case = 1;
+	if (pg_text(title, 0, 0, 0, 0) > cw) cw = pg_text(title, 0, 0, 0, 0);
+	if (pg_text(line, 0, 0, 0, 0) > cw) cw = pg_text(line, 0, 0, 0, 0);
+	if (pg_text(note, 0, 0, 0, 0) > cw) cw = pg_text(note, 0, 0, 0, 0);
+	W = cw + tx + 6;
+	if (W > 140) W = 140;	/* the tallest card (H 55) then fits pico_ra_card_pic's 512 KB, for its fade */
+	if (W < (c->plain ? 80 : 110)) W = c->plain ? 80 : 110;
+	area = W - tx - 6;
+	if (line[0]) nl = pa_wrap2(line, (area + 1) / 6, ln);
+	H = 16 + 9 * (1 + nl + (note[0] ? 1 : 0)) - 2 + 5;
+	if (!c->plain && H < 35) H = 35;
+	x = 240 - 6 - 2 - W;
+	s_pg_case = 0;
+	pa_label(x, y, W, H, 11, PG_EDGE, r);
+	pg_text(pg_fit(head, W - 12 - chipw, cut, sizeof cut), x + 6, y + 4, PG_LABEL, 1);
+	if (chip[0]) pg_text(chip, x + W - 6 - (chipw - 8), y + 4, PG_LABEL, 1);
+	if (!c->plain) {
+		pg_rect(x + 6, y + 16, 14, 14, gold ? PA_GOLD : PG_EDGE);
+		pa_badge(x + 7, y + 17, c->badge, 0);
+	}
+	s_pg_case = 1;
+	ty = y + 16;
+	pg_text(pg_fit(title, area, cut, sizeof cut), x + tx, ty, PG_INK, 1);
+	for (k = 0; k < nl; k++) pg_text(ln[k], x + tx, ty += 9, PG_INK, 1);
+	if (note[0]) pg_text(pg_fit(note, area, cut, sizeof cut), x + tx, ty + 9, PA_NOTE, 1);
+	s_pg_case = 0;
+}
+/* the progress label at the top right: "23/50" and five blocks (the menu's level look) */
+static void pa_pill(const struct pico_ra_card *c, int *r)
+{
+	char v[32];
+	int pct = c->pct < 0 ? 0 : c->pct > 100 ? 100 : c->pct, on = (pct * 5 + 99) / 100, w, x, k;
+	pa_fold(c->line, v, sizeof v);
+	w = pg_text(v, 0, 0, 0, 0) + 6 + 24 + 12;
+	x = 240 - 6 - 2 - w;
+	pa_label(x, 6, w, 13, 0, PG_EDGE, r);
+	pg_text(v, x + 6, 9, PG_INK, 1);
+	for (k = 0; k < 5; k++) pg_rect(x + w - 6 - 24 + k * 5, 10, 4, 5, k < on ? PG_INDIGO : PG_OFF);
+}
+/* a leaderboard's running value at the bottom right (k from the bottom) */
+static void pa_tracker(const char *v, int k, int *r)
+{
+	char t[32];
+	int w, x, y = 160 - 6 - 2 - 13 - k * 16;
+	pa_fold(v, t, sizeof t);
+	w = pg_text(t, 0, 0, 0, 0) + 12;
+	x = 240 - 6 - 2 - w;
+	pa_label(x, y, w, 13, 0, PG_EDGE, r);
+	pg_text(t, x + 6, y + 3, PG_INK, 1);
+}
+/* a challenge's badge, k-th down the left: its edge gold while it is on, green with a tick when it
+ * unlocked, red with a cross (the badge grey) when it failed */
+static void pa_challenge(const struct pico_ra_chal *c, int k, int *r)
+{
+	static const uint8_t tick[5] = { 1, 2, 20, 8, 0 }, cross[5] = { 17, 10, 4, 10, 17 };
+	uint32_t tone = c->outcome > 0 ? PA_GREEN : c->outcome < 0 ? PA_RED : PA_GOLD;
+	int x = 6, y = 24 + k * 22, i, j;
+	pa_label(x, y, 20, 20, 0, tone, r);
+	pa_badge(x + 4, y + 4, c->badge, c->outcome < 0);
+	if (c->outcome) {
+		const uint8_t *g = c->outcome > 0 ? tick : cross;
+		pg_rect(x + 12, y + 12, 7, 7, tone);
+		for (j = 0; j < 5; j++) for (i = 0; i < 5; i++) if (g[j] & (16 >> i)) pg_rect(x + 13 + i, y + 13 + j, 1, 1, PG_LIGHT);
+	}
+}
+#define CARD_CARD(c, r, t)  pa_card(c, r)
+#define CARD_PILL           pa_pill
+#define CARD_TRACKER        pa_tracker
+#define CARD_CHALLENGE      pa_challenge
+#else
+#define CARD_CARD(c, r, t)  ra_card(c, r, t)
+#define CARD_PILL           ra_pill
+#define CARD_TRACKER        ra_tracker
+#define CARD_CHALLENGE      ra_challenge
+#endif
+
 static int s_cd_have;				/* a card is in hand (else only the trackers) */
 /* What the card's picture is made of (not its fade): drawn again when that changes */
 static unsigned card_sig(int *ticks)
@@ -5138,6 +5316,9 @@ static int card_paint(unsigned int *buf, unsigned int pitch, unsigned int W, uns
 	}
 	s_sig = sig; s_a = a;
 	if (s_rf_classic) pico_classic_ra_target(buf, pitch, W, H);
+#if defined(PURE_ADVANCE)
+	pg_place((int)W, (int)H);	/* the cards on the GBA's grid */
+#endif
 	if (s_cd_fresh) {	/* the whole picture: the layer shows every column (the challenge badges at the left,
 				 * the cards at the right), and the menu's drawer may have been drawn there */
 		for (k = 0; k < (int)H; k++) memset(buf + k * pitch, 0, (size_t)W * 4);
@@ -5158,7 +5339,7 @@ static int card_paint(unsigned int *buf, unsigned int pitch, unsigned int W, uns
 			s_cd_tick = tick;
 		}
 		t = (float)((tick - s_cd_tick) / 13000u) / 1000.0f;
-		if (s_cd.kind == PICO_RA_CARD_PROGRESS) ra_pill(&s_cd, now[n]); else ra_card(&s_cd, now[n], t);
+		if (s_cd.kind == PICO_RA_CARD_PROGRESS) CARD_PILL(&s_cd, now[n]); else CARD_CARD(&s_cd, now[n], t);
 		{	/* kept in full, for the fade's steps */
 			int cw = now[n][2] - now[n][0], ch = now[n][3] - now[n][1], y;
 			if (pic && cw > 0 && ch > 0 && (unsigned)(cw * ch * 4) <= pic_cap) {
@@ -5171,13 +5352,13 @@ static int card_paint(unsigned int *buf, unsigned int pitch, unsigned int W, uns
 		n++;
 	}
 	nt = pico_ra_trackers(tv, PICO_RA_TRACKERS);
-	for (i = 0; i < nt; i++) ra_tracker(tv[i], i, now[n++]);
+	for (i = 0; i < nt; i++) CARD_TRACKER(tv[i], i, now[n++]);
 	{
 		struct pico_ra_chal ch[PICO_RA_CHALLENGES];
 		int nc = pico_ra_challenges(ch, PICO_RA_CHALLENGES);
 		for (i = 0; i < nc; i++) {
 			unsigned ca = ch[i].alpha >= 240 ? 255u : (ch[i].alpha + 16u) & ~31u;
-			ra_challenge(&ch[i], i, now[n]);
+			CARD_CHALLENGE(&ch[i], i, now[n]);
 			if (ca < 255u) fade_box(buf, (int)pitch, now[n], ca);
 			n++;
 		}
