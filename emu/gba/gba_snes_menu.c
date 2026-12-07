@@ -1296,6 +1296,7 @@ static void reverse_prerender(void)
 static void reverse_show_now(void)
 {
 	extern unsigned int g_punch_game_full;
+	extern void ayaneo_canvas_to_both(void);
 	unsigned int keep = g_punch_game_full, *prev = 0;
 	int k;
 	ayaneo_menu_audio_silence();   /* the game has stopped: its ring must not loop meanwhile */
@@ -1305,6 +1306,9 @@ static void reverse_show_now(void)
 		if (cv != prev) {   /* the Konkr's canvas is one buffer, turned into either frame buffer */
 			g_punch_game_full = (unsigned int)(uintptr_t)cv;
 			reverse_prerender();
+			/* into both frame buffers while the game's resizer still holds the panel: the first
+			 * present lets it go mid scan onto frame buffer 0 (the Konkr; elsewhere a no-op) */
+			if (!prev) ayaneo_canvas_to_both();
 			prev = cv;
 		}
 		ayaneo_canvas_present();

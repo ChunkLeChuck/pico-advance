@@ -1154,6 +1154,9 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 			int filt, int wait_vsync, const unsigned short *cc_lut);
 static int s_rsz_setup;               /* 1 while the RSZ path is configured (tentative def; also below) */
 extern volatile unsigned g_rsz_show_us;
+#ifndef PICO_RSZ_IDLE_EN
+#define PICO_RSZ_IDLE_EN 0   /* the resizer's ENABLE between games (<platform/pico_hw.h>) */
+#endif
 
 /* Present a canvas-sized frame from src instead of the canvas (the Konkr turns it into the panel's
  * buffer the same way). On the Konkr the canvas is also where the running game's turned frame
@@ -1161,6 +1164,46 @@ extern volatile unsigned g_rsz_show_us;
  * copy src into the canvas first. */
 void ayaneo_canvas_present_from(const unsigned int *src);
 static const unsigned int *s_present_src;   /* ayaneo_canvas_present_from: a frame other than the canvas */
+#if AYANEO_ROT
+/* the canvas (or s_present_src) into the panel buffer at cd, as the panel shows it */
+static void canvas_into(unsigned int *cd)
+{
+	unsigned int pitch_w = ALIGN_TO(CFG_DISPLAY_WIDTH, MTK_FB_ALIGNMENT);
+	const unsigned int *cs = s_present_src ? s_present_src : (const unsigned int *)ROT_CANVAS_PA;
+#if PICO_TURN
+	/* a canvas the size of the logical screen is just turned; a larger (4:3 wider) one goes
+	 * through the fused box downscale + quarter turn */
+	if (ROT_CANVAS_W == ayaneo_screen_w() && ROT_CANVAS_H == ayaneo_screen_h())
+		ayaneo_rot_turn_band_neon(cs, ROT_CANVAS_W, ROT_CANVAS_H, ROT_CANVAS_W, cd, pitch_w, g_rot_ccw);
+	else
+		ayaneo_canvas_present_neon(cs, ROT_CANVAS_W, ROT_CANVAS_H, ROT_CANVAS_W, cd, pitch_w,
+					   ayaneo_screen_w(), ayaneo_screen_h(), g_rot_ccw);
+#else
+	{	/* the canvas is the panel's size: its rows into the back buffer (the canvas is drawn
+		 * again for the next frame while this one is on screen, so it is never shown itself) */
+		unsigned int y;
+		for (y = 0; y < ROT_CANVAS_H; y++)
+			memcpy(cd + y * pitch_w, cs + y * ROT_CANVAS_W, ROT_CANVAS_W * 4u);
+	}
+#endif
+}
+#endif
+/* The canvas into both panel buffers, before a game's resizer lets the panel go. While the resizer
+ * is up the panel shows the game's own buffer, not these. Letting it go puts frame buffer 0 on
+ * screen at once, in the middle of a scan, and the present then writes its picture in bands. Both
+ * buffers holding the canvas first means the panel goes from the game's last frame to the same
+ * picture, with no stale or half written frame between (the exit's frozen game showed lines). */
+void ayaneo_canvas_to_both(void)
+{
+#if AYANEO_ROT
+	int k;
+	for (k = 0; k < 2; k++) {
+		unsigned int *cd = (unsigned int *)((unsigned char *)fb_addr + (k ? fb_size : 0));
+		canvas_into(cd);
+		arch_clean_cache_range((unsigned int)cd, fb_size);
+	}
+#endif
+}
 void ayaneo_canvas_present(void)
 {
 	unsigned int W = CFG_DISPLAY_WIDTH, H = CFG_DISPLAY_HEIGHT;
@@ -1168,10 +1211,13 @@ void ayaneo_canvas_present(void)
 	unsigned int dpa = (unsigned int)fb_addr_pa + (s_fb_flip ? fb_size : 0);
 
 	/* Self-heal: if a SNES RSZ session left the pipe non-1:1, restore the full-panel path before
-	 * presenting a panel-sized canvas frame (e.g. the exit reverse-punch). Trigger on EITHER the
-	 * resizer still enabled OR the OVL0_2L ROI narrower than the panel (a padded-ROI residue the
-	 * enable-bit check alone would miss after a clean disable). */
-	if ((*(volatile unsigned int *)PICO_RSZ0_BASE & 1u) ||
+	 * presenting a panel-sized canvas frame (e.g. the exit reverse-punch). Trigger on an RSZ
+	 * session still set up (its input can be the panel: the on-screen view), the resizer's
+	 * ENABLE not at its idle value, its input not the panel, OR the OVL0_2L ROI narrower than
+	 * the panel (a padded-ROI residue). Exact, so an idle pipe never pays the restore's
+	 * frame-end wait (the Block keeps ENABLE on at 1:1). */
+	if (s_rsz_setup || (*(volatile unsigned int *)PICO_RSZ0_BASE & 1u) != PICO_RSZ_IDLE_EN ||
+	    *(volatile unsigned int *)(PICO_RSZ0_BASE + 0x010u) != ((H << 16) | W) ||
 	    (*(volatile unsigned int *)(PICO_OVL0_2L_BASE + 0x020u) & 0xffffu) != W)
 		ayaneo_snes_rsz_restore();
 
@@ -1179,25 +1225,7 @@ void ayaneo_canvas_present(void)
 	{
 		extern unsigned int gpt4_get_current_tick(void);
 		unsigned int t0 = gpt4_get_current_tick();
-		/* a canvas the size of the logical screen is just turned; a larger (4:3 wider) one goes
-		 * through the fused box downscale + quarter turn */
-#if PICO_TURN
-		if (ROT_CANVAS_W == ayaneo_screen_w() && ROT_CANVAS_H == ayaneo_screen_h())
-			ayaneo_rot_turn_band_neon(s_present_src ? s_present_src : (const unsigned int *)ROT_CANVAS_PA, ROT_CANVAS_W, ROT_CANVAS_H, ROT_CANVAS_W,
-						  (unsigned int *)((unsigned char *)fb_addr + (s_fb_flip ? fb_size : 0)), pitch_w, g_rot_ccw);
-		else
-			ayaneo_canvas_present_neon(s_present_src ? s_present_src : (const unsigned int *)ROT_CANVAS_PA, ROT_CANVAS_W, ROT_CANVAS_H, ROT_CANVAS_W,
-						   (unsigned int *)((unsigned char *)fb_addr + (s_fb_flip ? fb_size : 0)), pitch_w,
-						   ayaneo_screen_w(), ayaneo_screen_h(), g_rot_ccw);
-#else
-		{	/* the canvas is the panel's size: its rows into the back buffer (the canvas is drawn
-			 * again for the next frame while this one is on screen, so it is never shown itself) */
-			const unsigned int *cs = s_present_src ? s_present_src : (const unsigned int *)ROT_CANVAS_PA;
-			unsigned int *cd = (unsigned int *)((unsigned char *)fb_addr + (s_fb_flip ? fb_size : 0)), y;
-			for (y = 0; y < ROT_CANVAS_H; y++)
-				memcpy(cd + y * pitch_w, cs + y * ROT_CANVAS_W, ROT_CANVAS_W * 4u);
-		}
-#endif
+		canvas_into((unsigned int *)((unsigned char *)fb_addr + (s_fb_flip ? fb_size : 0)));
 		g_dbg_present_us[0] = (gpt4_get_current_tick() - t0) / 13u;
 		g_dbg_present_us[1] = 0;
 	}
@@ -1671,9 +1699,6 @@ volatile unsigned g_rszdbg[12];                   /* live register readbacks cap
  * display path; programming it configures cleanly and scales nothing).
  * Register layout is DISP_RSZ (CONTROL_1 0x004, CONTROL_2 0x008, INPUT 0x010, OUTPUT 0x014,
  * H/V coeff 0x018/0x01c, luma offsets 0x020..0x02c) per the vendor ddp_rsz.c. */
-#ifndef PICO_RSZ_IDLE_EN
-#define PICO_RSZ_IDLE_EN 0   /* the resizer's ENABLE between games (<platform/pico_hw.h>) */
-#endif
 #define RSZ0_R(off)    (*(volatile unsigned int *)(PICO_RSZ0_BASE + (off)))
 #define OVL0_2L_ROI    (*(volatile unsigned int *)(PICO_OVL0_2L_BASE + 0x020u))
 #define OVL0_2L_BGCLR  (*(volatile unsigned int *)(PICO_OVL0_2L_BASE + 0x028u)) /* ROI_BGCLR (bars) */
@@ -2094,6 +2119,12 @@ void ayaneo_snes_rsz_restore(void)
 	 * frame makes the disabled resizer mismatch its input and stall the pipe (no frame-done ->
 	 * the menu present blocks -> the Close hang). Program input == output == panel, H/V scale
 	 * off, then disable, and force-commit. */
+#if AYANEO_ROT
+	/* The resizer, ROI and offset writes below take effect at once: mid scan, the rest of the
+	 * refresh shows the game's small layer at 1:1 = lines on the last game frame. Land them
+	 * right after a frame end, as ayaneo_overlay_layer_set does. */
+	{ extern int ayaneo_rdma_wait_frame_end(unsigned int timeout_us); ayaneo_rdma_wait_frame_end(30000u); }
+#endif
 	RSZ0_R(0x004) = 0;                  /* CONTROL_1: H_EN=0, V_EN=0 */
 	RSZ0_R(0x010) = (H << 16) | W;      /* INPUT_IMAGE  = panel */
 	RSZ0_R(0x014) = (H << 16) | W;      /* OUTPUT_IMAGE = panel */
