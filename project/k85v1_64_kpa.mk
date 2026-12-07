@@ -29,6 +29,9 @@ DEFINES += CONFIG_MTK_USB_UNIQUE_SERIAL
 # pure-advance: the GBA-only console. Its in-game menu is one page
 # (emu/gba/gba_driver.c k_gba_igm_rows, emu/gba/pico_current.c).
 DEFINES += PURE_ADVANCE
+# for emu/pico.mk and platform/mt6785/rules.mk: no other consoles, Classic theme, cheats, Bluetooth
+# link play or box art scraper in this LK
+PURE_ADVANCE := yes
 
 # Sitronix ST7123, 640x960 native portrait, mounted landscape. The LK frame buffer
 # stays portrait and everything is rotated into it in software, exactly as the

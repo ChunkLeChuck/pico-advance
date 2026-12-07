@@ -35,6 +35,8 @@ OBJS += emu/gba/pico_fold.o	# games' names: accents folded for sorting and the A
 OBJS += emu/gba/pico_names.o	# games' names in any script: the names glyph pack
 # The cores are loadable blobs on the SD card (/cores/*.blob, built in their own -pico repos);
 # lk_a carries only the loader and the session runner (video, input, audio) for each.
+# PURE_ADVANCE (project/k85v1_64_kpa.mk): GBA only.
+ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gbc/gbc_core_loader.o
 OBJS += emu/gbc/gbc_sd_run.o
 OBJS += emu/snes9x/snes_core_loader.o
@@ -43,30 +45,41 @@ OBJS += emu/genesis/genesis_core_loader.o
 OBJS += emu/genesis/genesis_sd_run.o
 OBJS += emu/nes/nes_core_loader.o
 OBJS += emu/nes/nes_sd_run.o
+endif
 # SNES-Classic-mini-style carousel menu engine (imported from lk-snes-menu). The
 # software renderer is float-heavy, so build the render/scene/audio modules with
 # hardware NEON FP (LK default -mfloat-abi=soft would make every op an aeabi call).
-OBJS += emu/gba/menu/snes_pack.o emu/gba/menu/snes_scene.o emu/gba/menu/snes_render.o emu/gba/menu/snes_audio.o
-OBJS += emu/gba/menu/snes_menu.o emu/gba/gba_snes_menu.o
+# PURE_ADVANCE keeps only the pack (the boot gate) and the sounds: no Classic carousel.
+OBJS += emu/gba/menu/snes_pack.o emu/gba/menu/snes_audio.o emu/gba/gba_snes_menu.o
+ifneq ($(PURE_ADVANCE),yes)
+OBJS += emu/gba/menu/snes_scene.o emu/gba/menu/snes_render.o emu/gba/menu/snes_menu.o
+endif
 # the Current menu theme (its own layout, drawn in software from its card pack)
 OBJS += emu/gba/pico_current.o emu/gba/pico_i18n.o
 # the settings every theme offers
 OBJS += emu/gba/pico_settings.o
 $(BUILDDIR)/emu/gba/pico_settings.o:    CFLAGS += -Os
 # a core's own options (the Core Settings page for NES, SNES, Genesis/SMS/GG)
+ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_coreopt.o
+endif
 $(BUILDDIR)/emu/gba/pico_coreopt.o:     CFLAGS += -Os
 # a core's emulation on a big CPU core (each system's Big Core option)
 OBJS += emu/gba/pico_bigrun.o
 OBJS += emu/gba/pico_scale.o
 # cheat codes for every core: the release's packs and the player's own .cht, the Cheats page
+ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_cheats.o
+endif
 $(BUILDDIR)/emu/gba/pico_cheats.o:      CFLAGS += -Os
 # playing together over Bluetooth, the flow every theme shares (the consoles with the link)
 ifneq ($(filter yes,$(KONKR_KPA) $(KONKR_BLOCK)),)
+ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_link_ui.o
+OBJS += emu/gba/pico_scrape.o	# box art from ScreenScraper
+endif
 $(BUILDDIR)/emu/gba/pico_link_ui.o:     CFLAGS += -Os
-OBJS += emu/gba/pico_net_ui.o emu/gba/pico_scrape.o emu/gba/pico_ra.o	# the Network tab: Wi-Fi, box art, RetroAchievements
+OBJS += emu/gba/pico_net_ui.o emu/gba/pico_ra.o	# the Network tab: Wi-Fi, RetroAchievements
 $(BUILDDIR)/emu/gba/pico_net_ui.o:      CFLAGS += -Os
 $(BUILDDIR)/emu/gba/pico_scrape.o:      CFLAGS += -Os
 $(BUILDDIR)/emu/gba/pico_ra.o:          CFLAGS += -Os
@@ -74,7 +87,9 @@ ifneq ($(wildcard emu/gba/pico_ss_creds.gen.h),)
 $(BUILDDIR)/emu/gba/pico_scrape.o:      CFLAGS += -DPICO_SS_CREDS	# the generated (never committed) credentials
 endif
 # the Classic themes' in-game menu (its kit is kept where only these consoles have room)
+ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_classic_igm.o emu/gba/pico_classic_ui.o emu/gba/pico_classic_set.o
+endif
 $(BUILDDIR)/emu/gba/pico_classic_igm.o: CFLAGS += -mfpu=neon -mfloat-abi=softfp -ffast-math -Os
 $(BUILDDIR)/emu/gba/pico_classic_ui.o:  CFLAGS += -mfpu=neon -mfloat-abi=softfp -ffast-math -Os
 $(BUILDDIR)/emu/gba/pico_classic_set.o: CFLAGS += -mfpu=neon -mfloat-abi=softfp -ffast-math -Os

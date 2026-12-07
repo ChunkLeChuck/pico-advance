@@ -597,7 +597,7 @@ int gba_launch_state(char *ext)
 	memcpy(ext, s_launch_ext[0] ? s_launch_ext : "sus", 4);
 	s_launch_resumes = 0;
 	s_launch_ext[0] = 0;
-#if PICO_LINK
+#if PICO_LINK && !defined(PURE_ADVANCE)
 	{	/* a game played together starts from the game itself (its battery save), not from where
 		 * either player last left it */
 		extern int pico_np_is_armed(void);
@@ -1261,6 +1261,7 @@ static void reverse_prerender(void)
 	/* Pre-convert the FROZEN game to a full-screen BGRA buffer ONCE, so each shrink
 	 * frame is just memcpy (gba_punch_composite_pre) = ~5ms not ~50ms. FRAME-paced
 	 * over a fixed count so the shrink is a smooth, visible 60fps sequence. */
+#if !defined(PURE_ADVANCE)   /* pure-advance: GBA games only */
 	if (g_reverse_is_gbc == 3) {
 		/* Genesis: render the frozen frame with the SAME aspect-mode geometry as the live display
 		 * (ayaneo_genesis_punch_prerender honours g_genesis_aspect + g_genesis_aspect_x1000), so the
@@ -1276,7 +1277,9 @@ static void reverse_prerender(void)
 		int sw = g_reverse_snes_w, sh = g_reverse_snes_h;
 		ayaneo_snes_punch_prerender((const unsigned short *)GBA_GAME_FREEZE_PA,
 					    (unsigned)sw, (unsigned)sh, (unsigned)sw);
-	} else if (g_reverse_is_gbc == 1) {
+	} else
+#endif
+	if (g_reverse_is_gbc == 1) {
 		/* GB/GBC: the display driver bakes the frame with the geometry the live path showed
 		 * (integer 6x centred on the pairmini; the logical-screen rect mapped onto the virtual
 		 * canvas on the Konkr), so the reverse shrinks exactly what was on screen. */
@@ -1853,6 +1856,12 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 			if (r != -2) return r;
 		}
 	}
+#if defined(PURE_ADVANCE)
+	/* no Classic carousel in this build (snes_menu, snes_scene, snes_render are not built): the
+	 * Current pack missing falls back to the driver's plain list */
+	(void)cart; (void)saved_mhz; (void)lang_start;
+	return -2;
+#else
 #if PICO_LINK
 	lui_set_roms(roms, nrom);   /* a Link screen in the middle of something carries on over this listing */
 	/* this menu's fonts have the letters of its own eight languages (its Language page) only */
@@ -2368,4 +2377,5 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 		gba_menu_present();
 	}
 	}
+#endif /* PURE_ADVANCE */
 }

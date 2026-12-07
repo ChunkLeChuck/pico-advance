@@ -2926,7 +2926,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
  * enough for its sound to stutter); on the pairmini that memory is the opening's, so each game
  * reads it at its first opening. */
 #include "pico_igm.h"
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if (defined(KONKR_KPA) || defined(KONKR_BLOCK)) && !defined(PURE_ADVANCE)
 /* the Classic themes have an in-game menu of their own on these consoles: the calls below hand
  * over to it while one is in use (pico_classic_igm.c) */
 #include "pico_classic_igm.h"
@@ -2939,6 +2939,17 @@ static int s_igm_classic;
 #define pico_classic_igm_dismiss() ((void)0)
 #define pico_classic_igm_frame(k) ((void)(k), 0)
 #define pico_classic_igm_overlay(o) ((void)(o))
+#define pico_classic_igm_card_ok() 0
+#define pico_classic_ra_target(b, p, w, h) ((void)0)
+#define pico_classic_ra_px(f, sc) 0
+#define pico_classic_ra_asc(f, sc) 0
+#define pico_classic_ra_text_w(f, sc, s) ((void)(s), 0)
+#define pico_classic_ra_text(f, sc, x, y, s, rgb, a) ((void)(s))
+#endif
+#if defined(PURE_ADVANCE)
+/* the render profiler's counters (oem diag), defined in snes_menu.c, which pure-advance does not build */
+unsigned g_perf[8];
+unsigned g_perf_xf[2];
 #endif
 #if defined(KONKR_KPA)
 #define IGM_PACK_PA  0x54258000u      /* between the opening's snapshot and its menu layer copy */
@@ -3107,14 +3118,14 @@ int pico_igm_on(void)
 {
 	unsigned int W, H;
 	if (gba_menu_theme() != snes_hash("current")) {
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if (defined(KONKR_KPA) || defined(KONKR_BLOCK)) && !defined(PURE_ADVANCE)
 		s_igm_classic = pico_classic_igm_on();
 		return s_igm_classic;
 #else
 		return 0;
 #endif
 	}
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if (defined(KONKR_KPA) || defined(KONKR_BLOCK)) && !defined(PURE_ADVANCE)
 	s_igm_classic = 0;
 #endif
 	if (!igm_valid() && (G.failed || igm_read() != 0)) return 0;

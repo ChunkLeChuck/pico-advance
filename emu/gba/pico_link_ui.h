@@ -52,6 +52,69 @@ struct lui_view {
 	const char *hint_label[4];
 };
 
+/* The start of a session (states, maybe cartridges, crossing): what its screen shows. A theme
+ * sets its painter once; it is called at most every 100 ms during a start, draws the whole screen
+ * itself (the menu is gone by then: the game is loading) and returns 1 to cancel (B). */
+struct lui_progress {
+	const char *title;			/* "Playing together" */
+	const char *mine, *theirs;		/* this console's game, the other's (NULL: the same) */
+	const char *other;			/* the other console */
+	const char *step;			/* what is going on now */
+	unsigned int done, total;		/* bytes of this step (total 0: no bar) */
+	unsigned int kbs, secs_left;		/* its speed, the time left (0: not known yet) */
+	const char *title_en, *step_en;		/* the same two in English, for a theme drawing with an
+						 * ASCII font (as its in-game menu does) */
+	/* for a start that is not a Link session (other NULL: no "With" line) */
+	const char *realm;			/* the header's place ("Link" when NULL) */
+	const char *hint;			/* what B does ("Cancel" when NULL), hint_en in English */
+	const char *hint_en;
+	int items;				/* done and total count things, not bytes ("12 of 58") */
+};
+
+#if defined(PURE_ADVANCE)
+/* pure-advance has no link play (pico_link_ui.o is not built): no screen ever opens, no session
+ * ever starts. The structs and enums above stay for the callers. */
+static inline void lui_open_home(const gba_rom_entry *r, int n) { (void)r; (void)n; }
+static inline void lui_open_home_game(const gba_rom_entry *r, int n, int i) { (void)r; (void)n; (void)i; }
+static inline void lui_open_send(const gba_rom_entry *r, int n, int i) { (void)r; (void)n; (void)i; }
+static inline void lui_open_receive(void) { }
+static inline void lui_open_host(const gba_rom_entry *r, int n, int i) { (void)r; (void)n; (void)i; }
+static inline void lui_open_join(const gba_rom_entry *r, int n) { (void)r; (void)n; }
+static inline int  lui_open(void) { return 0; }
+static inline void lui_set_roms(const gba_rom_entry *r, int n) { (void)r; (void)n; }
+static inline void lui_set_english(int on) { (void)on; }
+static inline void lui_close(void) { }
+static inline void lui_menu_enter(void) { }
+static inline int  lui_busy_screen(void) { return 0; }
+static inline int  lui_input(unsigned int e) { (void)e; return LUI_ACT_NONE; }
+static inline void lui_view(struct lui_view *v) { __builtin_memset(v, 0, sizeof *v); v->screen = LUI_CLOSED; }
+static inline void lui_picked(int rom) { (void)rom; }
+static inline int  lui_action_rom(void) { return -1; }
+static inline int  lui_action_host(void) { return 0; }
+static inline int  lui_action_system(void) { return -1; }
+static inline void lui_set_painter(int (*paint)(const struct lui_progress *p)) { (void)paint; }
+static inline int  lui_paint_progress(const struct lui_progress *p) { (void)p; return 0; }
+static inline const char *lui_model_name(int m) { (void)m; return ""; }
+static inline const char *lui_system_name(int t) { (void)t; return ""; }
+static inline void lui_game_begin(int s, const char *n, const char *sh, unsigned int z, int c)
+	{ (void)s; (void)n; (void)sh; (void)z; (void)c; }
+static inline void lui_game_end(void) { }
+static inline int  lui_game_start_wanted(void) { return -1; }
+static inline int  lui_game_leave_wanted(void) { return 0; }
+static inline void lui_game_session(int on, const char *why) { (void)on; (void)why; }
+static inline void lui_game_armed_session(void) { }
+static inline void lui_game_tick(int menu_open) { (void)menu_open; }
+static inline int  lui_game_starting(struct lui_progress *p) { (void)p; return 0; }
+static inline int  lui_game_cancel_key(int b) { (void)b; return 0; }
+static inline int  lui_game_page(void) { return 0; }
+static inline void lui_game_page_open(void) { }
+static inline int  lui_game_rows(void) { return 0; }
+static inline const char *lui_game_row_title(int i) { (void)i; return ""; }
+static inline const char *lui_game_row_value(int i) { (void)i; return 0; }
+static inline int  lui_game_row_head(int i) { (void)i; return 0; }
+static inline int  lui_game_row_change(int i, int dir) { (void)i; (void)dir; return 0; }
+static inline unsigned int lui_game_sig(void) { return 0; }
+#else
 /* The Link screen (the theme's Link tab or entry), over this console's game list. */
 void lui_open_home(const gba_rom_entry *roms, int nrom);
 /* The same, with Play together for that game as its first row: for a theme whose library has no
@@ -88,24 +151,7 @@ int  lui_action_rom(void);
 int  lui_action_host(void);
 int  lui_action_system(void);
 
-/* The start of a session (states, maybe cartridges, crossing): what its screen shows. A theme
- * sets its painter once; it is called at most every 100 ms during a start, draws the whole screen
- * itself (the menu is gone by then: the game is loading) and returns 1 to cancel (B). */
-struct lui_progress {
-	const char *title;			/* "Playing together" */
-	const char *mine, *theirs;		/* this console's game, the other's (NULL: the same) */
-	const char *other;			/* the other console */
-	const char *step;			/* what is going on now */
-	unsigned int done, total;		/* bytes of this step (total 0: no bar) */
-	unsigned int kbs, secs_left;		/* its speed, the time left (0: not known yet) */
-	const char *title_en, *step_en;		/* the same two in English, for a theme drawing with an
-						 * ASCII font (as its in-game menu does) */
-	/* for a start that is not a Link session (other NULL: no "With" line) */
-	const char *realm;			/* the header's place ("Link" when NULL) */
-	const char *hint;			/* what B does ("Cancel" when NULL), hint_en in English */
-	const char *hint_en;
-	int items;				/* done and total count things, not bytes ("12 of 58") */
-};
+/* The start of a session (lui_progress above): a theme sets its painter once. */
 void lui_set_painter(int (*paint)(const struct lui_progress *p));
 /* the theme's start screen for another wait before a game (RetroAchievements' first start): drawn
  * now, 1 when B was pressed; 0 and nothing drawn without a theme's painter */
@@ -148,5 +194,6 @@ const char *lui_game_row_value(int i);
 int  lui_game_row_head(int i);
 int  lui_game_row_change(int i, int dir);
 unsigned int lui_game_sig(void);	/* changes whenever the page should be drawn again */
+#endif /* PURE_ADVANCE */
 
 #endif

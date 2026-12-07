@@ -25,6 +25,16 @@ struct pico_scrape_info {
 	const char *why;		/* why it stopped, "" none */
 };
 
+#if defined(PURE_ADVANCE)
+/* pure-advance has no box art download (pico_scrape.o is not built): it never runs */
+static inline int  pico_scrape_has_screenscraper(void) { return 0; }
+static inline void pico_scrape_start(fat_vol *v, const gba_rom_entry *roms, int nrom, int source, const char *region)
+	{ (void)v; (void)roms; (void)nrom; (void)source; (void)region; }
+static inline int  pico_scrape_step(void) { return 0; }
+static inline void pico_scrape_cancel(void) { }
+static inline void pico_scrape_get(struct pico_scrape_info *info)
+	{ __builtin_memset(info, 0, sizeof *info); info->game = ""; info->why = ""; }
+#else
 /* this build can use ScreenScraper (its credentials were generated into it) */
 int  pico_scrape_has_screenscraper(void);
 /* starts over the card's games: source SCRAPE_*, region "wor", "us", "eu" or "jp" (the first
@@ -34,5 +44,6 @@ void pico_scrape_start(fat_vol *v, const gba_rom_entry *roms, int nrom, int sour
 int  pico_scrape_step(void);
 void pico_scrape_cancel(void);
 void pico_scrape_get(struct pico_scrape_info *info);
+#endif /* PURE_ADVANCE */
 
 #endif

@@ -25,6 +25,30 @@ struct pico_cheat_core {
 	int  (*add)(const char *code);   /* 0 taken, negative not read */
 };
 
+#if defined(PURE_ADVANCE)
+/* pure-advance has no cheats (pico_cheats.o is not built): none is ever on, the page never opens */
+static inline void pico_cheats_game(fat_vol *v, int system, const char *game, const void *rom, unsigned size,
+				    const struct pico_cheat_core *core)
+	{ (void)v; (void)system; (void)game; (void)rom; (void)size; (void)core; }
+static inline void pico_cheats_game_end(void) { }
+static inline int  pico_cheats_on(void) { return 0; }
+static inline int  pico_cheats_page(void) { return 0; }
+static inline void pico_cheats_page_open(void) { }
+static inline int  pico_cheats_choosing(void) { return 0; }
+static inline int  pico_cheats_step_part(int dir) { (void)dir; return 0; }
+static inline int  pico_cheats_rows(void) { return 0; }
+static inline const char *pico_cheats_row_title(int i) { (void)i; return ""; }
+static inline const char *pico_cheats_row_value(int i) { (void)i; return 0; }
+static inline const char *pico_cheats_row_text(int i) { (void)i; return ""; }
+static inline int  pico_cheats_row_head(int i) { (void)i; return 0; }
+static inline int  pico_cheats_row_switch(int i) { (void)i; return -1; }
+static inline int  pico_cheats_row_change(int i, int dir) { (void)i; (void)dir; return 0; }
+static inline const char *pico_cheats_short(void) { return 0; }
+static inline void pico_cheats_diag(char *out, int cap) { if (cap > 0) out[0] = 0; }
+static inline void pico_cheats_debug(const char *arg) { (void)arg; }
+static inline int  pico_cheats_debug_line(int i, char *buf, unsigned cap) { (void)i; (void)buf; (void)cap; return 0; }
+static inline void pico_cheats_service(void) { }
+#else
 /* a game has loaded (system GBA_CONSOLE_*, game its file name as the card has it, rom and size the
  * image the core runs): its cheats are found and those on put in force */
 void pico_cheats_game(fat_vol *v, int system, const char *game, const void *rom, unsigned size,
@@ -60,5 +84,6 @@ void pico_cheats_diag(char *out, int cap);
 void pico_cheats_debug(const char *arg);
 int  pico_cheats_debug_line(int i, char *buf, unsigned cap);
 void pico_cheats_service(void);
+#endif /* PURE_ADVANCE */
 
 #endif
