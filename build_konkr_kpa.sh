@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build + sign the Konkr Pocket Advance LK (GBA/GB/GBC/SNES/Genesis from the microSD card)
+# Build + sign the Konkr Pocket Advance LK (pure-advance: GBA games from the microSD card)
 # and build the SD card template (menu pack, cores, boot.cfg).
 #
 #   ./build_konkr_kpa.sh [clean]

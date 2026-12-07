@@ -112,7 +112,6 @@ extern void mtk_wdt_restart(void);
 extern void mtk_wdt_disable(void);
 extern int  ayaneo_boot_audio_active(void);
 extern void ayaneo_gbc_audio_init(void);
-extern void ayaneo_gbc_audio_set_volume(int v);
 extern int  ayaneo_gbc_audio_get_volume(void);
 extern int  ayaneo_gbc_audio_volume_step(int dir);   /* one step of the wheel or a menu, the new level */
 extern void ayaneo_gbc_audio_pause(int on);
@@ -1147,7 +1146,6 @@ static const unsigned s_cpu_opp[] = { 600, 800, 1000, 1200, 1400, 1600, 1800, 20
 #define GOV_CALM    240u		/* 4 s */
 static int s_gov_floor, s_gov_idx;	/* OPP indices */
 static unsigned s_gov_calm, s_gov_peak, s_gov_hot;	/* hot: the last 8 frames, a bit each */
-volatile unsigned int g_dbg_gov_frames, g_dbg_gov_over, g_dbg_gov_busy_max, g_dbg_gov_top;	/* oem gov */
 static void gov_clock(int idx)
 {
 	s_gov_idx = idx;
@@ -1172,24 +1170,19 @@ static void gov_set_floor(unsigned mhz)
 	s_gov_floor = best;
 	gov_clock(raised ? s_gov_idx : best);
 }
-/* a game starts: at the set clock, the counts and any stale oem close cleared */
+/* a game starts: at the set clock, any stale oem close cleared */
 static void gov_game_start(void)
 {
 	gov_clock(s_gov_floor);
-	g_dbg_gov_frames = g_dbg_gov_over = g_dbg_gov_busy_max = g_dbg_gov_top = 0;
 	g_dbg_force_close = 0;
 }
-static void gov_step(unsigned busy, unsigned mine)	/* mine: the part of busy on this clock */
+static void gov_step(unsigned mine)	/* mine: the part of the frame's busy time on this clock */
 {
-	g_dbg_gov_frames++;
-	if (busy > 16667u) g_dbg_gov_over++;
-	if (busy > g_dbg_gov_busy_max) g_dbg_gov_busy_max = busy;
 	if (s_gba_np)
 		return;
 	s_gov_hot = ((s_gov_hot << 1) | (mine > GOV_UP_US)) & 0xffu;
 	if (__builtin_popcount(s_gov_hot) >= 2 && s_gov_idx < CPU_OPP_N - 1) {
 		gov_clock(s_gov_idx + 1);
-		if (s_cpu_opp[s_gov_idx] > g_dbg_gov_top) g_dbg_gov_top = s_cpu_opp[s_gov_idx];
 		return;
 	}
 	if (s_gov_idx <= s_gov_floor)
@@ -1217,7 +1210,7 @@ static void preempt_adapt(int menu_open)
 		return;
 	busy = s_committed_us + g_dbg_preempt_emu_us + g_dbg_blit_us;
 	step = s_committed_us ? s_committed_us : 2500u;	/* cost of one more ahead frame (cold est) */
-	gov_step(busy, s_smp_on ? g_dbg_blit_us : busy);
+	gov_step(s_smp_on ? g_dbg_blit_us : busy);
 	if (busy > 15500u) {			/* over the ~16.7 ms budget (with margin) */
 		if (s_pf_cap > 0) s_pf_cap--;
 	} else if (busy + step < 15500u) {	/* room for one more whole frame: allow it */
@@ -2252,7 +2245,7 @@ static const char *gba_sd_current_name(void);
 static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
 #if defined(PURE_ADVANCE)
-	/* one page, no settings; Resume is the menu's own first row (pico_current.c) */
+	/* one page; Resume is the menu's own first row (pico_current.c) */
 	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_FILTER, IGM_TOP, IGM_VALUE }, { MI_GHOST, IGM_TOP, IGM_VALUE },
 	{ MI_BRIGHT, IGM_TOP, IGM_VALUE },
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },

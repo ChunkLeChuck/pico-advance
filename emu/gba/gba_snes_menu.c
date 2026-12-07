@@ -233,8 +233,6 @@ extern void mt_power_off(void);
  * hardware volume keys change volume; SELECT + a volume key changes brightness. A
  * small OSD bar is drawn over the menu, and the persist is deferred so the card
  * write does not stall the loop (mirror of gba_driver.c poll_volume). */
-extern int  ayaneo_gbc_audio_get_volume(void);
-extern void ayaneo_gbc_audio_set_volume(int v);
 extern int  ayaneo_gbc_audio_volume_step(int dir);
 extern int  ayaneo_brightness_step(int dir);
 extern int  ayaneo_brightness_pct(void);

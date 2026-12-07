@@ -35,8 +35,7 @@ enum { PJ_B, PJ_Y, PJ_SELECT, PJ_START, PJ_UP, PJ_DOWN, PJ_LEFT, PJ_RIGHT, PJ_A,
 #if defined(KONKR_KPA)
 /* the Konkr Pocket Advance's spare lines, in k_lines' order after PB_EXTRA: RC and LC (the device
  * tree's key_rc and key_lc), K (the line beside the Menu key's), the blue top button (the PMIC key),
- * the keypad's key 0. Which line is K and which the top button is a guess the console has not
- * confirmed yet. */
+ * the keypad's key 0. The top button is confirmed on the console. */
 enum { PB_KPA_RC = PB_EXTRA, PB_KPA_LC, PB_KPA_K, PB_KPA_TOP, PB_KPA_KEY0 };
 #endif
 
