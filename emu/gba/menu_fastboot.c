@@ -2157,6 +2157,26 @@ static void cmd_close(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
+/* oem gov[:0] - the GBA clock governor since the game started (or the last :0, which zeroes the
+ * counts): frames, frames busier than 16.7 ms, the busiest frame, the top clock reached */
+static void cmd_gov(const char *arg, void *data, unsigned sz)
+{
+	extern volatile unsigned int g_dbg_gov_frames, g_dbg_gov_over, g_dbg_gov_busy_max, g_dbg_gov_top;
+	extern unsigned int ayaneo_get_cpu_mhz(void);
+	(void)data; (void)sz;
+	/* two lines: a reply line holds 59 characters */
+	snprintf(lbuf, sizeof lbuf, "gov1: mhz=%u top=%u", ayaneo_get_cpu_mhz(), g_dbg_gov_top);
+	fastboot_info(lbuf);
+	snprintf(lbuf, sizeof lbuf, "gov2: n=%u over=%u max=%u", g_dbg_gov_frames, g_dbg_gov_over, g_dbg_gov_busy_max);
+	fastboot_info(lbuf);
+	while (*arg == ' ' || *arg == ':') arg++;
+	if (*arg == '0') {
+		g_dbg_gov_frames = g_dbg_gov_over = g_dbg_gov_busy_max = 0;
+		g_dbg_gov_top = ayaneo_get_cpu_mhz();	/* the clock now counts as reached */
+	}
+	fastboot_okay("");
+}
+
 #if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem fdmargin[:base_us[:latch_us]] - the frame delay's slack floor on top of the measured work and
  * the part of the front porch the late hand over leaves unused; shows the live slack. Not saved. */
@@ -3648,6 +3668,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem fdmargin", cmd_fdmargin, 1, 0);
 #endif
 	fastboot_register("oem close", cmd_close, 1, 0);
+	fastboot_register("oem gov", cmd_gov, 1, 0);
 	fastboot_register("oem latled", cmd_latled, 1, 0);
 	fastboot_register("oem boottime", cmd_boottime, 1, 0);
 	fastboot_register("oem pllog", cmd_pllog, 1, 0);

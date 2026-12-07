@@ -1124,6 +1124,84 @@ static int preempt_effective_depth(void)
 	return s_pf_cap < cfg ? s_pf_cap : cfg;
 }
 
+/* Manual CPU-clock OPPs, selectable in the CPU Clock menu all the way up to 2 GHz.
+ * NOTE: these are ARM-PLL frequencies (ayaneo_set_cpu_mhz reprograms the PCW); LK
+ * does NOT scale core voltage with them (see the escalation note at preempt_apply_cpu). */
+static const unsigned s_cpu_opp[] = { 600, 800, 1000, 1200, 1400, 1600, 1800, 2000 };
+#define CPU_OPP_N ((int)(sizeof(s_cpu_opp) / sizeof(s_cpu_opp[0])))
+
+/* Clock governor (owner 2026-12-07: every game at full speed with the filters on). The clock
+ * the tier or the CPU Clock menu sets is the floor. Two frames busier than GOV_UP_US within
+ * the last 8 (one alone is a hitch: a load, a rewind) step the clock up one OPP, up to the top
+ * (2000 MHz, the netplay clock). After GOV_CALM frames whose busiest frame, scaled to one OPP
+ * lower, stays under GOV_DOWN_US, the clock steps down one, never under the floor. It steps up
+ * at 15 ms, under the depth loop's 15.5 ms below: so the clock rises until the configured
+ * run-ahead depth fits (the depth loop still sheds on any frame past 15.5 ms, and grows back
+ * once the clock gives room). Not in netplay (top clock
+ * throughout). With the game on the big core only the present (its blit and filters) runs on
+ * this clock, so only that counts; the guest sleeps between frames, as at a game's start and
+ * end. NOTE: above the boot clock the cores run at the boot voltage (see preempt_apply_cpu),
+ * as netplay already does for whole sessions. */
+#define GOV_UP_US   15000u
+#define GOV_DOWN_US 12500u
+#define GOV_CALM    240u		/* 4 s */
+static int s_gov_floor, s_gov_idx;	/* OPP indices */
+static unsigned s_gov_calm, s_gov_peak, s_gov_hot;	/* hot: the last 8 frames, a bit each */
+volatile unsigned int g_dbg_gov_frames, g_dbg_gov_over, g_dbg_gov_busy_max, g_dbg_gov_top;	/* oem gov */
+static void gov_clock(int idx)
+{
+	s_gov_idx = idx;
+	ayaneo_set_cpu_mhz(s_cpu_opp[idx]);
+	/* the draw-or-skip timing compares two ways across frames: a clock step in it is no fair test.
+	 * Settle, time the chosen way afresh, then try the other (not a whole CSKIP_HOLD wait again). */
+	s_cskip_trial = 0; s_cskip_held = CSKIP_HOLD - CSKIP_TIMED - CSKIP_SETTLE;
+	s_cskip_acc[0] = s_cskip_acc[1] = 0; s_cskip_n[0] = s_cskip_n[1] = 0;
+	s_gov_calm = s_gov_peak = s_gov_hot = 0;
+}
+/* a new set clock: the governor keeps a clock it raised above the old one, if higher than the
+ * new one (it steps down when calm); otherwise the clock is the new set clock */
+static void gov_set_floor(unsigned mhz)
+{
+	int i, best = 0, raised;
+	unsigned bd = ~0u;
+	for (i = 0; i < CPU_OPP_N; i++) {
+		unsigned d = s_cpu_opp[i] > mhz ? s_cpu_opp[i] - mhz : mhz - s_cpu_opp[i];
+		if (d < bd) { bd = d; best = i; }
+	}
+	raised = s_gov_idx > s_gov_floor && s_gov_idx > best;
+	s_gov_floor = best;
+	gov_clock(raised ? s_gov_idx : best);
+}
+/* a game starts: at the set clock, the counts and any stale oem close cleared */
+static void gov_game_start(void)
+{
+	gov_clock(s_gov_floor);
+	g_dbg_gov_frames = g_dbg_gov_over = g_dbg_gov_busy_max = g_dbg_gov_top = 0;
+	g_dbg_force_close = 0;
+}
+static void gov_step(unsigned busy, unsigned mine)	/* mine: the part of busy on this clock */
+{
+	g_dbg_gov_frames++;
+	if (busy > 16667u) g_dbg_gov_over++;
+	if (busy > g_dbg_gov_busy_max) g_dbg_gov_busy_max = busy;
+	if (s_gba_np)
+		return;
+	s_gov_hot = ((s_gov_hot << 1) | (mine > GOV_UP_US)) & 0xffu;
+	if (__builtin_popcount(s_gov_hot) >= 2 && s_gov_idx < CPU_OPP_N - 1) {
+		gov_clock(s_gov_idx + 1);
+		if (s_cpu_opp[s_gov_idx] > g_dbg_gov_top) g_dbg_gov_top = s_cpu_opp[s_gov_idx];
+		return;
+	}
+	if (s_gov_idx <= s_gov_floor)
+		return;
+	if (mine > s_gov_peak) s_gov_peak = mine;	/* a lone hot frame counts here too */
+	if (++s_gov_calm >= GOV_CALM) {
+		if ((unsigned long long)s_gov_peak * s_cpu_opp[s_gov_idx] / s_cpu_opp[s_gov_idx - 1] < GOV_DOWN_US)
+			gov_clock(s_gov_idx - 1);
+		s_gov_calm = s_gov_peak = 0;
+	}
+}
+
 /* PREDICTIVE closed loop on the measured per-frame BUSY time (committed frame +
  * the ahead frames/save/load + the present blit) - everything except the vsync
  * idle. Because it predicts the cost of one more level (busy + one committed-frame
@@ -1139,6 +1217,7 @@ static void preempt_adapt(int menu_open)
 		return;
 	busy = s_committed_us + g_dbg_preempt_emu_us + g_dbg_blit_us;
 	step = s_committed_us ? s_committed_us : 2500u;	/* cost of one more ahead frame (cold est) */
+	gov_step(busy, s_smp_on ? g_dbg_blit_us : busy);
 	if (busy > 15500u) {			/* over the ~16.7 ms budget (with margin) */
 		if (s_pf_cap > 0) s_pf_cap--;
 	} else if (busy + step < 15500u) {	/* room for one more whole frame: allow it */
@@ -1702,29 +1781,16 @@ static void battery_poll(unsigned interval_frames)
 	s_batt_pct = battery_read(&chr);	/* no audio pause: short read, absorbed by the ring */
 }
 
-/* Manual CPU-clock OPPs, selectable in the CPU Clock menu all the way up to 2 GHz.
- * NOTE: these are ARM-PLL frequencies (ayaneo_set_cpu_mhz reprograms the PCW); LK
- * does NOT scale core voltage with them (see the escalation note below). */
-static const unsigned s_cpu_opp[] = { 600, 800, 1000, 1200, 1400, 1600, 1800, 2000 };
-static int s_cpu_idx = -1;
+/* s_cpu_opp: the CPU Clock menu's OPPs, with the clock governor (above preempt_adapt). The
+ * menu steps from the set clock (the governor's floor), not from where the governor has it. */
 static int s_cpu_dirty = 1;
 static void cpu_step(int dir)
 {
-	int n = (int)(sizeof(s_cpu_opp) / sizeof(s_cpu_opp[0])), i;
-	if (s_cpu_idx < 0) {
-		unsigned cur = ayaneo_get_cpu_mhz(), bd = ~0u;
-		int best = 0;
-		for (i = 0; i < n; i++) {
-			unsigned d = s_cpu_opp[i] > cur ? s_cpu_opp[i] - cur : cur - s_cpu_opp[i];
-			if (d < bd) { bd = d; best = i; }
-		}
-		s_cpu_idx = best;
-	}
-	s_cpu_idx += dir;
-	if (s_cpu_idx < 0) s_cpu_idx = 0;
-	if (s_cpu_idx >= n) s_cpu_idx = n - 1;
-	ayaneo_set_cpu_mhz(s_cpu_opp[s_cpu_idx]);
-	{ extern void ayaneo_cpu_manual_set(int core, unsigned mhz); ayaneo_cpu_manual_set(0, s_cpu_opp[s_cpu_idx]); }
+	int i = s_gov_floor + dir;
+	if (i < 0) i = 0;
+	if (i >= CPU_OPP_N) i = CPU_OPP_N - 1;
+	gov_set_floor(s_cpu_opp[i]);   /* sets the clock */
+	{ extern void ayaneo_cpu_manual_set(int core, unsigned mhz); ayaneo_cpu_manual_set(0, s_cpu_opp[i]); }
 	s_settings_dirty = 1; s_settings_tick = gpt4_get_current_tick();   /* persisted like volume/brightness */
 	s_cpu_dirty = 1;
 }
@@ -1744,8 +1810,7 @@ static void preempt_apply_cpu(int pf)
 	int idx = (pf >= 1 && pf <= 3) ? tier_idx[pf] : tier_idx[0];
 	extern unsigned ayaneo_core_clock(int core, unsigned tier_mhz, unsigned tier0_mhz);
 	unsigned mhz = ayaneo_core_clock(0, s_cpu_opp[idx], s_cpu_opp[0]);   /* manual choice, filter bump */
-	ayaneo_set_cpu_mhz(mhz);
-	s_cpu_idx = -1;		/* re-seed the CPU-menu index from the live clock */
+	gov_set_floor(mhz);   /* sets the clock (or keeps the governor's higher one) */
 	s_cpu_dirty = 1;
 }
 
@@ -1894,7 +1959,7 @@ static const char *menu_value(int item, char *buf)
 		break;
 	case MI_CPU: {
 		static unsigned mhz, tick;
-		if (s_cpu_dirty || !mhz || tick-- <= 0) { mhz = ayaneo_get_cpu_mhz(); tick = 40; s_cpu_dirty = 0; }
+		if (s_cpu_dirty || !mhz || tick-- <= 0) { mhz = s_cpu_opp[s_gov_floor]; tick = 40; s_cpu_dirty = 0; }   /* the set clock (the governor's floor) */
 		p = mi_putu(p, mhz); p = mi_puts(p, " MHz");
 		break;
 	}
@@ -3980,6 +4045,7 @@ static int emu_thread(void *arg)
 					return 0;
 				}
 				s_game_live = 1;
+				gov_game_start();
 				if (!g_gba_test_noio)
 					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
 							(unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
@@ -4416,6 +4482,7 @@ static int emu_thread(void *arg)
 					if (!s_smp_abort)
 						state_write(scratch);	/* persist the current game */
 					sav_save(scratch);
+					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
 					gba_menu_arm_reverse(gba_core_screen());  /* freeze frame for reverse */
 					for (;;) {
 						int sel = gba_sd_rom_select();
@@ -4449,6 +4516,7 @@ static int emu_thread(void *arg)
 					if (gba_core_start(rsz, s_have_bios ? s_sd_bios : 0) != 0)
 						return 0;
 					s_game_live = 1;
+					gov_game_start();
 					if (!g_gba_test_noio)
 					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
 							(unsigned char *)gba_core_backup_ptr(),
