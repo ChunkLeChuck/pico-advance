@@ -678,8 +678,9 @@ typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BO
 				 SET_CLOCK12 == PS_CLOCK12 && SET_ABOUT == PS_ABOUT) ? 1 : -1];
 #define SET_ROWS 12                   /* rows in a settings list, at most, with its end */
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
-#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Android, About; the rest keep their defaults */
-	{ SET_CLOCK, SET_BOOT_OS, SET_ABOUT, -1 },
+#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it) and About; the rest keep their defaults. No
+			     * Android row: the boot's key combination stays the way there */
+	{ SET_CLOCK, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -1486,7 +1487,7 @@ static int set_count(int page) { int n = 0; while (n < SET_ROWS && k_set_page[pa
 /* the row of the main list that holds a setting */
 static int set_row_of(int item) { int n = 0; while (n < SET_ROWS && k_set_page[SPAGE_MAIN][n] != item) n++; return n < SET_ROWS ? n : 0; }
 static int set_item(void) { return k_set_page[S.set_page][S.set_sel]; }
-static void home_settings(void)
+static void __attribute__((unused)) home_settings(void)   /* pure-advance: pa_settings_paint */
 {
 	static char vals[SET_ROWS][64];
 	const char *names[SET_ROWS], *vp[SET_ROWS];
@@ -1691,6 +1692,7 @@ extern void ayaneo_gbc_audio_pause(int on);
 static int launch_check(int rom);
 
 static int shelf_on(void) { return !S.lib && !S.search && S.tab == TAB_GAMES; }
+static int shelf_shown(void) { return !S.lib && !S.search && (S.tab == TAB_GAMES || S.tab == TAB_SETTINGS); }   /* Settings over it */
 static int pa_sys(void) { return sys_of(GBA_CONSOLE_GBA); }
 static int pa_n(void) { return pa_sys() < 0 ? 0 : S.syscount[pa_sys()]; }
 static int pa_wrap(int p, int n) { p %= n; return p < 0 ? p + n : p; }
@@ -1883,8 +1885,8 @@ static int fire(int i, int level, float dt);
 #define PA_A_HOLD_S 3.f               /* s A is held to put the cart in: a fallback, not shown */
 /* the keys on the shelf (nothing while a cart moves), and no other key does anything here: L1
  * and R1 roll it, L2 and R2 jump a letter, the top button puts the cart in, the menu key opens
- * Settings */
-static void pa_keys(const snes_input *in, int etop, int emenu, float dt)
+ * Settings. 1 when the menu layer is to be drawn again (Settings opened, a cart tried: its note). */
+static int pa_keys(const snes_input *in, int etop, int emenu, float dt)
 {
 	static unsigned s_l2r2;	/* L2 and R2 at the last read: two reads down in a row press one */
 	unsigned lr = pico_input_raw() & (1u << PB_L2 | 1u << PB_R2), down = lr & s_l2r2;
@@ -1896,9 +1898,13 @@ static void pa_keys(const snes_input *in, int etop, int emenu, float dt)
 		P.a_held += dt;
 		if (was < PA_A_HOLD_S && P.a_held >= PA_A_HOLD_S) ins = 1;
 	} else P.a_held = 0;
-	if (P.phase != PA_SHELF) { P.rep_dir = 0; return; }
-	if (emenu) { S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f; P.rep_dir = 0; return; }
-	if (!pa_n()) return;
+	if (P.phase != PA_SHELF) { P.rep_dir = 0; return 0; }
+	if (emenu) {
+		S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f;
+		P.rep_dir = 0; P.a_held = 0;
+		return 1;
+	}
+	if (!pa_n()) return ins;
 	if (pa_n() < 2) dir = 0;   /* one cart: nothing to roll */
 	if (dir != P.rep_dir) {	/* a new press: one step, then slot's repeats */
 		P.rep_dir = dir; P.rep_n = 0; P.rep = PA_REPEAT_S;
@@ -1911,6 +1917,7 @@ static void pa_keys(const snes_input *in, int etop, int emenu, float dt)
 	if (ins && launch_check(pa_rom(P.goal)) >= 0) {
 		P.phase = PA_INSERT; P.t = 0; P.sounded = 0; P.rom = pa_rom(P.goal);
 	}
+	return ins;
 }
 
 /* the shelf's time: the spring, the insert, the eject, the sound. The game to start once its cart
@@ -1940,6 +1947,7 @@ static int pa_tick(float dt)
 }
 #else
 #define shelf_on() 0
+#define shelf_shown() 0
 #endif
 
 /* ---- search -------------------------------------------------------------------------------------
@@ -2136,6 +2144,10 @@ static void ui_clear(void)
 		s_ux0[y] = s_ux1[y] = 0;
 	}
 }
+#if defined(PURE_ADVANCE)
+static void pa_settings_paint(void);
+static int pg_blink(void);
+#endif
 static void ui_compose(void)
 {
 	static const char *hc_games[3] = { "A", "Y", "LR" }, *hl_games[3] = { "Open library", "Search", "Section" };
@@ -2170,10 +2182,9 @@ static void ui_compose(void)
 #if defined(PURE_ADVANCE)
 	else if (shelf_on()) {
 		/* the shelf is drawn whole every frame (shelf_draw): the layer holds the note only */
-	} else {	/* Settings, opened by Select: no rail, B goes back to the shelf */
-		home_settings();
-		header("Settings");
-		hints(hc_sub, hl_sub, 2);
+	} else {	/* Settings, opened by the menu key: the cart label over the shelf */
+		(void)hc_sub; (void)hl_sub;
+		pa_settings_paint();
 	}
 #else
 	else {
@@ -2222,7 +2233,7 @@ static void frame_render(void)
 	int i, y;
 	g_fb = frame_target();   /* the canvas itself when it is laid out like the frame */
 #if defined(PURE_ADVANCE)
-	if (shelf_on()) shelf_draw(); else
+	if (shelf_shown()) shelf_draw(); else
 #endif
 	backdrop(S.lib || S.search || S.tab != TAB_GAMES);
 	if (!shelf_on() && !S.lib && !S.search && S.tab == TAB_GAMES && S.sys_t < 1) stage_draw();   /* the consoles crossfading */
@@ -2603,6 +2614,13 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 			long long m = pico_clock_local() / 60;
 			if (m != shown_min) { shown_min = m; dirty = 1; }
 		}
+#if defined(PURE_ADVANCE)
+		if (S.tab == TAB_SETTINGS) {	/* the label's cursor blinks, as the in-game menu's */
+			static int shown_blink = -1;
+			int b = pg_blink();
+			if (b != shown_blink) { shown_blink = b; dirty = 1; }
+		}
+#endif
 
 		memset(&in, 0, sizeof in);
 		gba_menu_read_input(&in);
@@ -2694,9 +2712,9 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #if defined(PURE_ADVANCE)
 				(void)link_busy;
 				int etop = pa_top_edge(), emenu = pa_menu_edge();   /* every frame, whatever the tab */
-				if (S.tab == TAB_GAMES) pa_keys(&in, etop, emenu, dt);
+				if (S.tab == TAB_GAMES) { if (pa_keys(&in, etop, emenu, dt)) dirty = 1; }
 				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && eb))) {
-					S.tab = TAB_GAMES; S.dip = .45f;   /* back to the shelf */
+					S.tab = TAB_GAMES; S.dip = .45f; dirty = 1;   /* back to the shelf */
 				} else
 #else
 				if (lb && S.tab > 0 && !link_busy) { S.tab--; S.dip = .45f; }
@@ -3796,7 +3814,8 @@ static int igm_paint(unsigned int *buf, unsigned int pitch, unsigned int W, unsi
  * menu's own (pico_igm_frame, igm_lines, igm_value). */
 static const uint8_t k_pg_font[64][7] = {	/* ' ' .. '_', each row 5 bits, the left pixel the high one */
 	[' ' - 32] = { 0 },                        ['!' - 32] = { 4, 4, 4, 4, 4, 0, 4 },
-	['%' - 32] = { 24, 25, 2, 4, 8, 19, 3 },   ['\'' - 32] = { 4, 4, 0, 0, 0, 0, 0 },
+	['%' - 32] = { 24, 25, 2, 4, 8, 19, 3 },   ['&' - 32] = { 12, 18, 20, 8, 21, 18, 13 },
+	['\'' - 32] = { 4, 4, 0, 0, 0, 0, 0 },
 	['(' - 32] = { 2, 4, 8, 8, 8, 4, 2 },      [')' - 32] = { 8, 4, 2, 2, 2, 4, 8 },
 	['+' - 32] = { 0, 4, 4, 31, 4, 4, 0 },     [',' - 32] = { 0, 0, 0, 0, 12, 4, 8 },
 	['-' - 32] = { 0, 0, 0, 31, 0, 0, 0 },     ['.' - 32] = { 0, 0, 0, 0, 0, 12, 12 },
@@ -3864,55 +3883,42 @@ static const char *pg_value(int i, char *buf)
 	if (dot) *dot = 0;
 	return buf;
 }
-static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
+/* the GBA's 240 x 160 grid on a screen of W x H: each of its pixels a block of the screen's */
+static void pg_place(int W, int H)
+{
+	s_pg_s = H / 160 < W / 240 ? H / 160 : W / 240;
+	if (s_pg_s < 1) s_pg_s = 1;
+	s_pg_ox = (W - 240 * s_pg_s) / 2; s_pg_oy = (H - 160 * s_pg_s) / 2;
+}
+/* the cursor's blink: on half a second, off half a second */
+static int pg_blink(void) { return ((gpt4_get_current_tick() / 6500000u) & 1u) == 0; }
+/* The cart label (the in-game menu, pure-advance's Settings): the title in the band, up to nine
+ * rows, each a label and a value (or none), arrows on the focused row where it steps; a note on a
+ * small label of its own under it (none: 0 or ""). Onto g_fb, placed by pg_place. */
+static void pg_panel(const char *title, int n, const char *const *lab, const char *const *val,
+		     const unsigned char *steps, int sel, int blink, const char *note)
 {
 	enum { BX = 48, BW = 144 };
-	static uint32_t s_sig;
-	char vb[9][96];
-	const char *val[9];
-	int n = igm_lines(G.page, s_igm_ln), sel = G.sel[G.page], i, up = G.show >= .5f;
-	int blink = ((gpt4_get_current_tick() / 6500000u) & 1u) == 0, dim = (int)(128 * igm_ease(G.show));
-	int toast = G.toast[0] && G.toast_t < 2.2f;
-	int P, BH, BY;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 for more */
-	uint32_t sig = 2166136261u;
-	if (n > 9) n = 9;	/* pure-advance's page has nine */
+	int P, BH, BY, i;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 for more */
+	if (n > 9) n = 9;
 	P = n <= 7 ? 13 : 11;
 	BH = 25 + n * P - (P - 7) / 2;	/* the last focus band ends above the bottom bevel */
 	BY = (160 - BH) / 2 - 4;	/* a little high: the note's label fits under it */
-	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
-		const char *v = val[i] = pg_value(i, vb[i]);
-		for (; v && *v; v++) sig = (sig ^ (uint8_t)*v) * 16777619u;
-		sig = (sig ^ 0xFFu) * 16777619u;
-	}
-	sig = (sig ^ (uint32_t)(sel | blink << 8 | toast << 9 | up << 10)) * 16777619u;
-	sig = (sig ^ (uint32_t)dim) * 16777619u;
-	if (toast) for (i = 0; G.toast[i]; i++) sig = (sig ^ (uint8_t)G.toast[i]) * 16777619u;
-	if (sig == s_sig && !G.dirty) return 0;
-	s_sig = sig; G.dirty = 0;
-	G.last_paint = gpt4_get_current_tick();
-	g_fb = buf; g_W = (int)W; g_H = (int)H; g_track = 0;
-	s_pg_s = (int)H / 160 < (int)W / 240 ? (int)H / 160 : (int)W / 240;
-	if (s_pg_s < 1) s_pg_s = 1;
-	s_pg_ox = ((int)W - 240 * s_pg_s) / 2; s_pg_oy = ((int)H - 160 * s_pg_s) / 2;
-	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* the game, darkened by half */
-	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
-	if (!up) return 1;	/* the label comes and goes at once, as a GBA menu did; the dark fades */
 	pg_rect(BX + 3, BY + 3, BW, BH, 0);	/* the hard shadow */
 	pg_rect(BX, BY, BW, BH, PG_EDGE);
 	pg_rect(BX + 2, BY + 2, BW - 4, BH - 4, PG_LABEL);
 	pg_rect(BX + 2, BY + 2, BW - 4, 1, PG_LIGHT); pg_rect(BX + 2, BY + 2, 1, BH - 4, PG_LIGHT);
 	pg_rect(BX + 2, BY + BH - 3, BW - 4, 1, PG_SHADE); pg_rect(BX + BW - 3, BY + 2, 1, BH - 4, PG_SHADE);
 	pg_rect(BX + 2, BY + 2, BW - 4, 15, PG_INDIGO);
-	pg_text("PICO ADVANCE", BX + (BW - pg_text("PICO ADVANCE", 0, 0, 0, 0)) / 2, BY + 6, PG_LABEL, 1);
+	pg_text(title, BX + (BW - pg_text(title, 0, 0, 0, 0)) / 2, BY + 6, PG_LABEL, 1);
 	for (i = 0; i < n; i++) {
-		const igm_line *l = &s_igm_ln[i];
 		const char *v = val[i];
 		int ry = BY + 22 + i * P, f = i == sel, right = BX + BW - 8;
-		int arrows = f && v && (l->kind == IGM_VALUE || ((l->item == G.c->save_item || l->item == G.c->load_item) && G.c->slot_item >= 0));
+		int arrows = f && v && steps[i];
 		int len = v ? (int)strlen(v) : 0;
 		if (f) pg_rect(BX + 4, ry - (P - 7) / 2, BW - 8, P, PG_FOCUS);
 		if (f && blink) pg_text(">", BX + 7, ry, PG_INDIGO, 1);
-		pg_text(l->label ? l->label : "", BX + 15, ry, PG_INK, 1);
+		pg_text(lab[i] ? lab[i] : "", BX + 15, ry, PG_INK, 1);
 		if (!v) continue;
 		if (len >= 2 && v[len - 1] == '%' && v[0] >= '0' && v[0] <= '9') {	/* a level: five blocks */
 			int pct = 0, k, on, bx = right - 25 - (arrows ? 8 : 0);
@@ -3927,17 +3933,75 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 			if (arrows) { pg_text("<", vx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); }
 		}
 	}
-	if (toast) {	/* a note (the state saved, ...): a small label of its own under the menu */
+	if (note && note[0]) {	/* a note (the state saved, ...): a small label of its own under the menu */
 		char t[38];
 		int tw, tx;
-		snprintf(t, sizeof t, "%s", G.toast);
+		snprintf(t, sizeof t, "%s", note);
 		tw = pg_text(t, 0, 0, 0, 0); tx = (240 - tw - 12) / 2;
 		pg_rect(tx + 2, BY + BH + 7, tw + 12, 13, 0);
 		pg_rect(tx, BY + BH + 5, tw + 12, 13, PG_EDGE);
 		pg_rect(tx + 1, BY + BH + 6, tw + 10, 11, PG_LABEL);
 		pg_text(t, tx + 6, BY + BH + 8, PG_INK, 1);
 	}
+}
+static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
+{
+	static uint32_t s_sig;
+	char vb[9][96];
+	const char *val[9], *lab[9];
+	unsigned char steps[9];
+	int n = igm_lines(G.page, s_igm_ln), sel = G.sel[G.page], i, up = G.show >= .5f;
+	int blink = pg_blink(), dim = (int)(128 * igm_ease(G.show));
+	int toast = G.toast[0] && G.toast_t < 2.2f;
+	uint32_t sig = 2166136261u;
+	if (n > 9) n = 9;	/* pure-advance's page has nine */
+	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
+		const igm_line *l = &s_igm_ln[i];
+		const char *v = val[i] = pg_value(i, vb[i]);
+		lab[i] = l->label;
+		steps[i] = l->kind == IGM_VALUE || ((l->item == G.c->save_item || l->item == G.c->load_item) && G.c->slot_item >= 0);
+		for (; v && *v; v++) sig = (sig ^ (uint8_t)*v) * 16777619u;
+		sig = (sig ^ 0xFFu) * 16777619u;
+	}
+	sig = (sig ^ (uint32_t)(sel | blink << 8 | toast << 9 | up << 10)) * 16777619u;
+	sig = (sig ^ (uint32_t)dim) * 16777619u;
+	if (toast) for (i = 0; G.toast[i]; i++) sig = (sig ^ (uint8_t)G.toast[i]) * 16777619u;
+	if (sig == s_sig && !G.dirty) return 0;
+	s_sig = sig; G.dirty = 0;
+	G.last_paint = gpt4_get_current_tick();
+	g_fb = buf; g_W = (int)W; g_H = (int)H; g_track = 0;
+	pg_place((int)W, (int)H);
+	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* the game, darkened by half */
+	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
+	if (!up) return 1;	/* the label comes and goes at once, as a GBA menu did; the dark fades */
+	pg_panel("PICO ADVANCE", n, lab, val, steps, sel, blink, toast ? G.toast : 0);
 	return 1;
+}
+/* pure-advance's Settings over the shelf (opened by the menu key), in the in-game menu's look:
+ * Date & Time (the time; its page the clock's rows) and About (the version; the build under the
+ * label). Into the menu layer (ui_compose): the shelf darkened by half, the label over it. */
+static void pa_settings_paint(void)
+{
+	static char vb[SET_ROWS][64];
+	const char *lab[SET_ROWS], *val[SET_ROWS];
+	unsigned char steps[SET_ROWS];
+	char note[48];
+	int i, num, n = set_count(S.set_page), it = set_item();
+	if (n > 9) n = 9;
+	pg_place(g_W, g_H);
+	fill(0, 0, g_W, g_H, 0, 128);
+	for (i = 0; i < n; i++) {
+		int k = k_set_page[S.set_page][i];
+		lab[i] = pico_set_name(k);
+		if (k == SET_CLOCK) pico_clock_time_text(pico_clock_local(), vb[i], sizeof vb[i]);
+		else set_value(k, vb[i], sizeof vb[i], &num);
+		if (k == SET_ZONE && !strncmp(vb[i], "UTC", 3)) memmove(vb[i], vb[i] + 3, strlen(vb[i] + 3) + 1);   /* "+01:00": it fits */
+		val[i] = vb[i][0] ? vb[i] : 0;
+		steps[i] = pico_set_kind(k) == PSK_STEP || pico_set_kind(k) == PSK_SWITCH;
+	}
+	note[0] = 0;
+	if (it == SET_ABOUT) snprintf(note, sizeof note, "Build %s %s", pico_commit(), pico_build_day());
+	pg_panel(S.set_page ? k_set_page_name[S.set_page] : "Settings", n, lab, val, steps, S.set_sel, pg_blink(), note);
 }
 #endif
 static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H, int *box)
