@@ -497,6 +497,9 @@ static unsigned cpu_step_up(unsigned mhz, int steps)
 static int core_filter_heavy(int core)
 {
 	int f = core == 4 ? s_nes_filter : core == 3 ? s_gen_filter : s_lcd_filter[core == 2 ? 0 : core == 0 ? 1 : 2];
+#if defined(PURE_ADVANCE)
+	if (core == 0 && s_ghosting) return 1;   /* the ghosting: every changed pixel's light worked out each frame */
+#endif
 	return f >= 4 || (f && s_scale[core].onscreen);   /* 4 LCD1x, 5 LCD3x; any filter laid on the screen's pixels */
 }
 unsigned ayaneo_cpu_manual_get(int core) { return (core < 0 || core > 4 || !s_cpu_manual[core]) ? 0u : s_cpu_grid[(s_cpu_manual[core] - 1) & 7]; }

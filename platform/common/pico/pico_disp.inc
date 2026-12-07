@@ -2768,7 +2768,7 @@ static void pa_mask_tables(int filt, unsigned ph, unsigned pv, int turned)
 			}
 }
 static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned short *pix, unsigned sw, unsigned sh,
-			unsigned spitch_px, unsigned ph, unsigned pv, int filt, int turned)
+			unsigned spitch_px, unsigned ph, unsigned pv, int filt, int turned, int live)
 {
 	extern void pa_prescale_row_neon(const unsigned int *src, unsigned sw, unsigned int *dst, unsigned fbpitch,
 					 unsigned ph, unsigned pv, const unsigned short (*mtab)[8][3]);
@@ -2783,7 +2783,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 		extern int ayaneo_get_ghosting(void), ayaneo_get_color_correct(void);
 		static unsigned s_gh_n, s_gh_tick;
 		unsigned now = gpt4_get_current_tick();
-		if (ayaneo_get_ghosting() && (gh = pa_ghost_hist(sw * sh)) != 0) {
+		if (live && ayaneo_get_ghosting() && (gh = pa_ghost_hist(sw * sh)) != 0) {
 			greset = s_gh_n != sw * sh || now - s_gh_tick > 13000000u / 4u;
 			s_gh_n = sw * sh; s_gh_tick = now;
 			ga = ayaneo_get_color_correct() ? PA_GHOST_AGB : PA_GHOST_SP;
@@ -2795,7 +2795,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 		unsigned int *drow = vbuf + (y * pv) * fbpitch;
 		for (x = 0; x < sw; x++)
 			s_pa_row[x] = s_pa_lut[pa_cc_index(srow[x])];
-		if (gh) pa_ghost_row(s_pa_row, sw, gh + y * sw * 3u, ga, greset);
+		if (gh) pa_ghost_row(s_pa_row, sw, gh + y * sw, ga, greset);
 		if (ph <= 4u) {
 			pa_prescale_row_neon(s_pa_row, sw, drow, fbpitch, ph, pv, (const unsigned short (*)[8][3])s_pa_m);
 			continue;
@@ -3058,7 +3058,7 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 		extern int ayaneo_get_color_correct(void);
 		if (pf) pf = ayaneo_get_color_correct() ? PA_GRID_AGB : PA_GRID_SP;
 #endif
-		pa_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, pf, PICO_TURN ? 1 : 0);
+		pa_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, pf, PICO_TURN ? 1 : 0, 1);
 	} else
 	if (onscreen) {
 		screen_filter_render(vbuf, fbpitch, pix, sw, sh, spitch_px, dw, dh, filt, cc_lut, PICO_TURN ? 1 : 0);
@@ -3726,6 +3726,35 @@ static void rot_prerender_canvas(int sys, const unsigned short *pix, unsigned sw
 	pico_view_of(sys, aspect == 2 ? 2 : aspect == 1 ? 1 : 0, 0, sw, sh, &v);
 	rot_prerender_view(&v, pix, spitch);
 }
+#if defined(PURE_ADVANCE)
+/* pure-advance: the GBA frame of the opening and the closing as the game shows it, its colour
+ * profile and its Grid (pa_prescale, upright on the canvas), so nothing changes when the game
+ * hands over. Without the trails: the ghosting's memory is the live picture's. 0 when the
+ * picture is not the whole canvas at a whole scale: the plain fill then. */
+static int pa_punch_prerender(const unsigned short *pix)
+{
+	extern volatile int g_gba_aspect;
+	extern int ayaneo_get_color_correct(void);
+	const unsigned int *lut = pa_cc_lut();
+	unsigned LW = ayaneo_screen_w(), LH = ayaneo_screen_h(), CW, CH, ph, pv;
+	int pf = ayaneo_get_lcd_filter_core(1);
+	struct pico_view v;
+	ayaneo_canvas_dims(&CW, &CH);
+	pico_view_of(0, g_gba_aspect == 2 ? 2 : g_gba_aspect == 1 ? 1 : 0, 0, GBC_SRC_W, GBC_SRC_H, &v);
+	if (!lut || v.cx || v.cy || v.cw != GBC_SRC_W || v.ch != GBC_SRC_H || v.dw != LW || v.dh != LH ||
+	    LW != CW || LH != CH)
+		return 0;
+	ph = CW / GBC_SRC_W; pv = CH / GBC_SRC_H;
+	if (ph * GBC_SRC_W != CW || pv * GBC_SRC_H != CH || ph > 8u || pv > 8u) return 0;
+	pf = pf >= 1 && pf <= 5 ? (ayaneo_get_color_correct() ? PA_GRID_AGB : PA_GRID_SP) : 0;   /* as the live frame */
+	s_pa_lut = lut;
+	pa_prescale((unsigned int *)(uintptr_t)GBA_PUNCH_GAME_FULL_PA, CW, pix, GBC_SRC_W, GBC_SRC_H, GBC_SRC_W,
+		    ph, pv, pf, 0, 0);
+	s_pa_lut = 0;
+	arch_clean_cache_range(GBA_PUNCH_GAME_FULL_PA, CW * CH * 4u);
+	return 1;
+}
+#endif
 #endif
 
 void ayaneo_gba_punch_prerender(const unsigned short *pix)
@@ -3737,6 +3766,9 @@ void ayaneo_gba_punch_prerender(const unsigned short *pix)
 #if AYANEO_ROT
 	/* The punch buffer is composited onto the virtual canvas, so bake the game there with the
 	 * rect the live resizer path will show, mapped from the logical screen to canvas scale. */
+#if defined(PURE_ADVANCE)
+	if (pa_punch_prerender(pix)) return;
+#endif
 	rot_prerender_canvas(0, pix, GBC_SRC_W, GBC_SRC_H, GBC_SRC_W, g_gba_aspect);
 	return;
 #endif

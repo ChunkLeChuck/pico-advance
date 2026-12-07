@@ -2002,7 +2002,8 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 #if defined(PURE_ADVANCE)   /* Grid On / Off (2: the saved filter value pico_disp.inc reads as On) */
 	case MI_FILTER:   if (dir || act) { ayaneo_set_lcd_filter_core(1, ayaneo_get_lcd_filter_core(1) ? 0 : 2); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); extern void ayaneo_set_ghosting(int v);
-			    if (dir || act) ayaneo_set_ghosting(!ayaneo_get_ghosting()); else changed = 0; } break;
+			    if (dir || act) { ayaneo_set_ghosting(!ayaneo_get_ghosting()); preempt_apply_cpu(ayaneo_get_preempt_frames()); }
+			    else changed = 0; } break;
 #else
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 #endif

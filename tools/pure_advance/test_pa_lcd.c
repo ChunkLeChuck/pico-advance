@@ -5,7 +5,9 @@
  *  2. the grid turned: the frame rot565 makes, clockwise and counter clockwise, shows the same
  *     GBA pixel cell;
  *  3. the ghosting: every level comes back exactly; a step moves the share a of the way in linear
- *     light; a pixel arrives on exactly its new colour and stays; a = 256 is no ghosting.
+ *     light, for every last and new level within one level of the model, between the two and at
+ *     least one level on; a pixel arrives on exactly its new colour and stays; a = 256 is no
+ *     ghosting.
  * PA_BREAK=1 checks the clockwise frame against the counter clockwise turn: test 2 must fail. */
 #include <math.h>
 #include <stdio.h>
@@ -133,6 +135,30 @@ static void test_ghost(void)
 	      ((row[0] >> 16) & 0xFF) == level_model(0.5) + 1, "red's step %08x", row[0]);
 	CHECK(((row[0] >> 8) & 0xFF) == level_model(0.5) || ((row[0] >> 8) & 0xFF) + 1 == level_model(0.5) ||
 	      ((row[0] >> 8) & 0xFF) == level_model(0.5) + 1, "green's step %08x", row[0]);
+	/* every last and new level, each share: the level shown is the model's within one, lies
+	 * between the two, and is at least one level on */
+	{
+		static const unsigned as[2] = { PA_GHOST_AGB, PA_GHOST_SP };
+		unsigned p, n, k, got, want, d, worst = 0, off = 0;
+		for (k = 0; k < 2; k++)
+			for (p = 0; p < 256; p++)
+				for (n = 0; n < 256; n++) {
+					double lp = pow(p / 255.0, 2.2), ln = pow(n / 255.0, 2.2);
+					want = level_model(lp + (ln - lp) * as[k] / 256.0);
+					row[0] = grey(p); pa_ghost_row(row, 1, h, as[k], 1);
+					row[0] = grey(n); pa_ghost_row(row, 1, h, as[k], 0);
+					got = row[0] & 0xFF;
+					d = got > want ? got - want : want - got;
+					if (d > worst) worst = d;
+					if (d) off++;
+					CHECK(d <= 1, "share %u: %u to %u shows %u, the model %u", as[k], p, n, got, want);
+					CHECK(n >= p ? got >= p && got <= n : got <= p && got >= n, "share %u: %u to %u shows %u, not between",
+					      as[k], p, n, got);
+					CHECK(p == n ? got == p : got != p, "share %u: %u to %u stays on %u", as[k], p, n, got);
+				}
+		printf("   every level pair, both shares: %u of 131072 one level off the model (forced steps and rounding), %u at most\n",
+		       off, worst);
+	}
 	CHECK(pa_ghost_hist(160 * 240) != 0, "no memory for the GBA's frame");
 	CHECK(pa_ghost_hist(1024 * 1024) == 0, "memory past the window");
 }

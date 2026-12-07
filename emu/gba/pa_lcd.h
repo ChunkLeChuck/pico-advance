@@ -15,12 +15,14 @@ void pa_grid_mask(int agb, int turn, unsigned ph, unsigned pv, unsigned short m[
 #define PA_GHOST_AGB 128u
 #define PA_GHOST_SP  205u
 
-/* The ghosting's memory for a frame of n pixels (three words a pixel), or 0 when there is none. */
+/* The ghosting's memory for a frame of n pixels (the last frame shown, a word a pixel), or 0 when
+ * there is none. */
 unsigned int *pa_ghost_hist(unsigned n);
 
 /* One row of the frame (ARGB8888, from the colour table) through the ghosting, in place: each
  * channel moves the share a of the way from what the pixel showed to the new colour, in linear
- * light. h is the row's memory; reset starts it from this row (the row shows unchanged). */
+ * light, at least one level. h is the row's memory (n words); reset starts it from this row (the
+ * row shows unchanged). */
 void pa_ghost_row(unsigned int *row, unsigned n, unsigned int *h, unsigned a, int reset);
 
 #endif

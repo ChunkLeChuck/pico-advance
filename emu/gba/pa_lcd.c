@@ -17,8 +17,9 @@
  *
  * The ghosting. mGBA lays each new frame over the last one shown with the shader's alpha: half on
  * the GBA, 0.8 on the SP. Here the same, but in linear light (what an LCD's pixels let through
- * adds there) and with 20 bit linear values, so a trail fades as light does and every pixel comes
- * to rest on exactly its colour (no level left behind by rounding). */
+ * adds there), worked out once in 20 bit linear values into a table of each channel's next level
+ * from its last and its new one: a trail fades as light does, a lookup a channel, and every pixel
+ * comes to rest on exactly its colour (each step at least one level toward it). */
 #include "pa_lcd.h"
 
 extern const unsigned int pa_lin20[256];   /* pa_cc_lut.c: (v / 255)^2.2 in 1/2^20 */
@@ -52,60 +53,77 @@ void pa_grid_mask(int agb, int turn, unsigned ph, unsigned pv, unsigned short m[
 		}
 }
 
-/* In the colour window after the table (128 KB) and its planes (96 KB) of pa_cc.c: 460 KB for the
- * GBA's 38400 pixels */
+/* In the colour window, after the table (128 KB) and its planes (96 KB) of pa_cc.c: the last frame
+ * shown (a word a pixel, 150 KB for the GBA's 38400, room for 49152), then a step table for each
+ * share (64 KB each) */
 #define PA_GHOST_OFF 0x40000u
+#define PA_GHOST_TAB 0x70000u
+#define PA_GHOST_END (PA_GHOST_TAB + 2u * 0x10000u)
+
+static unsigned char *s_win;
+static unsigned int s_have;
+
+static int win_ok(void)
+{
+	if (!s_win) s_win = (unsigned char *)ayaneo_pacc_arena(&s_have);
+	return s_win && s_have >= PA_GHOST_END;
+}
 
 unsigned int *pa_ghost_hist(unsigned n)
 {
-	static unsigned char *s_win;
-	static unsigned int s_have;
-	if (!s_win) s_win = (unsigned char *)ayaneo_pacc_arena(&s_have);
-	if (!s_win || !n || s_have <= PA_GHOST_OFF || n > (s_have - PA_GHOST_OFF) / 12u) return 0;
+	if (!win_ok() || !n || n > (PA_GHOST_TAB - PA_GHOST_OFF) / 4u) return 0;
 	return (unsigned int *)(s_win + PA_GHOST_OFF);
 }
 
-/* the level whose linear value is nearest (in its own 8 bit steps, as the table rounds) to l:
- * s_from[l >> 8] is the level of the bottom of l's 256 wide part, where the search starts */
-static unsigned char s_from[4097];
-static int s_from_ok;
-
-static void from_build(void)
+/* the level whose linear value is nearest to l (as the colour table rounds): the first level n
+ * with l below the middle between n and n + 1, else 255 */
+static unsigned level_of(unsigned l)
 {
-	unsigned b, n = 0;
-	for (b = 0; b < 4097u; b++) {
-		while (n < 255u && pa_mid20[n] <= (b << 8)) n++;
-		s_from[b] = (unsigned char)n;
+	unsigned lo = 0, hi = 255;
+	while (lo < hi) {
+		unsigned m = (lo + hi) >> 1;
+		if (l < pa_mid20[m]) hi = m; else lo = m + 1;
 	}
-	s_from_ok = 1;
+	return lo;
 }
 
-static inline unsigned level_of(unsigned l)
+/* The step table for the share a: t[last level * 256 + new level] = the level shown, the share a
+ * of the way in linear light (20 bit values), and at least one level toward the new one, so
+ * every pixel arrives on exactly its colour. Made once for each share (two slots). */
+static const unsigned char *step_table(unsigned a)
 {
-	unsigned n = s_from[l >> 8];
-	while (n < 255u && l >= pa_mid20[n]) n++;
-	return n;
+	static unsigned s_a[2];
+	unsigned slot = a == PA_GHOST_SP, p, n;
+	unsigned char *t;
+	if (!win_ok()) return 0;
+	t = s_win + PA_GHOST_TAB + slot * 0x10000u;
+	if (s_a[slot] == a) return t;
+	for (p = 0; p < 256u; p++)
+		for (n = 0; n < 256u; n++) {
+			unsigned l = pa_lin20[p], g = pa_lin20[n], v;
+			if (g > l) l += ((g - l) * a + 255u) >> 8;
+			else l -= ((l - g) * a + 255u) >> 8;
+			v = level_of(l);
+			if (v == p && p != n) v = n > p ? p + 1u : p - 1u;
+			t[p * 256u + n] = (unsigned char)v;
+		}
+	s_a[slot] = a;
+	return t;
 }
 
 void pa_ghost_row(unsigned int *row, unsigned n, unsigned int *h, unsigned a, int reset)
 {
-	unsigned x, c;
-	if (!s_from_ok) from_build();
-	for (x = 0; x < n; x++, h += 3) {
-		unsigned v = row[x], out = 0xFF000000u;
-		for (c = 0; c < 3u; c++) {
-			unsigned s = 16u - 8u * c, t = pa_lin20[(v >> s) & 0xFFu], l = h[c];
-			if (reset || l == t) {	/* settled (most of a still picture): the colour as it is */
-				h[c] = t;
-				out |= v & (0xFFu << s);
-				continue;
-			}
-			/* a step of at least one unit toward the new colour: it always arrives */
-			if (t > l) l += ((t - l) * a + 255u) >> 8;
-			else if (t < l) l -= ((l - t) * a + 255u) >> 8;
-			h[c] = l;
-			out |= level_of(l) << s;
+	const unsigned char *t = step_table(a);
+	unsigned x;
+	if (!t) return;
+	for (x = 0; x < n; x++) {
+		unsigned v = row[x] | 0xFF000000u, p = h[x];
+		if (reset || p == v) {	/* settled (most of a still picture): the colour as it is */
+			h[x] = v;
+			continue;
 		}
-		row[x] = out;
+		v = 0xFF000000u | (unsigned)t[((p >> 8) & 0xFF00u) | ((v >> 16) & 0xFFu)] << 16 |
+		    (unsigned)t[(p & 0xFF00u) | ((v >> 8) & 0xFFu)] << 8 | t[((p << 8) & 0xFF00u) | (v & 0xFFu)];
+		row[x] = h[x] = v;
 	}
 }
