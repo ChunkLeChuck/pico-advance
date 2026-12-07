@@ -1830,10 +1830,15 @@ static void shelf_draw(void)
 		}
 	}
 	draw_img(&s_pa_front, 0, band, 256);
-	{	/* the time, at the right of the bar */
+	{	/* the time at the right of the bar, the battery left of it */
 		char t[32];
+		int x = g_W - (int)(24 * k), y = band + (int)(PA_BAND_H * k * .62f);
 		pico_clock_time_text(pico_clock_local(), t, sizeof t);
-		text(&A.realm, g_W - (int)(24 * k), band + (int)(PA_BAND_H * k * .62f), t, C_INK, 220, 2, 0, 0);
+		x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
+		if (S.batt >= 0) {
+			snprintf(t, sizeof t, "%d%%", S.batt);
+			text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0);
+		}
 	}
 }
 
@@ -2602,7 +2607,9 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		dt = prev ? (float)(now - prev) / 13000000.0f : 1.0f / 60;
 		prev = now;
 		if (dt < .004f) dt = .004f; else if (dt > .1f) dt = .1f;
-		if (now - S.batt_tick > 13000000u * 20) { S.batt = gba_battery_pct(&S.chg); S.batt_tick = now; dirty = 1; }
+		if (now - S.batt_tick > 13000000u * 20) {	/* the LED thread's last read: the gauge is slow to ask */
+			S.batt = gba_battery_last(&S.chg); S.batt_tick = now; dirty = 1;
+		}
 #if PICO_LINK
 		{	/* the network: its news every frame; the Network tab drawn again as it moves on */
 			static unsigned int net_frame;
