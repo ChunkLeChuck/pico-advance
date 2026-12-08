@@ -18,7 +18,7 @@ Windows and macOS, Windows 10's perhaps without RAR5; on Linux the package libar
 unless --force. The downloads stay in the cache dir; the index is fetched again each run (the cached
 one when the server does not answer). Pillow only: labels_app.py is this with a window.
 """
-import argparse, io, json, os, shutil, struct, subprocess, sys, tempfile, unicodedata, urllib.request, zipfile, zlib
+import argparse, io, json, os, shutil, struct, subprocess, sys, tarfile, tempfile, unicodedata, urllib.request, zipfile, zlib
 from PIL import Image
 
 ART_BASE = "https://art.slot-cfw.fyi/"
@@ -154,28 +154,28 @@ def unpack(path):
         env.pop("LD_LIBRARY_PATH")
         if orig is not None:
             env["LD_LIBRARY_PATH"] = orig
+    why = ""
     with tempfile.TemporaryDirectory() as d:
-        a = "in" + os.path.splitext(path)[1].lower()   # Windows' tar takes no name outside the code page
+        # Windows' tar takes no file name outside the code page, nor (before libarchive 3.8) writes one:
+        # the archive goes in under a plain name and comes out as a pax tar (names in UTF-8), read here
+        a = "in" + os.path.splitext(path)[1].lower()
         shutil.copyfile(path, os.path.join(d, a))
         for t in tools:
-            out = os.path.join(d, "out")
-            shutil.rmtree(out, ignore_errors=True)
-            os.makedirs(out)
             try:
-                r = subprocess.run([t, "-xf", a, "-C", "out"], cwd=d, env=env, stdin=subprocess.DEVNULL,
-                                   capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                r = subprocess.run([t, "-c", "-f", "out.tar", "--format", "pax", "@" + a], cwd=d, env=env,
+                                   stdin=subprocess.DEVNULL, capture_output=True,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             except OSError:
                 continue
             if r.returncode:
+                why = why or r.stderr.decode("utf-8", "replace").strip()[-160:]
                 continue
-            roms = []
-            for root, dirs, files in os.walk(out):
-                dirs.sort()
-                roms += [(unicodedata.normalize("NFC", f), open(os.path.join(root, f), "rb").read())   # (macOS: NFD)
-                         for f in sorted(files) if f.lower().endswith(".gba")]
-            return roms
+            with tarfile.open(os.path.join(d, "out.tar")) as tf:
+                ms = sorted((m for m in tf.getmembers() if m.isfile() and m.name.lower().endswith(".gba")),
+                            key=lambda m: m.name)
+                return [(unicodedata.normalize("NFC", m.name), tf.extractfile(m).read()) for m in ms]   # (macOS: NFD)
     raise OSError("cannot be opened here" + (" (install bsdtar: libarchive-tools)" if sys.platform.startswith("linux") else
-                                             " (unpack it first)" if os.name == "nt" else ""))
+                                             " (unpack it first)" if os.name == "nt" else "") + (": " + why if why else ""))
 
 
 def named(base, roms):
