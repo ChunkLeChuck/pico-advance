@@ -40,6 +40,8 @@ static const char *volatile s_bta_why = "";	/* the last failure, for the Setting
 static volatile int s_bta_tone;		/* a 1 kHz tone in place of the console's sound */
 static int s_bta_auto;			/* on by itself (power on, a lost link): off when no
 					 * headphones answer; any request from the page clears it */
+static unsigned s_bta_auto_tick, s_bta_auto_us;	/* a lost link: their own reconnect waited for */
+#define BTA_LOST_WAIT_US	60000000u
 static int s_bta_off_at;		/* stopping: the disconnect went out, the thread ends after */
 static unsigned s_bta_off_tick;
 
@@ -286,7 +288,6 @@ static unsigned s_l2have, s_l2want;
 static unsigned s_l2_tick;		/* a channel last asked for or configured: set-ups get 5 s */
 
 static void av_channel_open(int i);
-static void bta_connect(const unsigned char *addr, unsigned psrm, unsigned clk);
 static void av_reset(void);
 static void av_fail(const char *why);
 
@@ -1058,16 +1059,15 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		break;
 	case 0x05:				/* Disconnection Complete */
 		if (n >= 4 && ((unsigned)(p[1] | p[2] << 8) & 0x0fff) == s_acl) {
-			int lost = s_conn == 3;		/* not asked for */
-			unsigned char a[6];
 			bt_log("bta: disconnected, reason %02x", p[3]);
-			if (lost) s_bta_why = p[3] == 0x08 ? "the headphones went out of range" : "the headphones disconnected";
-			memcpy(a, s_peer, 6);
-			bta_disconnected();
-			if (lost) {			/* once more; off when they do not answer */
+			if (s_conn == 3) {		/* not asked for: they may come back by themselves
+							 * (on again, in range again); off after a minute */
+				s_bta_why = p[3] == 0x08 ? "the headphones went out of range" : "the headphones disconnected";
 				s_bta_auto = 1;
-				bta_connect(a, 1, 0);
+				s_bta_auto_tick = gpt4_get_current_tick();
+				s_bta_auto_us = BTA_LOST_WAIT_US;
 			}
+			bta_disconnected();
 		}
 		break;
 	case 0x13:				/* Number of Completed Packets */
@@ -1186,6 +1186,7 @@ static void bta_on(void)
 static void bta_request(int q, int arg)
 {
 	s_bta_auto = q == BQ_ON && arg == 1;	/* ON with 1: on by itself */
+	s_bta_auto_us = 0;
 	if (q == BQ_ON) {
 		s_bta_off_at = 0;			/* "on" over an "off" still ending: stay on */
 		bta_on();
@@ -1242,7 +1243,8 @@ static void bta_step(void)
 	}
 	if (!s_bta_on)
 		return;
-	if (s_bta_auto && !s_conn && !s_bta_off_at) {	/* none answered (none paired): off */
+	if (s_bta_auto && !s_conn && !s_bta_off_at &&	/* none answered (none paired): off */
+	    (!s_bta_auto_us || GPT_US(now - s_bta_auto_tick) > s_bta_auto_us)) {
 		bt_log("bta: no headphones answered");
 		bta_request(BQ_OFF, 0);
 	}
@@ -1266,6 +1268,10 @@ static void bta_step(void)
 		s_conn = 0;
 		s_bta_why = "headphones not found: are they on and near?";
 		bt_log("bta: connecting given up");
+	}
+	if (s_conn == 2 && GPT_US(now - s_conn_tick) > 10000000u) {
+		bt_log("bta: securing not answered");	/* an event lost on the byte pipe */
+		bta_drop();
 	}
 	if (s_conn == 4 && GPT_US(now - s_conn_tick) > 3000000u)
 		bta_drop();			/* the Disconnect lost or not answered */

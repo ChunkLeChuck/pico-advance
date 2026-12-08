@@ -1808,6 +1808,10 @@ static int pico_wifi_in_use(void);
 static int svc_thread(void *arg)
 {
 	(void)arg;
+	/* the headphones on again at power on: the radio's start (its firmware, ~1 s of calibration,
+	 * waited for above the menu's priority) after the menu's first frames and a resumed game's load */
+	if (s_bq == BQ_ON && s_bq_arg == 1)
+		thread_sleep(2000);
 	if (pico_bt_up() != 0 || link_prepare() != 0) {
 		s_svc_state = SVC_FAILED;
 		s_bta_own_svc = 0;

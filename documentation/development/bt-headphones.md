@@ -125,10 +125,12 @@ devices found that are not paired (A pairs). One pair at a time: A on another on
 connected says to disconnect it first. The status line shows the last failure in words.
 
 The row's On or Off goes to `/gammaos/net/bt.on`. With On there, the headphones go on again at
-power on (`on:1`, before a game resumed at power on starts) and connect to the newest pair. A
-link the headphones end, or one that fades, is tried once more. When an `on:1` or that second try
-finds none (none paired, a page that fails or ends after 20 s, a link that fails), Bluetooth goes
-off; `bt.on` stays On for the next power on. A request from the page (Find, pair, connect,
+power on (`on:1`; the radio starts 2 s later, after the menu's first frames and a resumed game's
+load) and connect to the newest pair. When that finds none (none paired, a page that fails or
+ends after 20 s, a link that fails), Bluetooth goes off; `bt.on` stays On for the next power on.
+A link the headphones end, or one that fades, is waited for a minute: headphones on again or in
+range again connect by themselves (page scan stays on); then Bluetooth goes off. A link that
+connects and is not secured in 10 s (an event lost) is let go. A request from the page (Find, pair, connect,
 disconnect, forget) ends this, so the page can be used with no headphones near. Only the row's
 Off, a power off, or no headphones answering turns the headphones off: the menu, an eject, and the
 Link screen's or Netplay's own off leave the service on while the headphones have it.
