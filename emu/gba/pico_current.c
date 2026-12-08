@@ -105,6 +105,7 @@ extern void gba_menu_av_poll(void);
 extern void gba_menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H);
 extern int  gba_menu_boxart_load(const gba_rom_entry *roms, int nrom);
 extern const unsigned char *gba_menu_boxart(int i, unsigned int *w, unsigned int *h);
+extern int  gba_menu_boxart_shell(int i);
 extern void gba_menu_boxart_budget(int n);
 extern int  gba_menu_boxart_pending(void);
 extern void gba_menu_reverse_into(void (*render)(uint32_t *snap, unsigned int pitch));
@@ -1680,6 +1681,8 @@ static struct {
 	float a_held;                 /* s A has been held (PA_A_HOLD_S: the hidden insert) */
 } P;
 static cimg s_pa_back, s_pa_front, s_pa_shell;
+#define PA_SHELLS 16                  /* the cart shells a label can name (cart_shells.py), 0 s_pa_shell */
+static cimg s_pa_sh[PA_SHELLS];       /* the others, each the size of s_pa_shell (else w = 0: not used) */
 static int s_pa_wood;                 /* the table, the slot's back on it, is in PA_WOOD_PA */
 static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
 static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
@@ -1712,7 +1715,14 @@ static int pa_rom(int p) { int n = pa_n(); return n ? LIB(pa_sys())[pa_wrap(p, n
 static void pa_art(void)
 {
 	cimg wood = img("sl_wood");
+	int sh;
 	s_pa_back = img("sl_back"); s_pa_front = img("sl_front"); s_pa_shell = img("sl_shell");
+	for (sh = 1; sh < PA_SHELLS; sh++) {
+		char n[16];
+		snprintf(n, sizeof n, "sl_sh%d", sh);
+		s_pa_sh[sh] = img(n);
+		if (s_pa_sh[sh].w != s_pa_shell.w || s_pa_sh[sh].h != s_pa_shell.h) s_pa_sh[sh].w = 0;
+	}
 	s_pa_wood = 0;
 	s_pa_top = 99;   /* the top button counts once let go (it may still be down from an eject) */
 	s_pa_menu = 99;  /* the menu key too (held, it closes a game) */
@@ -1773,10 +1783,11 @@ static void pa_pump(void)
 	}
 }
 
-/* a cart built at full size into dst: slot's shell, the game's label on it (its .ART box art), or
- * its name on a plain label while it has none. Drawn with the menu's own helpers into dst as the
- * frame (they blend premultiplied, so dst starts clear and keeps the shell's alpha). */
-static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned int sw, unsigned int sh)
+/* a cart built at full size into dst: slot's shell in the colour its label names, the game's label
+ * on it (its .ART box art), or its name on a plain label while it has none. Drawn with the menu's
+ * own helpers into dst as the frame (they blend premultiplied, so dst starts clear and keeps the
+ * shell's alpha). */
+static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned int sw, unsigned int sh, int shell)
 {
 	uint32_t *fb = g_fb;
 	int W = g_W, H = g_H, track = g_track, cw = s_pa_shell.w, ch = s_pa_shell.h;
@@ -1784,7 +1795,7 @@ static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned i
 	int lw = (int)(cw * PA_LABEL_X1 + .5f) - lx, lh = (int)(ch * PA_LABEL_Y1 + .5f) - ly;
 	g_fb = dst; g_W = cw; g_H = ch; g_track = 0;
 	memset(dst, 0, (size_t)cw * ch * 4);
-	draw_img(&s_pa_shell, 0, 0, 256);
+	draw_img(shell > 0 && shell < PA_SHELLS && s_pa_sh[shell].w ? &s_pa_sh[shell] : &s_pa_shell, 0, 0, 256);
 	fill(lx, ly, lw, lh, 0xDCD8CFu, 256);
 	if (px) {	/* fitted, its own shape kept: a cover of another shape sits on the label */
 		int fw = lw, fh = (int)((long)lw * sh / sw);
@@ -1814,7 +1825,7 @@ static void pa_cart(int rom, float x, float y, float w, float h)
 			k = 0;
 			for (i = 1; i < s_spr_n; i++) if (s_spr[i].use < s_spr[k].use) k = i;
 		}
-		pa_build(pa_spr_at(k), rom, px, sw, sh);
+		pa_build(pa_spr_at(k), rom, px, sw, sh, px ? gba_menu_boxart_shell(rom) : 0);
 		s_spr[k].rom = rom; s_spr[k].art = px != 0;
 	}
 	s_spr[k].use = ++s_spr_clock;

@@ -35,3 +35,13 @@ int gba_boxart_decode(const unsigned char *art, unsigned art_len,
 	if (out_h) *out_h = (unsigned short)h;
 	return 0;
 }
+
+int gba_boxart_shell(const unsigned char *art, unsigned art_len)
+{
+	const unsigned char *t;
+	unsigned off = 12u + (unsigned)(art[8] | (art[9] << 8)) * (unsigned)(art[10] | (art[11] << 8)) * 2u;
+	if (art_len < off + 8u)
+		return 0;
+	t = art + off;
+	return t[0] == 'S' && t[1] == 'H' && t[2] == 'E' && t[3] == 'L' ? t[4] : 0;
+}

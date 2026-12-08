@@ -22,12 +22,14 @@ Pack: ["SNSZ"][u32 raw length][u32 compressed length][raw deflate of]:
   an image with flags & 2 is u8 R, G, B[w*h], opaque (pure-advance's table)
 Offsets are from the start of the raw pack and 4-byte aligned.
 """
-import argparse, os, struct, zlib
+import argparse, os, struct, sys, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import fontsrc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "pure_advance"))
+import cart_shells   # noqa: E402  (the label program's shell table)
 ART = os.path.join(HERE, "art")
 SYSTEMS = ["gb", "gbc", "gba", "snes", "genesis", "sms", "gg", "sg", "nes"]
 T_IMAGE, T_MASK, T_FONT, T_TEXT, T_SOUND = 1, 2, 3, 4, 5
@@ -263,7 +265,6 @@ def main():
 
 # pure-advance's cart shelf (documentation/pure-advance-shelf.md, emu/gba/pa_shelf.h): slot's art,
 # drawn for a 720 x 480 screen, scaled by H / 480 for this 3:2 one
-SHELL_RGB = (0x38, 0x38, 0x3D)   # the shell's colour: a GBA cart's dark grey
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
 
 
@@ -288,6 +289,13 @@ def tint(im, rgb):
     return Image.fromarray(np.clip(np.round(a), 0, 255).astype(np.uint8), "RGBA")
 
 
+def clear(im):
+    """slot's clear plastic: 80 % of the shell's own alpha"""
+    a = np.asarray(im).copy()
+    a[:, :, 3] = (a[:, :, 3].astype(np.uint16) * 204 // 255).astype(np.uint8)
+    return Image.fromarray(a, "RGBA")
+
+
 def slot_art(pack, sdir, W, H):
     assert W * 480 == H * 720, "slot's art is drawn for a 3:2 screen"
     k = H / 480.0
@@ -295,8 +303,13 @@ def slot_art(pack, sdir, W, H):
     pack.image24("sl_wood", op("background_default.png").resize((W, H), Image.LANCZOS))
     for name, src in (("sl_back", "slot_back_dark.png"), ("sl_front", "slot_front_dark.png")):
         pack.image(name, dither565(op(src).resize((W, round(58 * k)), Image.LANCZOS)))
-    shell = tint(op("gba_neutral.png"), SHELL_RGB).resize((round(360 * k), round(212 * k)), Image.LANCZOS)
-    pack.image("sl_shell", dither565(shell))
+    for i, (_, rgb, finish) in enumerate(cart_shells.SHELLS):   # sl_shell, sl_sh1, sl_sh2, ...
+        shell = tint(op("gba_neutral.png"), rgb)
+        if finish == cart_shells.CLEAR:   # slot's clear carts: the board seen through the plastic
+            shell = Image.alpha_composite(Image.alpha_composite(
+                clear(tint(op("gba_interior.png"), rgb)), op("board.png")), clear(shell))
+        shell = shell.resize((round(360 * k), round(212 * k)), Image.LANCZOS)
+        pack.image("sl_sh%d" % i if i else "sl_shell", dither565(shell))
     for name in ("insert", "eject"):
         with open(os.path.join(sdir, name + ".pcm"), "rb") as f:
             pack.add("sn_" + name, T_SOUND, 0, 0, f.read())

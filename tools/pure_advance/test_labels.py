@@ -202,5 +202,56 @@ with tempfile.TemporaryDirectory() as d:
         print("!! a .rar and a .gba dropped, no card: %s" % jobs)
         ok = False
 
+# the cart shells: a code's own entry, then its first three letters, then its first letter, else 0
+import cart_shells as cs
+for code, want in (("AXVE", 1), ("AXPJ", 2), ("BPEE", 3), ("BPRE", 4), ("BPGP", 5), ("U32J", 6), ("V49E", 7),
+                   ("KYGE", 8), ("KYGJ", 0), ("RZWE", 9), ("RZWJ", 10), ("MPAE", 11), ("BPRX", 4), ("ABCD", 0),
+                   ("", 0), ("AXV", 0), ("A\x00VE", 0)):
+    if cs.shell_of(code) != want:
+        print("!! shell_of(%r) = %d, not %d" % (code, cs.shell_of(code), want))
+        ok = False
+if len(cs.SHELLS) <= max(list(cs.CODES.values()) + list(cs.FIRST.values())):
+    print("!! a code names a shell past SHELLS")
+    ok = False
+if len(cs.SHELLS) > 16:   # emu/gba/pico_current.c PA_SHELLS
+    print("!! more shells than the shelf loads")
+    ok = False
+
+# the game code read from a .gba and from a .zip; a kept label gets its game's shell after its pixels,
+# its pixels as they were, and a second run changes nothing
+with tempfile.TemporaryDirectory() as d:
+    head = bytes(0xAC) + b"AXVE" + bytes(0x100)
+    gba = os.path.join(d, "roms", "gba")
+    os.makedirs(os.path.join(gba, "boxart"))
+    open(os.path.join(gba, "Ruby.gba"), "wb").write(head)
+    with zipfile.ZipFile(os.path.join(gba, "Fire.zip"), "w") as z:
+        z.writestr("Fire.gba", bytes(0xAC) + b"BPRE" + bytes(0x100))
+    open(os.path.join(gba, "Tiny.gba"), "wb").write(b"tiny")
+    codes = {n: r.code() for n, r in ml.games(gba)}
+    if codes != {"Ruby": "AXVE", "Fire": "BPRE", "Tiny": ""}:
+        print("!! game codes: %s" % codes)
+        ok = False
+    px = bytes(rnd.getrandbits(8) for _ in range(4 * 3 * 2))
+    old = struct.pack("<4sHHHH", b"GART", 1, 0, 4, 3) + px
+    for n in ("Ruby", "Fire", "Tiny"):
+        open(os.path.join(gba, "boxart", n + ".ART"), "wb").write(old)
+    real_cached = ml.cached
+    ml.cached = lambda *a, **k: b"{}"   # no network: every label is a kept one
+    try:
+        for run_no in (1, 2):
+            said = []
+            ml.run(ml.jobs_here([d]), os.path.join(d, "cache"), say=said.append)
+            arts = {n: open(os.path.join(gba, "boxart", n + ".ART"), "rb").read() for n in ("Ruby", "Fire", "Tiny")}
+            want = {"Ruby": old + cs.label_trailer(1), "Fire": old + cs.label_trailer(4), "Tiny": old + cs.label_trailer(0)}
+            if arts != want or "Labels: 0 made, 3 kept, 0 without" not in said:
+                print("!! kept labels, run %d: %s %s" % (run_no, {n: a[-8:] for n, a in arts.items()}, said))
+                ok = False
+    finally:
+        ml.cached = real_cached
+    if cs.shell_in(old) is not None or cs.shell_in(old + cs.label_trailer(9)) != 9 or \
+       cs.with_shell(old + cs.label_trailer(9), 2) != old + cs.label_trailer(2):
+        print("!! shell_in / with_shell")
+        ok = False
+
 print("labels: ok" if ok else "labels: FAILED")
 sys.exit(0 if ok else 1)

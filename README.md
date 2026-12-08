@@ -12,7 +12,8 @@ down to the Game Boy Advance and given a home screen of its own.
 
 ## Features
 
-- **The cart shelf.** Your games stand as carts with their real labels on a table. Roll through
+- **The cart shelf.** Your games stand as carts with their real labels on a table, each cart in the
+  colour of its real one (the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed). Roll through
   them, press the blue top button and the cart drops into the slot with a click; the game
   starts. Leave the game and the cart comes back out of the slot.
 - **Fast on.** Power on and the shelf is there in a few seconds. Hold Power to save where you
@@ -207,7 +208,9 @@ python3 tools/pure_advance/make_labels.py <card or games folder> <a cache folder
 python3 tools/pure_advance/make_labels.py <games folder or game> <a cache folder> --copy-to <card>
 ```
 
-Labels already there are kept; `--force` (the program's **Make labels again**) makes them again. A patched game (a fan translation,
+Each label also names the colour of the game's cart, from the game code in the ROM. A label
+already there is kept but gets that colour too, so run the program again over a card with older
+labels. Labels already there are kept; `--force` (the program's **Make labels again**) makes them again. A patched game (a fan translation,
 for example) has a CRC of its own, so give the CRC of the original cart with `--base`:
 
 ```sh

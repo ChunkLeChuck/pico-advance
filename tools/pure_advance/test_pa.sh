@@ -7,8 +7,9 @@
 #   5. emu/gba/pa_shelf.h, the cart shelf's motion (host build);
 #   6. emu/gba/pico_input.c, the buttons and the hotkeys (upstream's host test);
 #   7. emu/gba/pa_lcd.c, the GBA screen's grid and ghosting (host build);
-#   8. make_labels.py offline: the label bytes, the names of zipped games.
-# Every check of 2-5, 7 and 8 runs a second time broken on purpose, and that run must fail.
+#   8. make_labels.py offline: the label bytes, the names of zipped games, the cart shells;
+#   9. emu/gba/gba_boxart.c: a label's cart shell (host build).
+# Every check of 2-5 and 7-9 runs a second time broken on purpose, and that run must fail.
 # Needs python3-numpy, python3-pil, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
 set -u
 cd "$(dirname "$0")/../.."
@@ -67,6 +68,14 @@ echo ">> 8. the cart labels (make_labels.py) offline"
 pass python3 tools/pure_advance/test_labels.py
 control env PA_BREAK=1 python3 tools/pure_advance/test_labels.py
 control env PA_BREAK=copy python3 tools/pure_advance/test_labels.py
+
+echo ">> 9. a label's cart shell (emu/gba/gba_boxart.c)"
+if gcc -O2 -Wall -Wextra -Iemu/gba -o "$T/art" emu/gba/gba_boxart_test.c emu/gba/gba_boxart.c; then
+	pass "$T/art"
+	control env PA_BREAK=1 "$T/art"
+else
+	echo "!! FAILED: the label test does not build"; fail=1
+fi
 
 [ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"
 exit $fail

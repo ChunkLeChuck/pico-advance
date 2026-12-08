@@ -67,7 +67,7 @@ int gba_boxart_load_sd(fat_vol *v, const gba_rom_entry *rom,
 	out->w = w;
 	out->h = h;
 	out->flags = SNES_IMG_RGB565;
-	out->pad = 0;
+	out->pad = (unsigned short)gba_boxart_shell(scratch, n);	/* the cart's shell */
 	out->pixels = pixels_off;	/* caller: dst == pack_base + pixels_off */
 	return 0;
 }

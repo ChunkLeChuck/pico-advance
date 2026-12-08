@@ -16,10 +16,13 @@ when it has none), a .rar unpacked (the console reads .gba, .zip and .7z), and a
 them to bios/gba_bios.bin when there is none. A .7z or .rar is read by the system's bsdtar (tar on
 Windows and macOS, Windows 10's perhaps without RAR5; on Linux the package libarchive-tools). Labels already there are kept
 unless --force. The downloads stay in the cache dir; the index is fetched again each run (the cached
-one when the server does not answer). Pillow only: labels_app.py is this with a window.
+one when the server does not answer). Each label also names the game's cart shell (cart_shells.py, by
+the ROM's game code), a kept one too. Pillow only: labels_app.py is this with a window.
 """
 import argparse, io, json, os, shutil, struct, subprocess, sys, tarfile, tempfile, unicodedata, urllib.request, zipfile, zlib
 from PIL import Image
+
+import cart_shells
 
 ART_BASE = "https://art.slot-cfw.fyi/"
 MAGIC = b"GART"     # the .ART header (tools/ayaneo/gba/gen_boxart.py, emu/gba/gba_boxart.c)
@@ -192,18 +195,39 @@ def hexcrc(data):
     return lambda c="%08X" % zlib.crc32(data): c
 
 
+class Rom:
+    """a game in a file: calling it gives its CRC32 as 8 hex digits, code() its game code (the header's
+    four letters at 0xAC, "" when it cannot be read)"""
+    def __init__(self, crc, head):
+        self.crc, self.head = crc, head
+
+    def __call__(self):
+        return self.crc()
+
+    def code(self):
+        try:
+            return cart_shells.code_of(self.head())
+        except Exception:
+            return ""
+
+
+def zip_head(p, member):
+    with zipfile.ZipFile(p) as z, z.open(member) as f:
+        return f.read(0xB0)
+
+
 def entries(p):
-    """(name, crc) for each game in the file p, named as the console names it; crc is a function giving
-    the CRC32 as 8 hex digits, or a string saying why there is none"""
+    """(name, rom) for each game in the file p, named as the console names it; rom is a Rom, or a
+    string saying why there is none"""
     fn = os.path.basename(p)
     low = fn.lower()
     if low.endswith(".gba"):
-        yield fn[:-4], (lambda: "%08X" % zlib.crc32(open(p, "rb").read()))
+        yield fn[:-4], Rom(lambda: "%08X" % zlib.crc32(open(p, "rb").read()), lambda: open(p, "rb").read(0xB0))
     elif low.endswith(".rar"):
         yield cut(fn[:-4], ".gba"), "a .rar, which the console cannot read: copy it to the card with this program"
     elif low.endswith(".7z"):
         try:
-            roms = [(n, hexcrc(d)) for n, d in unpack(p)]
+            roms = [(n, Rom(hexcrc(d), lambda d=d: d[:0xB0])) for n, d in unpack(p)]
         except OSError as e:
             yield cut(fn[:-3], ".gba"), "the .7z %s" % e
             return
@@ -211,8 +235,8 @@ def entries(p):
     elif low.endswith(".zip"):
         try:
             with zipfile.ZipFile(p) as z:
-                roms = [(zip_name(m), (lambda c=m.CRC: "%08X" % c)) for m in z.infolist()
-                        if not m.is_dir() and m.filename.lower().endswith(".gba")]
+                roms = [(zip_name(m), Rom(lambda c=m.CRC: "%08X" % c, lambda m=m.filename: zip_head(p, m)))
+                        for m in z.infolist() if not m.is_dir() and m.filename.lower().endswith(".gba")]
         except Exception:   # broken, or a name that is not what its flag says
             yield cut(fn[:-4], ".gba"), "the .zip cannot be read"
             return
@@ -373,7 +397,14 @@ def run(jobs, cache, force=False, base=None, say=print):
         say("%s: %d games" % (os.path.normpath(folder), len(found)))
         for name, crc in found:
             out = os.path.join(folder, "boxart", name + ".ART")
+            shell = cart_shells.shell_of(crc.code()) if isinstance(crc, Rom) else 0
             if os.path.exists(out) and not force:
+                try:   # a label made before the shells: it gets its game's now
+                    art = open(out, "rb").read()
+                    if cart_shells.shell_in(art) != shell and art[:4] == MAGIC:
+                        put(out, cart_shells.with_shell(art, shell))
+                except (OSError, struct.error):
+                    pass
                 kept += 1
                 continue
             if isinstance(crc, str):
@@ -395,7 +426,7 @@ def run(jobs, cache, force=False, base=None, say=print):
                 missed.append("%s: %s" % (name, e))
                 continue
             os.makedirs(os.path.dirname(out), exist_ok=True)
-            put(out, art)
+            put(out, art + cart_shells.label_trailer(shell))
             made += 1
             say("Label made: " + name)
     say("Labels: %d made, %d kept, %d without" % (made, kept, len(missed)))

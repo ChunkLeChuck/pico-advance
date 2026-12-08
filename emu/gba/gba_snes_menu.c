@@ -1001,7 +1001,8 @@ static int art_read(fat_vol *v, const gba_rom_entry *roms, int g)
 		if (fat_read(&f, 0, scratch, n) == n &&
 		    gba_boxart_decode(scratch, n, region + off, SNES_BOXART_SLOT, &w, &h) == 0) {
 			s_boxart_full[g].w = w; s_boxart_full[g].h = h;
-			s_boxart_full[g].flags = SNES_IMG_RGB565; s_boxart_full[g].pad = 0;
+			s_boxart_full[g].flags = SNES_IMG_RGB565;
+			s_boxart_full[g].pad = (uint16_t)gba_boxart_shell(scratch, n);	/* the cart's shell */
 			s_boxart_full[g].pixels = off;
 			ok = 1;
 		}
@@ -1110,6 +1111,11 @@ const unsigned char *gba_menu_boxart(int i, unsigned int *w, unsigned int *h)
 	if (w) *w = e->w;
 	if (h) *h = e->h;
 	return (const unsigned char *)SNES_BOXART_PA + e->pixels;
+}
+/* the cart shell game i's label names (gba_boxart_shell), 0 while its art is not read */
+int gba_menu_boxart_shell(int i)
+{
+	return s_art && i >= 0 && i < s_art_n && s_boxart_full[i].w ? s_boxart_full[i].pad : 0;
 }
 /* oem diag: game i's art as the cache has it (state 0 not looked for, 1 none, 2 on the card; the
  * slot it is read into, -1 none; its size); -1 when there is no such game */

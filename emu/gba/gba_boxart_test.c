@@ -1,5 +1,6 @@
 /* Host test for gba_boxart_decode. Build: gcc gba_boxart_test.c gba_boxart.c -o t && ./t */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "gba_boxart.h"
 
@@ -33,6 +34,21 @@ int main(void)
 		CHECK(dst[i*3+0] == (unsigned char)(i*2));
 		CHECK(dst[i*3+1] == (unsigned char)(0x80+i));
 		CHECK(dst[i*3+2] == 0xFF);
+	}
+
+	/* the cart shell after the pixels (PA_BREAK: a wrong answer, the test must fail) */
+	{
+		enum { PX = 12 + 2*3*2 };   /* the header and the 2x3 pixels */
+		unsigned char s[PX + 8];
+		int brk = getenv("PA_BREAK") != 0;
+		memcpy(s, art, PX);
+		memcpy(s + PX, "SHEL\x05\0\0\0", 8);
+		CHECK(gba_boxart_shell(s, sizeof s) == (brk ? 4 : 5));
+		CHECK(gba_boxart_shell(s, sizeof s - 1) == 0);    /* cut short */
+		CHECK(gba_boxart_shell(s, PX) == 0);              /* none */
+		s[PX] = 'X';
+		CHECK(gba_boxart_shell(s, sizeof s) == 0);        /* not a shell */
+		CHECK(gba_boxart_decode(s, sizeof s, dst, sizeof dst, &w, &h) == 0);   /* the decoder ignores it */
 	}
 
 	/* bad magic */
