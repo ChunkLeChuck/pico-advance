@@ -381,7 +381,7 @@ static void l2_signal(const unsigned char *p, unsigned n)
 			unsigned psm = len >= 4 ? (unsigned)(d[0] | d[1] << 8) : 0;
 			unsigned scid = len >= 4 ? (unsigned)(d[2] | d[3] << 8) : 0;
 			unsigned char r[8] = { 0, 0, (unsigned char)scid, (unsigned char)(scid >> 8), 0x02, 0, 0, 0 };
-			i = psm != BTA_PSM_AVDTP || s_conn != 3 ? -1 :	/* not while the link goes */
+			i = psm != BTA_PSM_AVDTP || s_conn == 4 ? -1 :	/* not while the link goes */
 			    s_ch[0].st == 0 ? 0 : s_ch[0].st == 3 && s_ch[1].st == 0 ? 1 : -1;
 			if (i < 0) {
 				if (psm == BTA_PSM_AVDTP) r[4] = 0x04;	/* no resources */
@@ -1143,6 +1143,7 @@ static void bta_on(void)
 static void bta_request(int q, int arg)
 {
 	if (q == BQ_ON) {
+		s_bta_off_at = 0;			/* "on" over an "off" still ending: stay on */
 		bta_on();
 		return;
 	}
@@ -1275,11 +1276,13 @@ static void cmd_bta(const char *arg, void *data, unsigned sz)
 		}
 	}
 	if (!strncmp(arg, "on", 2)) {
+		if (s_svc_thread && s_svc_stop)
+			pico_bt_service_stop();		/* a thread on its way out: let it end first */
+		s_bq_arg = 0;
+		s_bq = BQ_ON;				/* before the start: a fast failure clears it */
 		if (!s_svc_thread)
 			s_bta_own_svc = 1;		/* "on" started the radio: "off" may stop it */
 		pico_bt_service_start();
-		s_bq_arg = 0;
-		s_bq = BQ_ON;
 	} else if (!strncmp(arg, "off", 3)) {
 		s_bq = BQ_OFF;
 	} else if (!strncmp(arg, "scan", 4)) {
