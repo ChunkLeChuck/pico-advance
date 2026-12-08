@@ -981,9 +981,13 @@ static void event_one(const struct ra_event *pe, int playing)
 				 * a game RetroAchievements does not know stays quiet */
 				c = card_new(PICO_RA_CARD_NOTE);
 				copy_n(c->head, sizeof c->head, "RetroAchievements");
-				copy_n(c->title, sizeof c->title, "Achievements are off for now");
-				snprintf(c->line, sizeof c->line, "%s", strstr(e.text, "esponse") || !e.text[0] ?
-					 "No network, and this game was never played online: connect once" : e.text);
+				if (strstr(e.text, "esponse") || !e.text[0]) {	/* no network, no copy of the set yet */
+					copy_n(c->title, sizeof c->title, "No achievements yet");
+					copy_n(c->line, sizeof c->line, "Start this game once with Wi-Fi connected");
+				} else {
+					copy_n(c->title, sizeof c->title, "No achievements this time");
+					copy_n(c->line, sizeof c->line, e.text);
+				}
 			}
 			break;
 		case RA_EV_RESET:		/* hardcore came on: the game starts again (pico_ra_reset_wanted) */
@@ -1611,8 +1615,8 @@ void pico_ra_core_ready(const void *rom, unsigned rom_size, const struct pico_co
 		memset(s_chal, 0, sizeof s_chal);
 		c = card_new(PICO_RA_CARD_NOTE);
 		copy_n(c->head, sizeof c->head, "RetroAchievements");
-		copy_n(c->title, sizeof c->title, "Achievements are off for now");
-		copy_n(c->line, sizeof c->line, "The game's set did not arrive in time: start the game again");
+		copy_n(c->title, sizeof c->title, "No achievements this time");
+		copy_n(c->line, sizeof c->line, "Start the game again");
 	}
 	s_live_net = s_session_online && s_game_seen;
 #if defined(PURE_ADVANCE)

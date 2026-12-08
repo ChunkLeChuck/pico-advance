@@ -131,15 +131,22 @@ const char *ayaneo_ff_cap_name(char *buf)
  * stops there, or earlier when the refresh has no time for another (ayaneo_ff_fits) */
 int  ayaneo_ff_cap_frames(void) { return s_ff_cap ? s_ff_cap : 121; }
 /* Fast forward (pure-advance's Settings), On by default: Off, its trigger and hold do nothing
- * (pico_joypad_toggles.inc). b[195] bit 2 set = Off. */
+ * (pico_joypad_toggles.inc). b[195] bit 3 set = Off. */
 static int  s_ff_on = 1;
 int  ayaneo_get_ff_on(void)  { return s_ff_on; }
 void ayaneo_set_ff_on(int v) { s_ff_on = v ? 1 : 0; }
-/* the rumble motor's strength (pure-advance's Settings): 0 Off, 1 Weak, 2 Medium (Android's, the
- * default), 3 Strong; the drive bytes per strength are the board's (ayaneo_rumble.c). b[195] bits 0-1. */
-static int  s_rumble = 2;
+/* the rumble motor's strength (pure-advance's Settings): 0 Off, 1 Very weak, 2 Weak, 3 Medium
+ * (Android's, the default), 4 Strong; the drive bytes per strength are the board's (ayaneo_rumble.c).
+ * b[195] bits 0-2. */
+#define RUMBLE_LEVELS 5
+static int  s_rumble = 3;
 int  ayaneo_get_rumble(void)      { return s_rumble; }
-void ayaneo_step_rumble(int dir)  { s_rumble = (s_rumble + (dir < 0 ? 3 : 1)) & 3; }   /* round */
+void ayaneo_step_rumble(int dir)  { s_rumble = (s_rumble + (dir < 0 ? RUMBLE_LEVELS - 1 : 1)) % RUMBLE_LEVELS; }   /* round */
+/* Turbo (pure-advance's Settings), Off by default: On, X fires A and Y fires B (pico_input.c).
+ * b[195] bit 4 set = On. */
+static int  s_turbo;
+int  ayaneo_get_turbo(void)  { return s_turbo; }
+void ayaneo_set_turbo(int v) { s_turbo = v ? 1 : 0; }
 static char s_resume_name[100];
 static int  s_resume_set;
 #define AYANEO_RESUME_MAGIC 0x52455355u   /* "RESU" */
@@ -291,7 +298,7 @@ static void resume_fields_write(unsigned char *b)
 	b[192] = (unsigned char)(0x80u | (s_bigcore_mask & 0x1Fu));   /* bit 7: written */
 	b[193] = s_bigcore_mhz10;
 	b[194] = (unsigned char)(0x80u | (s_ghosting ? 1u : 0u));   /* bit 7: written */
-	b[195] = (unsigned char)(0x80u | ((unsigned)s_rumble & 3u) | (s_ff_on ? 0u : 4u));   /* bit 7: written */
+	b[195] = (unsigned char)(0x80u | ((unsigned)s_rumble & 7u) | (s_ff_on ? 0u : 8u) | (s_turbo ? 16u : 0u));   /* bit 7: written */
 	for (i = 0; i < 5u; i++) {   /* bit 7 of the first byte: written */
 		b[196 + i * 4] = (unsigned char)(0x80u | (s_scale[i].ratio & 15u));
 		b[197 + i * 4] = (unsigned char)((s_scale[i].whole & 3u) | (s_scale[i].onscreen ? 4u : 0u));
@@ -331,7 +338,10 @@ static void resume_fields_read(const unsigned char *b, int len)
 	}
 	if (len >= 194 && (b[192] & 0x80u)) { s_bigcore_mask = b[192] & 0x1Fu; s_bigcore_mhz10 = b[193]; }
 	if (len >= 195 && (b[194] & 0x80u)) s_ghosting = b[194] & 1u;
-	if (len >= 196 && (b[195] & 0x80u)) { s_rumble = b[195] & 3u; s_ff_on = !(b[195] & 4u); }
+	if (len >= 196 && (b[195] & 0x80u)) {
+		s_rumble = (b[195] & 7u) < RUMBLE_LEVELS ? (b[195] & 7u) : 3;
+		s_ff_on = !(b[195] & 8u); s_turbo = (b[195] >> 4) & 1u;
+	}
 	if (len >= 216) {
 		int k;
 		for (k = 0; k < 5; k++) {

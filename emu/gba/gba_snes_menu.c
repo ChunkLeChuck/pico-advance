@@ -39,6 +39,7 @@
 #include "pico_classic_ui.h"        /* the language's letters for the menu's fonts */
 #include "pico_state_shot.h"         /* the states' pictures and times, for the Suspend Point List */
 #include "pico_clock.h"             /* when a state was made, in local time */
+#include "pico_input.h"             /* pure-advance: LC and RC, the brightness on the shelf */
 #else
 #define PICO_LINK 0
 #define link_busy_now() 0
@@ -309,6 +310,15 @@ static void menu_av_poll(void)
 	int sel = PRESSED(K_SELECT);
 	int dir = ayaneo_volume_dir();
 
+#if defined(PURE_ADVANCE)
+	{	/* LC and RC (pico_input.c's hotkeys) step the brightness as in a game: after three frames
+		 * held, again after ~0.4 s, then every 5 frames */
+		static int held;
+		int b = pico_input_hot_down(PH_BRIGHT_UP) ? 1 : pico_input_hot_down(PH_BRIGHT_DN) ? -1 : 0;
+		held = b ? held + 1 : 0;
+		if (!dir && b && (held == 3 || (held >= 27 && (held - 27) % 5 == 0))) { dir = b; sel = 1; }
+	}
+#endif
 	if (dir) {
 		if (sel) {
 			s_av_kind = 2;

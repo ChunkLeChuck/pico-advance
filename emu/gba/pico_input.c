@@ -198,16 +198,16 @@ struct pi_job {
 	{ "save", "Save state", J_HOT, PH_SAVE, NB }, { "load", "Load state", J_HOT, PH_LOAD, NB }, \
 	{ "restart", "Reset Game", J_HOT, PH_RESTART, NB }, { "menu", "Open the menu", J_HOT, PH_MENU, NB }
 
-/* the GBA: X fires A, Y fires B, as the turbo buttons always did. pure-advance: X and Y do nothing
- * (they sit close to A and B); K switches the screen, LC and RC step the brightness, the top button
- * ejects the cart */
+/* the GBA: X fires A, Y fires B, as the turbo buttons always did. pure-advance: the same, only with
+ * Turbo On in Settings (Off by default: they sit close to A and B); K switches the screen, LC and RC
+ * step the brightness, the top button ejects the cart */
 static const struct pi_job k_gba[] = {
 	{ "a", "A", J_IN, PJ_A, PB_A }, { "b", "B", J_IN, PJ_B, PB_B },
 	{ "l", "L", J_IN, PJ_L, PB_L }, { "r", "R", J_IN, PJ_R, PB_R },
 	{ "start", "START", J_IN, PJ_START, PB_START }, { "select", "SELECT", J_IN, PJ_SELECT, PB_SELECT },
 	DPAD,
 #if defined(PURE_ADVANCE)
-	{ "turbo_a", "Turbo A", J_TURBO, PJ_A, NB }, { "turbo_b", "Turbo B", J_TURBO, PJ_B, NB },
+	{ "turbo_a", "Turbo A", J_TURBO, PJ_A, PB_X }, { "turbo_b", "Turbo B", J_TURBO, PJ_B, PB_Y },
 	{ "screen", "Screen", J_HOT, PH_SCREEN, PB_KPA_K },
 	{ "bright_down", "Brightness down", J_HOT, PH_BRIGHT_DN, PB_KPA_LC },
 	{ "bright_up", "Brightness up", J_HOT, PH_BRIGHT_UP, PB_KPA_RC },
@@ -554,6 +554,10 @@ unsigned int pico_input_pad(void)
 		if (!(raw & S.map[i])) continue;
 		if (S.job[i].kind == J_IN) out |= 1u << S.job[i].out;
 		else if (S.job[i].kind == J_TURBO) {
+#if defined(PURE_ADVANCE)
+			extern int ayaneo_get_turbo(void);
+			if (!ayaneo_get_turbo()) continue;   /* Turbo Off in Settings: X and Y do nothing */
+#endif
 			if (beat < 0) beat = turbo_beat();
 			if (beat) out |= 1u << S.job[i].out;
 		}

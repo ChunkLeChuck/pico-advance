@@ -662,23 +662,25 @@ enum { SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_BIOS, SET_RES
        SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, SET_RESUME_BOOT, SET_RESUME_OPEN,
        SET_LANGUAGE, SET_CLOCK, SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12,
        SET_ABOUT, SET_N };
-enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
 #if defined(PURE_ADVANCE)
-/* pure-advance's own rows: Wi-Fi and RetroAchievements open a page of pico_net_ui; the rumble's
- * strength, rewind and fast forward are worked here. Past every shared setting (PS_N), so
- * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
-enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF };
+enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_N };
+/* pure-advance's own rows: Wi-Fi and RetroAchievements open a page of pico_net_ui, Controls its page
+ * of the rumble's strength, rewind, fast forward and turbo, which are worked here. Past every shared
+ * setting (PS_N), so pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
+enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
+#else
+enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
 #endif
 /* the rows are the shared settings' (pico_settings.h), in its order */
 typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BOOT_OS && SET_LANGUAGE == PS_LANGUAGE &&
 				 SET_CLOCK12 == PS_CLOCK12 && SET_ABOUT == PS_ABOUT) ? 1 : -1];
 #define SET_ROWS 12                   /* rows in a settings list, at most, with its end */
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
-#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements, the rumble, rewind,
-			     * fast forward and About; the rest keep their defaults. No Android row: the boot's
-			     * key combination stays the way there */
-	{ SET_CLOCK, SET_PA_WIFI, SET_PA_RA, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_ABOUT, -1 },
+#if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About;
+			     * the rest keep their defaults. No Android row: the boot's key combination stays
+			     * the way there */
+	{ SET_CLOCK, SET_PA_WIFI, SET_PA_RA, SET_PA_CTRL, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -686,10 +688,18 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 	{ SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, -1 },
 	{ SET_RESUME_BOOT, SET_RESUME_OPEN, -1 },
 	{ SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12, -1 },
+#if defined(PURE_ADVANCE)
+	{ SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO, -1 },
+#endif
 };
-static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time" };
 /* the row of the main list that opens a page, and the page a row opens (or -1) */
+#if defined(PURE_ADVANCE)
+static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls" };
+static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL };
+#else
+static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time" };
 static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK };
+#endif
 static int page_of_row(int item)
 {
 	int p;
@@ -2842,12 +2852,14 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : NUI_RA);
 						s_pa_net = 1; S.dip = .45f;
 					}
-					if ((it == SET_PA_RUMBLE || it == SET_PA_REWIND || it == SET_PA_FF) && flip) {
-						extern void ayaneo_step_rumble(int dir), ayaneo_set_rewind(int v), ayaneo_set_ff_on(int v);
-						extern int ayaneo_get_rewind(void), ayaneo_get_ff_on(void);
+					if ((it == SET_PA_RUMBLE || it == SET_PA_REWIND || it == SET_PA_FF || it == SET_PA_TURBO) && flip) {
+						extern void ayaneo_step_rumble(int dir), ayaneo_set_rewind(int v), ayaneo_set_ff_on(int v),
+							    ayaneo_set_turbo(int v);
+						extern int ayaneo_get_rewind(void), ayaneo_get_ff_on(void), ayaneo_get_turbo(void);
 						if (it == SET_PA_RUMBLE) ayaneo_step_rumble(dir ? dir : 1);
 						else if (it == SET_PA_REWIND) ayaneo_set_rewind(!ayaneo_get_rewind());
-						else ayaneo_set_ff_on(!ayaneo_get_ff_on());
+						else if (it == SET_PA_FF) ayaneo_set_ff_on(!ayaneo_get_ff_on());
+						else ayaneo_set_turbo(!ayaneo_get_turbo());
 						ayaneo_menu_settings_persist();
 					}
 #endif
@@ -4184,8 +4196,8 @@ static void pa_settings_paint(void)
 	if (s_pa_net) { pa_net_paint(); return; }
 	for (i = 0; i < n; i++) {
 		int k = k_set_page[S.set_page][i];
-		extern int ayaneo_get_rumble(void), ayaneo_get_rewind(void), ayaneo_get_ff_on(void);
-		static const char *const k_rumble[4] = { "Off", "Weak", "Medium", "Strong" };
+		extern int ayaneo_get_rumble(void), ayaneo_get_rewind(void), ayaneo_get_ff_on(void), ayaneo_get_turbo(void);
+		static const char *const k_rumble[5] = { "Off", "Very weak", "Weak", "Medium", "Strong" };
 		lab[i] = pico_set_name(k);
 		vb[i][0] = 0;
 		steps[i] = pico_set_kind(k) == PSK_STEP || pico_set_kind(k) == PSK_SWITCH;
@@ -4195,9 +4207,11 @@ static void pa_settings_paint(void)
 			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(nui_wifi_summary(), 77, cutw, sizeof cutw));	/* 13: "WI-FI" and the ">" keep their room */
 			if (nui_wifi_online()) keep |= 1u << (16 + i);
 		} else if (k == SET_PA_RA) lab[i] = "Achievements";	/* the account in the note: the label leaves no room */
-		else if (k == SET_PA_RUMBLE) { lab[i] = "Rumble"; snprintf(vb[i], sizeof vb[i], "%s", k_rumble[ayaneo_get_rumble() & 3]); steps[i] = 1; }
+		else if (k == SET_PA_RUMBLE) { lab[i] = "Rumble"; snprintf(vb[i], sizeof vb[i], "%s", k_rumble[(unsigned)ayaneo_get_rumble() % 5u]); steps[i] = 1; }
 		else if (k == SET_PA_REWIND) { lab[i] = "Rewind"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_rewind() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_FF) { lab[i] = "Fast forward"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_ff_on() ? "On" : "Off"); steps[i] = 1; }
+		else if (k == SET_PA_TURBO) { lab[i] = "Turbo"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_turbo() ? "On" : "Off"); steps[i] = 1; }
+		else if (k == SET_PA_CTRL) lab[i] = "Controls";
 		else if (k == SET_CLOCK) {	/* "12:05PM": the label and the ">" keep their room */
 			char *sp;
 			pico_clock_time_text(pico_clock_local(), vb[i], sizeof vb[i]);
@@ -4217,6 +4231,7 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_RUMBLE) snprintf(note, sizeof note, "%s", "For rumble cartridges");
 	else if (it == SET_PA_REWIND) snprintf(note, sizeof note, "%s", "Off: L2 does nothing");
 	else if (it == SET_PA_FF) snprintf(note, sizeof note, "%s", "Off: R2 does nothing");
+	else if (it == SET_PA_TURBO) snprintf(note, sizeof note, "%s", "On: X fires A, Y fires B");
 	s_pg_keep = keep;
 	pg_panel(S.set_page ? k_set_page_name[S.set_page] : "Settings", n, lab, val, steps, S.set_sel, pg_blink(), note);
 	s_pg_keep = 0;
