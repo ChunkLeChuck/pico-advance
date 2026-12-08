@@ -139,6 +139,7 @@ extern int  ayaneo_get_lcd_filter_core(int c);
 extern void ayaneo_set_lcd_filter_core(int c, int v);
 extern int  ayaneo_get_color_correct(void);
 extern int  ayaneo_get_strobe(void);
+extern void ayaneo_set_strobe(int v);
 extern const char *ayaneo_strobe_name(int b);
 extern int  ayaneo_get_overdrive(void); extern void ayaneo_set_overdrive_level(int k);   /* software motion-trail overdrive (shared) */
 extern void ayaneo_set_color_correct(int v);

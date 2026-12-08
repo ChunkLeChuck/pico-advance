@@ -36,6 +36,8 @@ extern void fastboot_info(const char *reason);
 #include "pico_rec.h"     /* oem rec (PICO_REC builds) */
 #include "pico_i18n.h"     /* LANG_N (oem showlang) */
 #include <string.h>
+#include <stdlib.h>       /* strtoul */
+#include <arch/ops.h>     /* arch_clean_cache_range */
 /* the Classic in-game sheet's last full paint, the worst, its dim, sheet and hash parts, the last
  * partial paint, us (pico_classic_igm.c; read by oem diag) */
 volatile unsigned int g_dbg_cigm_us[6];
@@ -2625,7 +2627,6 @@ static void cmd_faulttest(const char *arg, void *data, unsigned sz)
  * 0x55FFF000 (does NOT survive a watchdog reset), p = the pstore tail 0x4D0EF000 (the black box slot) */
 static void cmd_bbram(const char *arg, void *data, unsigned sz)
 {
-	extern void arch_clean_cache_range(unsigned long start, unsigned int len);
 	volatile unsigned int *w = (volatile unsigned int *)0x55FFF000u;
 	(void)data; (void)sz;
 	if (arg && *arg == ':') arg++;

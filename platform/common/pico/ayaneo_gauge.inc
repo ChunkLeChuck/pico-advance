@@ -43,6 +43,8 @@ static volatile unsigned int s_samples;
 static volatile unsigned int s_cur_n;     /* current samples since the charger last changed */
 volatile unsigned int g_dbg_gauge_raw;  /* "7h 20m left", "1h 05m to full", "" when unknown; returns the length */
 extern const char *tr_igm(const char *en) __attribute__((weak));   /* the menus' languages, card builds */
+int ayaneo_gauge_minutes(int *to_full);
+int ayaneo_gauge_pct(void);
 int ayaneo_gauge_time_str(char *out, int n)
 {
 	int tf = 0, m = ayaneo_gauge_minutes(&tf);
