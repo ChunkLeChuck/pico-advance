@@ -397,11 +397,12 @@ def run(jobs, cache, force=False, base=None, say=print):
         say("%s: %d games" % (os.path.normpath(folder), len(found)))
         for name, crc in found:
             out = os.path.join(folder, "boxart", name + ".ART")
-            shell = cart_shells.shell_of(crc.code()) if isinstance(crc, Rom) else 0
+            code = crc.code() if isinstance(crc, Rom) else ""
+            shell = cart_shells.shell_of(code)
             if os.path.exists(out) and not force:
-                try:   # a label made before the shells: it gets its game's now
+                try:   # a label made before the shells gets its game's now (when the game can be read)
                     art = open(out, "rb").read()
-                    if cart_shells.shell_in(art) != shell and art[:4] == MAGIC:
+                    if code and cart_shells.shell_in(art) != shell and art[:4] == MAGIC:
                         put(out, cart_shells.with_shell(art, shell))
                 except (OSError, struct.error):
                     pass

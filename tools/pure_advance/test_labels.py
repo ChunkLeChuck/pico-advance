@@ -5,8 +5,8 @@ game as the console does (sd_fat.c: a .gba by its name, a .zip with one ROM by t
 several by each ROM's, "Game.gba.zip" as "Game") with the CRC of the ROM inside; copy_games() puts
 games on a card (a .rar unpacked, the BIOS to bios/) as the console then reads them. A .7z and a
 .rar need a bsdtar (Linux: libarchive-tools). PA_BREAK=1 tests a broken copy (no dither, one name
-wrong), PA_BREAK=copy one broken only in the copy (CRCs of a .rar and a .7z, the BIOS); both must fail."""
-import io, os, random, shutil, struct, subprocess, sys, tempfile, zipfile, zlib
+wrong, the shells one off), PA_BREAK=copy one broken only in the copy (CRCs of a .rar and a .7z, the BIOS); both must fail."""
+import io, json, os, random, shutil, struct, subprocess, sys, tempfile, types, zipfile, zlib
 import numpy as np
 from PIL import Image
 
@@ -19,6 +19,8 @@ if os.environ.get("PA_BREAK") == "copy":   # the copy only: a .rar's and a .7z's
     ml.bios = lambda p: None
 elif os.environ.get("PA_BREAK"):
     ml.BAYER = ((0, 0, 0, 0),) * 4
+    ml.cart_shells = types.SimpleNamespace(**vars(ml.cart_shells))   # the labels' shells one off
+    ml.cart_shells.shell_of = lambda code, real=ml.cart_shells.shell_of: real(code) + 1
     real_cut = ml.cut
     ml.cut = lambda name, ext: name if name == "Game.gba" else real_cut(name, ext)
 
@@ -217,33 +219,44 @@ if len(cs.SHELLS) > 16:   # emu/gba/pico_current.c PA_SHELLS
     print("!! more shells than the shelf loads")
     ok = False
 
-# the game code read from a .gba and from a .zip; a kept label gets its game's shell after its pixels,
-# its pixels as they were, and a second run changes nothing
+# the game code read from a .gba and from a .zip. A kept label gets its game's shell after its pixels,
+# its pixels as they were; one of a game without a code, or one that cannot be read now, stays as it
+# is. A made label has its shell. A second run changes nothing.
 with tempfile.TemporaryDirectory() as d:
     head = bytes(0xAC) + b"AXVE" + bytes(0x100)
+    emer = bytes(0xAC) + b"BPEE" + bytes(0x100)
     gba = os.path.join(d, "roms", "gba")
     os.makedirs(os.path.join(gba, "boxart"))
     open(os.path.join(gba, "Ruby.gba"), "wb").write(head)
     with zipfile.ZipFile(os.path.join(gba, "Fire.zip"), "w") as z:
         z.writestr("Fire.gba", bytes(0xAC) + b"BPRE" + bytes(0x100))
     open(os.path.join(gba, "Tiny.gba"), "wb").write(b"tiny")
-    codes = {n: r.code() for n, r in ml.games(gba)}
-    if codes != {"Ruby": "AXVE", "Fire": "BPRE", "Tiny": ""}:
+    open(os.path.join(gba, "Gone.zip"), "wb").write(b"not a zip")
+    open(os.path.join(gba, "Emer.gba"), "wb").write(emer)
+    codes = {n: r.code() for n, r in ml.games(gba) if not isinstance(r, str)}
+    if codes != {"Ruby": "AXVE", "Fire": "BPRE", "Tiny": "", "Emer": "BPEE"}:
         print("!! game codes: %s" % codes)
         ok = False
     px = bytes(rnd.getrandbits(8) for _ in range(4 * 3 * 2))
     old = struct.pack("<4sHHHH", b"GART", 1, 0, 4, 3) + px
     for n in ("Ruby", "Fire", "Tiny"):
         open(os.path.join(gba, "boxart", n + ".ART"), "wb").write(old)
+    open(os.path.join(gba, "boxart", "Gone.ART"), "wb").write(old + cs.label_trailer(3))
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 40), (200, 30, 30)).save(buf, "PNG")
+    scan = buf.getvalue()
+    index = json.dumps({"%08X" % zlib.crc32(emer): {"support-texture": "GBA/Emer.png"}}).encode()
     real_cached = ml.cached
-    ml.cached = lambda *a, **k: b"{}"   # no network: every label is a kept one
+    ml.cached = lambda cache, name, *a, **k: index if name == "index.json" else scan   # no network
     try:
-        for run_no in (1, 2):
+        for run_no, tally in ((1, "Labels: 1 made, 4 kept, 0 without"), (2, "Labels: 0 made, 5 kept, 0 without")):
             said = []
             ml.run(ml.jobs_here([d]), os.path.join(d, "cache"), say=said.append)
-            arts = {n: open(os.path.join(gba, "boxart", n + ".ART"), "rb").read() for n in ("Ruby", "Fire", "Tiny")}
-            want = {"Ruby": old + cs.label_trailer(1), "Fire": old + cs.label_trailer(4), "Tiny": old + cs.label_trailer(0)}
-            if arts != want or "Labels: 0 made, 3 kept, 0 without" not in said:
+            arts = {n: open(os.path.join(gba, "boxart", n + ".ART"), "rb").read()
+                    for n in ("Ruby", "Fire", "Tiny", "Gone", "Emer")}
+            want = {"Ruby": old + cs.label_trailer(1), "Fire": old + cs.label_trailer(4), "Tiny": old,
+                    "Gone": old + cs.label_trailer(3), "Emer": ml.label(scan) + cs.label_trailer(3)}
+            if arts != want or tally not in said:
                 print("!! kept labels, run %d: %s %s" % (run_no, {n: a[-8:] for n, a in arts.items()}, said))
                 ok = False
     finally:
