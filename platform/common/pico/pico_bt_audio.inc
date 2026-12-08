@@ -36,17 +36,20 @@ static unsigned s_bta_off_tick;
 /* the connection to the headphones */
 static unsigned s_acl = 0xffff;		/* its handle, 0xffff none */
 static unsigned char s_peer[6];
-static int s_conn;			/* 0 none, 1 paging, 2 up (securing), 3 encrypted */
+static int s_conn;			/* 0 none, 1 paging, 2 up (securing), 3 encrypted, 4 dropping */
 static int s_we_paged;			/* we opened it (else they did) */
 static int s_used_key;			/* a stored key was given: a failure means it is stale */
 static unsigned s_conn_tick;
 static unsigned s_cred, s_cred_max = 6, s_acl_len = 1021;	/* the controller's ACL buffers */
 static unsigned s_cred_tick;		/* the last Number of Completed Packets, or the first buffer taken */
+static int s_flushed;			/* a Flush went out for the buffers out since s_cred_tick */
 
 static void cred_take(void)
 {
-	if (s_cred == s_cred_max)
+	if (s_cred == s_cred_max) {
 		s_cred_tick = gpt4_get_current_tick();
+		s_flushed = 0;
+	}
 	s_cred--;
 }
 volatile unsigned int g_bta_sent, g_bta_drop;	/* media packets sent, dropped for want of buffers */
@@ -104,6 +107,16 @@ static void hci_handle(unsigned op, unsigned h, int extra)	/* extra < 0: none */
 {
 	unsigned char b[3] = { (unsigned char)h, (unsigned char)(h >> 8), (unsigned char)extra };
 	hci(op, b, extra < 0 ? 2 : 3);
+}
+
+/* the link goes: nothing more opens on it, and the Disconnect is sent again after 3 s */
+static void bta_drop(void)
+{
+	if (s_acl == 0xffff)
+		return;
+	hci_handle(0x0406, s_acl, 0x13);	/* Disconnect, the user ended it */
+	s_conn = 4;
+	s_conn_tick = gpt4_get_current_tick();
 }
 
 /* ---- the headphones found, and those paired ---- */
@@ -546,8 +559,7 @@ static void av_fail(const char *why)
 	bt_log("bta: %s", why);
 	av_reset();
 	s_ch[0].st = s_ch[1].st = 0;		/* the link goes: once is enough */
-	if (s_acl != 0xffff)
-		hci_handle(0x0406, s_acl, 0x13);		/* Disconnect */
+	bta_drop();
 }
 
 /* our command answered */
@@ -995,14 +1007,14 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		bt_log("bta: authentication failed %02x", p[0]);
 		if (s_used_key && (p[0] == 0x05 || p[0] == 0x06))
 			key_forget(key_find(s_peer));	/* their side forgot: pair again */
-		hci_handle(0x0406, s_acl, 0x13);
+		bta_drop();
 		break;
 	case 0x08:				/* Encryption Change */
 		if (n < 4 || ((unsigned)(p[1] | p[2] << 8) & 0x0fff) != s_acl)
 			break;
 		if (p[0] || !p[3]) {
 			bt_log("bta: encryption failed %02x", p[0]);
-			hci_handle(0x0406, s_acl, 0x13);
+			bta_drop();
 			break;
 		}
 		s_conn = 3;
@@ -1018,6 +1030,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		break;
 	case 0x13:				/* Number of Completed Packets */
 		s_cred_tick = gpt4_get_current_tick();
+		s_flushed = 0;
 		for (i = 0; n >= 1 && i < p[0] && 5 + 4 * i <= n; i++)
 			if (((unsigned)(p[1 + 4 * i] | p[2 + 4 * i] << 8) & 0x0fff) == s_acl)
 				s_cred += (unsigned)(p[3 + 4 * i] | p[4 + 4 * i] << 8);
@@ -1129,12 +1142,14 @@ static void bta_request(int q, int arg)
 		bta_on();
 		return;
 	}
-	if (!s_bta_on)
+	if (!s_bta_on) {
+		if (q == BQ_OFF && s_link_state == LINK_NONE)
+			s_svc_stop = 1;			/* "off" over a waiting "on": the radio off */
 		return;
+	}
 	switch (q) {
 	case BQ_OFF:
-		if (s_acl != 0xffff)
-			hci_handle(0x0406, s_acl, 0x13);
+		bta_drop();
 		s_bta_off_at = 1;
 		s_bta_off_tick = gpt4_get_current_tick();
 		break;
@@ -1157,8 +1172,7 @@ static void bta_request(int q, int arg)
 			bta_connect(s_keys.k[arg].addr, 1, 0);
 		break;
 	case BQ_DROP:
-		if (s_acl != 0xffff)
-			hci_handle(0x0406, s_acl, 0x13);
+		bta_drop();
 		break;
 	case BQ_FORGET:
 		key_forget(arg);
@@ -1196,12 +1210,22 @@ static void bta_step(void)
 		s_conn = 0;
 		bt_log("bta: connecting given up");
 	}
-	/* a Number of Completed Packets lost on the way (the byte pipe can overrun) loses buffers for
-	 * good: none back for a second while some are out, the radio has long sent them all */
-	if (s_acl != 0xffff && s_cred < s_cred_max && GPT_US(now - s_cred_tick) > 1000000u) {
-		bt_log("bta: %u buffers taken back", s_cred_max - s_cred);
-		s_cred = s_cred_max;
-		s_cred_tick = now;
+	if (s_conn == 4 && GPT_US(now - s_conn_tick) > 3000000u)
+		bta_drop();			/* the Disconnect lost or not answered */
+	/* buffers out and none back: after 1 s the controller flushes what it holds (a fading link
+	 * keeps packets with no end; Number of Completed Packets counts flushed ones too), so sound
+	 * is lost, not delayed. Still none back 2 s later: the event itself was lost on the way (the
+	 * byte pipe can overrun), and all are taken back */
+	if (s_acl != 0xffff && s_cred < s_cred_max) {
+		unsigned quiet = GPT_US(now - s_cred_tick);
+		if (quiet > 1000000u && !s_flushed) {
+			hci_handle(0x0c08, s_acl, -1);	/* Flush */
+			s_flushed = 1;
+		} else if (quiet > 3000000u) {
+			bt_log("bta: %u buffers taken back", s_cred_max - s_cred);
+			s_cred = s_cred_max;
+			s_cred_tick = now;
+		}
 	}
 	if (s_av == AV_STREAMING && s_ch[1].st == 3)
 		media_pump();

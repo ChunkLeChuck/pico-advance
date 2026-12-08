@@ -1675,16 +1675,25 @@ static void svc_scan(int on)
 /* what a request or a state needs doing; on the service thread */
 static void svc_step(void)
 {
-	int want = s_link_want;
-	if (s_bta_on || s_bq) {			/* the headphones have the radio: no console link */
-		s_link_want = 0;
-		if (s_link_state == LINK_WAITING) pico_bt_advertise(0);
-		if (s_link_state == LINK_FINDING || s_link_state == LINK_LISTING) svc_scan(0);
-		if (s_link_state == LINK_OPEN) link_close();
-		s_link_state = LINK_NONE;
+	int want;
+	if (s_bta_on || s_bq) {
 		bta_step();
-		return;
+		if (s_bta_on) {			/* the headphones have the radio: no console link */
+			s_link_want = 0;
+			if (s_link_state != LINK_NONE) {
+				static const unsigned char cancel[] = { 0x01, 0x0e, 0x20, 0x00 };
+				if (s_link_state == LINK_WAITING) pico_bt_advertise(0);
+				if (s_link_state == LINK_FINDING || s_link_state == LINK_LISTING) svc_scan(0);
+				if (s_link_state == LINK_OPENING && s_link_handle == 0xfffe)
+					link_cmd(cancel, sizeof cancel);
+				if (s_link_state == LINK_OPEN) link_close();
+				s_link_state = LINK_NONE;
+				s_link_handle = 0xffff;
+			}
+			return;
+		}
 	}
+	want = s_link_want;
 	if (want) {
 		s_link_want = 0;
 		if (s_link_state == LINK_WAITING) pico_bt_advertise(0);
@@ -1829,6 +1838,12 @@ static int svc_thread(void *arg)
 	}
 	mt_irq_mask(PICO_BT_IRQ_ID);
 	if (s_bta_on) {				/* stopped from outside (the link screen, oem btsvc) */
+		if (s_acl != 0xffff) {		/* Wi-Fi may keep the radio on: the headphones let go */
+			unsigned char d[] = { 0x01, 0x06, 0x04, 0x03, (unsigned char)s_acl,
+					      (unsigned char)(s_acl >> 8), 0x13 };
+			stp_send(STP_TYPE_BT, d, sizeof d);
+			thread_sleep(100);
+		}
 		bta_disconnected();		/* the speaker back */
 		s_bta_on = 0;
 		s_bta_off_at = 0;
