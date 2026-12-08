@@ -131,6 +131,29 @@ they are. Download the two packages from the
 3. Put your games in `roms/gba/` (see below), and the BIOS in `bios/` (see below). The label
    program (see [Cart labels](#cart-labels)) can do this, and adds the cart labels.
 
+A ready card looks like this:
+
+![The SD card's root](documentation/screenshots/pico-advance/sdcard.png)
+
+```
+SD card
+├── bios/
+│   ├── gba_bios.bin          your GBA's BIOS (you add it)
+│   ├── README.txt            the SD card package
+│   ├── certs/                the SD card package
+│   └── connsys/              the SD card package: Wi-Fi and Bluetooth firmware
+├── cores/                    the SD card package: the emulators
+├── gammaos/                  the SD card package: the menus, the shelf's art, boot.cfg
+├── licences/                 the SD card package
+├── roms/
+│   └── gba/
+│       ├── <game>.gba        your games: .gba, .zip or .7z
+│       └── boxart/
+│           └── <game>.ART    the cart labels (the label program makes them)
+├── saves/gba/                made by the console at the first save
+└── states/armgba/            made by the console at the first save state
+```
+
 ### 2. Flash the bootloader (Windows)
 
 You need SP Flash Tool v5 (v5.1924 is tested; v6 does not take the scatter file) and
