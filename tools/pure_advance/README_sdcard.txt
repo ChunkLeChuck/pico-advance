@@ -24,10 +24,11 @@ The console makes saves/gba/ (saves), states/armgba/ (save states) and gammaos/r
 gammaos/net/ (the RetroAchievements account and the unlocks to send, the saved Wi-Fi networks)
 itself.
 
-Labels from scans: PicoAdvanceLabels.exe (on the release page, for Windows) finds each game's label
-scan by the game's checksum, so file names do not matter. Drop this card (or the games folder) on
-it, or choose it; it writes the labels into roms/gba/boxart/. On another system, run
-tools/pure_advance/labels_app.py or make_labels.py from the source (see the README on the project
-page).
+Games and labels from a computer: PicoAdvanceLabels (on the release page, for Windows, macOS and
+Linux) finds each game's label scan by the game's checksum, so file names do not matter. Tick "Copy
+the games to the SD card", choose this card, and drop your games on it (.gba, .zip, .7z, .rar, or
+folders of them): they go to roms/gba/ with their labels in roms/gba/boxart/, a .rar unpacked, and
+a GBA BIOS among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels.
+See the README on the project page.
 
 Source: https://github.com/ChunkLeChuck/pure-advance

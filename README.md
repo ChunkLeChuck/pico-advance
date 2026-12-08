@@ -127,7 +127,8 @@ they are. Download the two packages from the
 1. Format a microSD card as FAT32 or exFAT.
 2. Unzip the SD card package. Copy everything inside its `pico-advance-<version>-sdcard` folder
    to the root of the card.
-3. Put your games in `roms/gba/` (see below), and the BIOS in `bios/` (see below).
+3. Put your games in `roms/gba/` (see below), and the BIOS in `bios/` (see below). The label
+   program (see [Cart labels](#cart-labels)) can do this, and adds the cart labels.
 
 ### 2. Flash the bootloader (Windows)
 
@@ -169,15 +170,31 @@ get labels.
 
 ### Label scans, made on a PC
 
-**PicoAdvanceLabels.exe** (on the release page, for Windows) finds each game's label scan by the
-game's CRC32 on [slot](https://github.com/slot-cfw/slot)'s art server, so file names do not
-matter. Drop the SD card (or the folder with your games) on its window or on its icon, or choose
-it with the button. It writes the labels into `roms/gba/boxart/`, beside the games. It reads `.gba`
-files and `.zip` archives; a `.7z` gets no label (zip it or unpack it). The program is not signed:
-if Windows SmartScreen stops it, choose **More info**, then **Run anyway**.
+**PicoAdvanceLabels** (on the release page) finds each game's label scan by the game's CRC32 on
+[slot](https://github.com/slot-cfw/slot)'s art server, so file names do not matter. It can also put
+the games on the card.
 
-On another system, run the same program from the source with Python 3 and Pillow
-(`tkinterdnd2` too, for dropping on the window):
+1. Put the SD card in the computer and open the program.
+2. To copy games to the card: tick **Copy the games to the SD card** and choose the card.
+3. Drop the games on the window: `.gba` files, `.zip`, `.7z` or `.rar` archives, or whole folders
+   of them. Or use **Choose games...** or **Choose a folder...**.
+
+With the copy ticked, the games go to the card's `roms/gba/`, and their labels to
+`roms/gba/boxart/`. A `.rar` is unpacked on the way, because the console reads `.gba`, `.zip` and
+`.7z`. A Game Boy Advance BIOS among the dropped files goes to `bios/gba_bios.bin` (only the right
+one, and only when the card has none). Archives without a GBA game are left out. A game is never
+replaced: when the card already has a different game of the same name, the card's stays and the
+program says so. Without the copy, drop the SD card itself (or a games folder): its games get
+their labels, beside them.
+
+| System | File | First start |
+|---|---|---|
+| Windows | `PicoAdvanceLabels.exe` | The program is not signed. If SmartScreen stops it, choose **More info**, then **Run anyway**. On Windows 10 a `.rar` made by a recent WinRAR (RAR5) may not open: unpack it first. |
+| macOS (Apple silicon) | `PicoAdvanceLabels-macOS.zip` | Unzip it. The app is not signed: open it once, then in System Settings > Privacy & Security choose **Open Anyway**. |
+| Linux (x86-64) | `PicoAdvanceLabels-Linux.tar.gz` | Unpack it and run `./PicoAdvanceLabels`. `.7z` and `.rar` need `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`). |
+
+Each system can also run the program from the source, with Python 3 and Pillow (`tkinterdnd2`
+too, for dropping on the window):
 
 ```sh
 python3 tools/pure_advance/labels_app.py
@@ -187,6 +204,7 @@ or without a window:
 
 ```sh
 python3 tools/pure_advance/make_labels.py <card or games folder> <a cache folder>
+python3 tools/pure_advance/make_labels.py <games folder or game> <a cache folder> --copy-to <card>
 ```
 
 Labels already there are kept; `--force` (the program's **Make labels again**) makes them again. A patched game (a fan translation,

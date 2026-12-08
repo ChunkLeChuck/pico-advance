@@ -69,6 +69,7 @@ The shelf wraps round: after the last game comes the first.
 
 Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC by
 `tools/pure_advance/make_labels.py` (or its window, `labels_app.py`, built by CI into
-PicoAdvanceLabels.exe) from the label scans on slot's art server.
+PicoAdvanceLabels for Windows, macOS and Linux) from the label scans on slot's art server. It can
+copy the games to the card first.
 A cart without one shows its name on a plain label. Art of another shape (a 224 x 224 cover) is
 fitted inside the label, its shape kept.

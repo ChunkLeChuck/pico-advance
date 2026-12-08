@@ -66,6 +66,7 @@ fi
 echo ">> 8. the cart labels (make_labels.py) offline"
 pass python3 tools/pure_advance/test_labels.py
 control env PA_BREAK=1 python3 tools/pure_advance/test_labels.py
+control env PA_BREAK=copy python3 tools/pure_advance/test_labels.py
 
 [ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"
 exit $fail

@@ -16,7 +16,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-numpy python3-pil gcc zlib1g-dev gcc-arm-linux-gnueabihf qemu-user
+          sudo apt-get install -y python3 python3-numpy python3-pil libarchive-tools gcc zlib1g-dev gcc-arm-linux-gnueabihf qemu-user
 
       - name: Pico Advance tests
         run: bash tools/pure_advance/test_pa.sh
@@ -112,13 +112,23 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/release/*.zip out/release/SHA256SUMS --draft \
             --title "Pico Advance ${GITHUB_REF_NAME#v}" \
-            --notes "Install steps: see the README. Flash the flash package with SP Flash Tool v5, copy the sdcard package to a microSD card. PicoAdvanceLabels.exe puts the cart labels on the card."
+            --notes "Install steps: see the README. Flash the flash package with SP Flash Tool v5, copy the sdcard package to a microSD card. PicoAdvanceLabels (Windows, macOS, Linux) puts the games and their cart labels on the card."
 
   labels-app:
     needs: build   # on a tag, the draft release exists by then
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:   # the file each gives: PicoAdvanceLabels.exe, -macOS.zip (the .app), -Linux.tar.gz
+          - { os: windows-latest, name: windows }
+          - { os: macos-latest, name: macos }      # Apple silicon
+          - { os: ubuntu-22.04, name: linux }      # an older glibc: runs on more systems
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: write   # the program added to the draft release on a tag
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout sources
         uses: actions/checkout@v4
@@ -128,27 +138,45 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build PicoAdvanceLabels.exe
-        shell: bash
+      - name: Build the label program
         run: |
-          # make_labels.py with a window (labels_app.py), one file; Pillow only, no numpy
+          # make_labels.py with a window (labels_app.py); Pillow only (numpy comes after, for the test)
           python -m pip install pillow tkinterdnd2 pyinstaller
           python -m pip list | grep -iE 'pillow|tkinterdnd2|pyinstaller'
           python -c "import sys; sys.path.insert(0, 'tools/pure_advance'); import labels_app, make_labels"
-          python -m PyInstaller --onefile --windowed --name PicoAdvanceLabels --collect-all tkinterdnd2 \
-            --paths tools/pure_advance tools/pure_advance/labels_app.py
-          ls -l dist
+          a="--name PicoAdvanceLabels --collect-all tkinterdnd2 --paths tools/pure_advance tools/pure_advance/labels_app.py"
+          mkdir out
+          case "$RUNNER_OS" in
+          Windows)
+            python -m PyInstaller --onefile --windowed $a
+            cp dist/PicoAdvanceLabels.exe out/ ;;
+          macOS)   # a .app (one file is not for macOS windows)
+            python -m PyInstaller --windowed $a
+            ditto -c -k --keepParent dist/PicoAdvanceLabels.app out/PicoAdvanceLabels-macOS.zip ;;
+          Linux)
+            python -m PyInstaller --onefile $a
+            tar czf out/PicoAdvanceLabels-Linux.tar.gz -C dist PicoAdvanceLabels ;;   # keeps the x bit
+          esac
+          ls -l out
+
+      - name: The label test on this system (its tar for .7z and .rar)
+        run: |
+          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libarchive-tools; }
+          python -m pip install numpy
+          python tools/pure_advance/test_labels.py
+          for b in 1 copy; do
+            ! PA_BREAK=$b python tools/pure_advance/test_labels.py > /dev/null || { echo "!! the broken copy $b passed"; exit 1; }
+          done
 
       - name: Upload the label program
         uses: actions/upload-artifact@v4
         with:
-          name: pico-advance-labels
-          path: dist/PicoAdvanceLabels.exe
+          name: pico-advance-labels-${{ matrix.name }}
+          path: out/*
           if-no-files-found: error
 
       - name: Add it to the draft release (tags only)
         if: github.ref_type == 'tag'
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload --clobber "$GITHUB_REF_NAME" dist/PicoAdvanceLabels.exe   # (a job run again)
+        run: gh release upload --clobber "$GITHUB_REF_NAME" out/*   # (a job run again)

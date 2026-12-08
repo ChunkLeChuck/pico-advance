@@ -2,16 +2,22 @@
 """make_labels.py offline (test_pa.sh 8): label() gives the bytes of the numpy method it replaced
 (the scan fitted, Bayer dither, the 565 cut) on images of many shapes and modes; games() names each
 game as the console does (sd_fat.c: a .gba by its name, a .zip with one ROM by the zip's, a .zip with
-several by each ROM's, "Game.gba.zip" as "Game") with the CRC of the ROM inside. PA_BREAK=1 tests a
-broken copy (no dither, one name wrong), which must fail."""
-import io, os, random, struct, sys, tempfile, zipfile, zlib
+several by each ROM's, "Game.gba.zip" as "Game") with the CRC of the ROM inside; copy_games() puts
+games on a card (a .rar unpacked, the BIOS to bios/) as the console then reads them. A .7z and a
+.rar need a bsdtar (Linux: libarchive-tools). PA_BREAK=1 tests a broken copy (no dither, one name
+wrong), PA_BREAK=copy one broken only in the copy (CRCs of a .rar and a .7z, the BIOS); both must fail."""
+import io, os, random, shutil, struct, subprocess, sys, tempfile, zipfile, zlib
 import numpy as np
 from PIL import Image
 
+sys.stdout.reconfigure(errors="backslashreplace")   # the names below on a console of another code page
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_labels as ml
 
-if os.environ.get("PA_BREAK"):
+if os.environ.get("PA_BREAK") == "copy":   # the copy only: a .rar's and a .7z's CRCs wrong, no BIOS found
+    ml.hexcrc = lambda data: (lambda: "00000000")
+    ml.bios = lambda p: None
+elif os.environ.get("PA_BREAK"):
     ml.BAYER = ((0, 0, 0, 0),) * 4
     real_cut = ml.cut
     ml.cut = lambda name, ext: name if name == "Game.gba" else real_cut(name, ext)
@@ -90,6 +96,101 @@ with tempfile.TemporaryDirectory() as d:
         ok = False
     if ml.game_folders(os.path.join(d, "roms", "gba")) != [os.path.join(d, "roms", "gba")]:
         print("!! game_folders on a games folder: %s" % ml.game_folders(os.path.join(d, "roms", "gba")))
+        ok = False
+
+# copy_games: the games of a folder (searched through, not its boxart) on a new card, a .rar unpacked,
+# the BIOS to bios/; the card then read as the console reads it gives the same names and CRCs
+with tempfile.TemporaryDirectory() as d:
+    src, card = os.path.join(d, "src"), os.path.join(d, "card")
+    for p in ("sub", "boxart", "seven"):
+        os.makedirs(os.path.join(src, p))
+    open(os.path.join(src, "Plain.gba"), "wb").write(b"plain")
+    open(os.path.join(src, "sub", "Deep.gba"), "wb").write(b"deep")
+    open(os.path.join(src, "boxart", "Skip.gba"), "wb").write(b"skip")
+    open(os.path.join(src, "readme.txt"), "wb").write(b"r")
+    with zipfile.ZipFile(os.path.join(src, "Game.gba.zip"), "w") as z:
+        z.writestr("in/x.gba", b"one")
+    # made by WinRAR (RAR5): Solo x.gba "one"; Duo Duo1.gba "d1", sub/Duo2.gba "d2"; Uni ポケモン.gba "u1",
+    # Ελληνικά.gba "u2" (here under a name outside Windows' code page: its tar.exe could not open it)
+    for r, n in (("Solo.rar", "Solo.rar"), ("Duo.rar", "Duo.rar"), ("Uni.rar", "Двойной.rar")):
+        shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_data", r), os.path.join(src, n))
+    with zipfile.ZipFile(os.path.join(src, "Nes.zip"), "w") as z:   # no GBA game: not copied
+        z.writestr("game.nes", b"nes")
+    open(os.path.join(src, "Empty.gba"), "wb").close()               # the console skips it: not copied
+    open(os.path.join(src, "Bad.zip"), "wb").write(b"PK no zip")     # unreadable: not copied, said why
+    os.makedirs(os.path.join(card, "roms", "gba"))
+    open(os.path.join(card, "roms", "gba", "Plain.gba"), "wb").write(b"PLAIN")   # another game, the same size: kept
+    open(os.path.join(src, "seven", "x.gba"), "wb").write(b"seven")
+    made7z = False
+    for t in ([os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "tar.exe")] if os.name == "nt" else []) + ["bsdtar", "tar"]:
+        try:
+            subprocess.run([t, "-a", "-cf", os.path.join(src, "Packed.7z"), "-C", os.path.join(src, "seven"), "x.gba"],
+                           capture_output=True)
+        except OSError:
+            continue
+        if open(os.path.join(src, "Packed.7z"), "rb").read(6) == b"7z\xbc\xaf\x27\x1c":
+            made7z = True
+            break
+    shutil.rmtree(os.path.join(src, "seven"))
+    if not made7z:
+        print("!! no bsdtar to make a .7z (Linux: libarchive-tools)")
+        ok = False
+    fake_bios = bytes(rnd.getrandbits(8) for _ in range(ml.BIOS_SIZE))
+    ml.BIOS_CRC = zlib.crc32(fake_bios)
+    open(os.path.join(src, "gba_bios.bin"), "wb").write(fake_bios)
+    said = []
+    jobs = ml.copy_games([src], card, say=said.append)
+    c = lambda b: "%08X" % zlib.crc32(b)
+    want = {"Plain": c(b"PLAIN"), "Deep": c(b"deep"), "Game": c(b"one"), "Solo": c(b"one"),
+            "Duo1": c(b"d1"), "Duo2": c(b"d2"), "Packed": c(b"seven"), "ポケモン": c(b"u1"), "Ελληνικά": c(b"u2")}
+    gba = os.path.join(card, "roms", "gba")
+    got = {n: (x if isinstance(x, str) else x()) for f, found in jobs for n, x in found}
+    if [f for f, _ in jobs] != [gba] or got != want:
+        print("!! copy_games: %s %s" % ([f for f, _ in jobs], got))
+        ok = False
+    for m in ("Not copied, the card has another game named Plain.gba", "Not copied, no GBA game inside: Nes.zip",
+              "Not copied, the .zip cannot be read: Bad.zip",
+              "Games: 8 copied, 0 already on the card"):
+        if m not in said:
+            print("!! copy_games did not say: %s (%s)" % (m, said))
+            ok = False
+    files = sorted(os.listdir(gba))
+    if files != sorted(["Plain.gba", "Deep.gba", "Game.gba.zip", "Solo.gba", "Duo1.gba", "Duo2.gba", "Packed.7z",
+                        "ポケモン.gba", "Ελληνικά.gba"]) or open(os.path.join(gba, "Plain.gba"), "rb").read() != b"PLAIN":
+        print("!! the card's games: %s" % files)
+        ok = False
+    here = {n: (x if isinstance(x, str) else x()) for f, found in ml.jobs_here([card]) for n, x in found}
+    if here != want:
+        print("!! the card read again: %s" % here)
+        ok = False
+    bios_out = os.path.join(card, "bios", "gba_bios.bin")
+    if not os.path.exists(bios_out) or open(bios_out, "rb").read() != fake_bios:
+        print("!! the BIOS is not in bios/gba_bios.bin")
+        ok = False
+    said = []
+    ml.copy_games([src], card, say=said.append)
+    if "Games: 0 copied, 8 already on the card" not in said:
+        print("!! copied again: %s" % said)
+        ok = False
+    os.makedirs(os.path.join(card, "gba"))   # a second GBA folder: dropping the card copies nothing between them
+    open(os.path.join(card, "gba", "Other.gba"), "wb").write(b"other")
+    said = []
+    jobs = ml.copy_games([card], card, say=said.append)   # the card itself dropped: its labels only
+    got = {n: (x if isinstance(x, str) else x()) for f, found in jobs for n, x in found}
+    if said or got != dict(want, Other=c(b"other")) or os.path.exists(os.path.join(gba, "Other.gba")):
+        print("!! the card dropped on itself: %s %s" % (said, got))
+        ok = False
+    card2 = os.path.join(d, "card2")   # its GBA folder chosen as the card
+    os.makedirs(os.path.join(card2, "roms", "gba"))
+    ml.copy_games([os.path.join(src, "Plain.gba"), os.path.join(src, "gba_bios.bin")],
+                  os.path.join(card2, "roms", "gba"), say=lambda m: None)
+    if not os.path.exists(os.path.join(card2, "roms", "gba", "Plain.gba")) or \
+       not os.path.exists(os.path.join(card2, "bios", "gba_bios.bin")):
+        print("!! a GBA folder as the card: %s" % [os.path.relpath(os.path.join(r, f), card2) for r, _, fs in os.walk(card2) for f in fs])
+        ok = False
+    jobs = ml.jobs_here([os.path.join(src, "Duo.rar"), os.path.join(src, "Plain.gba")])
+    if [(f, [n for n, _ in found]) for f, found in jobs] != [(src, ["Duo", "Plain"])] or not isinstance(jobs[0][1][0][1], str):
+        print("!! a .rar and a .gba dropped, no card: %s" % jobs)
         ok = False
 
 print("labels: ok" if ok else "labels: FAILED")

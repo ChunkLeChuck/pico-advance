@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """The cart shelf's labels (documentation/pure-advance-shelf.md): one .ART per GBA game, made on the PC.
 
-    make_labels.py <games folder or SD card> <download cache dir> [--base "<game name>=<CRC32>"]... [--force]
+    make_labels.py <games folder, game or SD card> <download cache dir> [--copy-to <SD card>]
+                   [--base "<game name>=<CRC32>"]... [--force]
 
 slot's art server (art.slot-cfw.fyi, the index slot itself reads) keeps a scan of each cart's label,
 found by the ROM's CRC32, so a game's file name does not matter. A patched ROM (a fan translation)
 has a CRC of its own: --base gives the CRC of the cart it was made from. Each scan is fitted as slot
 fits it (it covers the label, centred, over black), dithered to RGB565 and written beside the games,
 to <folder>/boxart/<game name>.ART, 352 x 181, named as the console names the game: a .gba file by
-its name, a .zip with one ROM by the zip's name, a .zip with several by each ROM's name. A .7z is
-listed as without a label (its CRCs are not read here). Given an SD card (or any folder holding
-roms/gba, gba or gameboyadvance), its GBA folders are worked. Labels already there are kept unless
---force. The downloads stay in the cache dir; the index is fetched again each run (the cached one
-when the server does not answer). Pillow only: labels_app.py is this with a window.
+its name, a .zip or .7z with one ROM by the archive's name, one with several by each ROM's name.
+Given an SD card (or any folder holding roms/gba, gba or gameboyadvance), its GBA folders are worked.
+--copy-to copies the games first (a folder's are searched through) to the card's GBA folder (roms/gba
+when it has none), a .rar unpacked (the console reads .gba, .zip and .7z), and a GBA BIOS found among
+them to bios/gba_bios.bin when there is none. A .7z or .rar is read by the system's bsdtar (tar on
+Windows and macOS, Windows 10's perhaps without RAR5; on Linux the package libarchive-tools). Labels already there are kept
+unless --force. The downloads stay in the cache dir; the index is fetched again each run (the cached
+one when the server does not answer). Pillow only: labels_app.py is this with a window.
 """
-import argparse, io, json, os, struct, sys, urllib.request, zipfile, zlib
+import argparse, io, json, os, shutil, struct, subprocess, sys, tempfile, unicodedata, urllib.request, zipfile, zlib
 from PIL import Image
 
 ART_BASE = "https://art.slot-cfw.fyi/"
@@ -24,6 +28,7 @@ BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
 SYSTEM_DIRS = ("gba", "gameboyadvance")   # the console's GBA folders (emu/gba/sd_fat.c k_systems)
 NOT_ROOTS = ("gammaos", "saves", "states", "cores", "bios", "boxart", "gba_states",   # (not_a_rom_root)
              "system volume information", "lost.dir")
+BIOS_SIZE, BIOS_CRC = 16384, 0x81977335   # the GBA's BIOS (No-Intro "[BIOS] Game Boy Advance (World)")
 
 
 def get(url):
@@ -138,33 +143,220 @@ def zip_name(m):
         return m.filename
 
 
-def games(folder):
-    """(name, crc) for each game in folder, named as the console names it; crc is a function giving
+def unpack(path):
+    """the .gba files in a .7z or .rar as (name, data), by the system's bsdtar; OSError when none can"""
+    tools = ["bsdtar", "tar"]
+    if os.name == "nt":   # System32's first: a tar earlier on the PATH (Git's) is GNU tar
+        tools.insert(0, os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "tar.exe"))
+    env = dict(os.environ)
+    if getattr(sys, "frozen", False) and "LD_LIBRARY_PATH" in env:   # PyInstaller's libraries are not tar's
+        orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        env.pop("LD_LIBRARY_PATH")
+        if orig is not None:
+            env["LD_LIBRARY_PATH"] = orig
+    with tempfile.TemporaryDirectory() as d:
+        a = "in" + os.path.splitext(path)[1].lower()   # Windows' tar takes no name outside the code page
+        shutil.copyfile(path, os.path.join(d, a))
+        for t in tools:
+            out = os.path.join(d, "out")
+            shutil.rmtree(out, ignore_errors=True)
+            os.makedirs(out)
+            try:
+                r = subprocess.run([t, "-xf", a, "-C", "out"], cwd=d, env=env, stdin=subprocess.DEVNULL,
+                                   capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except OSError:
+                continue
+            if r.returncode:
+                continue
+            roms = []
+            for root, dirs, files in os.walk(out):
+                dirs.sort()
+                roms += [(unicodedata.normalize("NFC", f), open(os.path.join(root, f), "rb").read())   # (macOS: NFD)
+                         for f in sorted(files) if f.lower().endswith(".gba")]
+            return roms
+    raise OSError("cannot be opened here" + (" (install bsdtar: libarchive-tools)" if sys.platform.startswith("linux") else
+                                             " (unpack it first)" if os.name == "nt" else ""))
+
+
+def named(base, roms):
+    """(name, crc) for an archive's ROMs [(name inside, crc)]: one by the archive's name, several by theirs"""
+    if len(roms) == 1:
+        return [(base, roms[0][1])]
+    return [(cut(n.replace("\\", "/").rsplit("/", 1)[-1], ".gba"), c) for n, c in roms]
+
+
+def hexcrc(data):
+    return lambda c="%08X" % zlib.crc32(data): c
+
+
+def entries(p):
+    """(name, crc) for each game in the file p, named as the console names it; crc is a function giving
     the CRC32 as 8 hex digits, or a string saying why there is none"""
+    fn = os.path.basename(p)
+    low = fn.lower()
+    if low.endswith(".gba"):
+        yield fn[:-4], (lambda: "%08X" % zlib.crc32(open(p, "rb").read()))
+    elif low.endswith(".rar"):
+        yield cut(fn[:-4], ".gba"), "a .rar, which the console cannot read: copy it to the card with this program"
+    elif low.endswith(".7z"):
+        try:
+            roms = [(n, hexcrc(d)) for n, d in unpack(p)]
+        except OSError as e:
+            yield cut(fn[:-3], ".gba"), "the .7z %s" % e
+            return
+        yield from named(cut(fn[:-3], ".gba"), roms)
+    elif low.endswith(".zip"):
+        try:
+            with zipfile.ZipFile(p) as z:
+                roms = [(zip_name(m), (lambda c=m.CRC: "%08X" % c)) for m in z.infolist()
+                        if not m.is_dir() and m.filename.lower().endswith(".gba")]
+        except Exception:   # broken, or a name that is not what its flag says
+            yield cut(fn[:-4], ".gba"), "the .zip cannot be read"
+            return
+        if roms:
+            yield from named(cut(fn[:-4], ".gba"), roms)
+
+
+def games(folder):
+    """entries() for each file in folder"""
     for fn in sorted(os.listdir(folder)):
         p = os.path.join(folder, fn)
-        low = fn.lower()
-        if fn.startswith(".") or not os.path.isfile(p):
+        if not fn.startswith(".") and os.path.isfile(p):
+            yield from entries(p)
+
+
+def bios(p):
+    """the GBA BIOS in the file p (bare or alone in a .zip), else None"""
+    low = p.lower()
+    try:
+        if low.endswith(".bin") and os.path.getsize(p) == BIOS_SIZE:
+            data = open(p, "rb").read()
+            return data if zlib.crc32(data) == BIOS_CRC else None
+        if low.endswith(".zip"):
+            with zipfile.ZipFile(p) as z:
+                m = z.infolist()
+                if len(m) == 1 and m[0].file_size == BIOS_SIZE and m[0].CRC == BIOS_CRC:
+                    return z.read(m[0])
+    except Exception:
+        pass
+    return None
+
+
+def put(path, data):
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+
+
+def sources(paths):
+    """the files of paths, a folder's searched through (not its boxart, saves... folders)"""
+    for p in paths:
+        if not os.path.isdir(p):
+            yield p
             continue
-        if low.endswith(".gba"):
-            yield fn[:-4], (lambda p=p: "%08X" % zlib.crc32(open(p, "rb").read()))
-        elif low.endswith(".7z"):
-            yield cut(fn[:-3], ".gba"), "a .7z: zip it or unpack it to get its label"
-        elif low.endswith(".zip"):
+        for root, dirs, files in os.walk(p):
+            dirs[:] = sorted(d for d in dirs if d.lower() not in NOT_ROOTS and not d.startswith("."))
+            yield from (os.path.join(root, f) for f in sorted(files) if not f.startswith("."))
+
+
+def card_dirs(card):
+    """(the card's GBA folder, the card): the console's first GBA folder, else roms/gba; a GBA folder
+    chosen as the card is itself, the card above it"""
+    card = os.path.normpath(card)
+    if os.path.basename(card).lower() in SYSTEM_DIRS:
+        up = os.path.dirname(card)
+        return card, os.path.dirname(up) if os.path.basename(up).lower() == "roms" else up
+    dst = game_folders(card)[0]
+    if os.path.normcase(os.path.abspath(dst)) == os.path.normcase(os.path.abspath(card)):   # the card has none
+        dst = os.path.join(card, "roms", "gba")
+    return dst, card
+
+
+def crcs(p):
+    return sorted(c() for _, c in entries(p) if callable(c))
+
+
+def copy_games(paths, card, say=print):
+    """the games in paths copied to the card's GBA folder (card_dirs), a .rar unpacked; a GBA BIOS to
+    bios/gba_bios.bin when there is none. An archive without a GBA game is left out (the console would
+    list it as a game), and a game the card has another of under the same name is kept as the card's.
+    [(GBA folder, [(name, crc)])] for run()"""
+    dst, card = card_dirs(card)
+    root = os.path.normcase(os.path.abspath(card)).rstrip("\\/")
+    on_card = [os.path.normcase(os.path.abspath(p)) in (root, root + os.sep) or
+               os.path.normcase(os.path.abspath(p)).startswith(root + os.sep) for p in paths]
+    here = jobs_here([p for p, c in zip(paths, on_card) if c])   # the card's own games: labels only
+    paths = [p for p, c in zip(paths, on_card) if not c]
+    if not paths:
+        return here
+    os.makedirs(dst, exist_ok=True)
+    say("Copying the games to %s" % dst)
+    found, copied, same = [], 0, 0
+    for p in sources(paths):
+        fn = os.path.basename(p)
+        low = fn.lower()
+        b = bios(p) if low.endswith((".bin", ".zip")) else None
+        if b:
+            out = os.path.join(card, "bios", "gba_bios.bin")
+            if not os.path.exists(out):
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                put(out, b)
+                say("BIOS put in bios/gba_bios.bin")
+            continue
+        if not low.endswith((".gba", ".zip", ".7z", ".rar")) or os.path.getsize(p) == 0:
+            continue
+        if low.endswith(".rar"):
             try:
-                with zipfile.ZipFile(p) as z:
-                    roms = [m for m in z.infolist() if not m.is_dir() and m.filename.lower().endswith(".gba")]
-            except Exception:   # broken, or a name that is not what its flag says
-                yield cut(fn[:-4], ".gba"), "the .zip cannot be read"
+                roms = unpack(p)
+            except OSError as e:
+                say("Not copied, the .rar %s: %s" % (e, fn))
                 continue
-            if len(roms) == 1:
-                yield cut(fn[:-4], ".gba"), (lambda c=roms[0].CRC: "%08X" % c)
-            for m in roms if len(roms) > 1 else ():
-                yield cut(zip_name(m).replace("\\", "/").rsplit("/", 1)[-1], ".gba"), (lambda c=m.CRC: "%08X" % c)
+            games = [(name + ".gba", lambda d=d, n=name: put(os.path.join(dst, n + ".gba"), d), [crc()])
+                     for (name, crc), (_, d) in zip(named(cut(fn[:-4], ".gba"), [(n, hexcrc(d)) for n, d in roms]), roms)]
+        else:
+            es = list(entries(p))
+            why = [c for _, c in es if isinstance(c, str)]
+            if why:   # (an archive this computer cannot read)
+                say("Not copied, %s: %s" % (why[0], fn))
+                continue
+            games = [(fn, lambda p=p, fn=fn: (shutil.copyfile(p, os.path.join(dst, fn) + ".part"),
+                                              os.replace(os.path.join(dst, fn) + ".part", os.path.join(dst, fn))),
+                      sorted(c() for _, c in es if callable(c)))]
+        if not any(want for _, _, want in games):
+            say("Not copied, no GBA game inside: " + fn)
+            continue
+        for name, write, want in games:
+            out = os.path.join(dst, name)
+            if not os.path.exists(out):
+                write()
+                copied += 1
+                say("Copied: " + cut(cut(cut(name, ".zip"), ".7z"), ".gba"))
+            elif os.path.samefile(p, out) or crcs(out) == want:
+                same += 1
+            else:
+                say("Not copied, the card has another game named " + name)
+            found += list(entries(out))
+    say("Games: %d copied, %d already on the card" % (copied, same))
+    return here + [(dst, found)]
 
 
-def run(folders, cache, force=False, base=None, say=print):
-    """labels for the games in folders; say gets each line to show. (made, kept, missed)"""
+def jobs_here(paths):
+    """[(folder, [(name, crc)])] for run(), the labels beside the games: a folder's GBA folders
+    (game_folders), a file's own games"""
+    out = {}
+    for p in paths:
+        if os.path.isdir(p):
+            for f in game_folders(p):
+                out[f] = list(games(f))
+        else:
+            f = os.path.dirname(os.path.abspath(p))
+            out.setdefault(f, []).extend(entries(p))
+    return list(out.items())
+
+
+def run(jobs, cache, force=False, base=None, say=print):
+    """labels for the games of jobs [(folder, [(name, crc)])], in each folder's boxart; say gets each
+    line to show. (made, kept, missed)"""
     base = base or {}
     os.makedirs(cache, exist_ok=True)
     say("Reading the label list from slot's art server...")
@@ -174,8 +366,7 @@ def run(folders, cache, force=False, base=None, say=print):
         return 0, 0, []
     index = json.loads(index)
     made, kept, missed = 0, 0, []
-    for folder in folders:
-        found = list(games(folder))
+    for folder, found in jobs:
         say("%s: %d games" % (os.path.normpath(folder), len(found)))
         for name, crc in found:
             out = os.path.join(folder, "boxart", name + ".ART")
@@ -201,9 +392,7 @@ def run(folders, cache, force=False, base=None, say=print):
                 missed.append("%s: %s" % (name, e))
                 continue
             os.makedirs(os.path.dirname(out), exist_ok=True)
-            with open(out + ".part", "wb") as f:
-                f.write(art)
-            os.replace(out + ".part", out)
+            put(out, art)
             made += 1
             say("Label made: " + name)
     say("Labels: %d made, %d kept, %d without" % (made, kept, len(missed)))
@@ -216,6 +405,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("roms")
     ap.add_argument("cache")
+    ap.add_argument("--copy-to")
     ap.add_argument("--base", action="append", default=[])
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
@@ -223,7 +413,8 @@ def main():
     for b in a.base:   # "<game name>=<crc>", the name with or without .gba
         name, crc = b.rsplit("=", 1)
         base[cut(name, ".gba")] = "%08X" % int(crc, 16)
-    run(game_folders(a.roms), a.cache, a.force, base)
+    jobs = copy_games([a.roms], a.copy_to) if a.copy_to else jobs_here([a.roms])
+    run(jobs, a.cache, a.force, base)
 
 
 if __name__ == "__main__":
