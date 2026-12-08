@@ -5,7 +5,8 @@ game as the console does (sd_fat.c: a .gba by its name, a .zip with one ROM by t
 several by each ROM's, "Game.gba.zip" as "Game") with the CRC of the ROM inside; copy_games() puts
 games on a card (a .rar unpacked, the BIOS to bios/) as the console then reads them. A .7z and a
 .rar need a bsdtar (Linux: libarchive-tools). PA_BREAK=1 tests a broken copy (no dither, one name
-wrong, the shells one off), PA_BREAK=copy one broken only in the copy (CRCs of a .rar and a .7z, the BIOS); both must fail."""
+wrong), PA_BREAK=copy one broken only in the copy (CRCs of a .rar and a .7z, the BIOS), PA_BREAK=shell
+the labels' cart shells one off; each must fail."""
 import io, json, os, random, shutil, struct, subprocess, sys, tempfile, types, zipfile, zlib
 import numpy as np
 from PIL import Image
@@ -17,10 +18,11 @@ import make_labels as ml
 if os.environ.get("PA_BREAK") == "copy":   # the copy only: a .rar's and a .7z's CRCs wrong, no BIOS found
     ml.hexcrc = lambda data: (lambda: "00000000")
     ml.bios = lambda p: None
+elif os.environ.get("PA_BREAK") == "shell":   # the labels' shells one off
+    ml.cart_shells = types.SimpleNamespace(**vars(ml.cart_shells))
+    ml.cart_shells.shell_of = lambda code, real=ml.cart_shells.shell_of: real(code) + 1
 elif os.environ.get("PA_BREAK"):
     ml.BAYER = ((0, 0, 0, 0),) * 4
-    ml.cart_shells = types.SimpleNamespace(**vars(ml.cart_shells))   # the labels' shells one off
-    ml.cart_shells.shell_of = lambda code, real=ml.cart_shells.shell_of: real(code) + 1
     real_cut = ml.cut
     ml.cut = lambda name, ext: name if name == "Game.gba" else real_cut(name, ext)
 
