@@ -1568,12 +1568,18 @@ void pico_link_want(int what)
 		event_signal(&s_svc_ev, true);
 }
 
+#include "pico_bt_audio.inc"	/* Bluetooth headphones: in place of the link while on */
+
 /* one frame from the controller, on the service thread */
 static void svc_frame(int len)
 {
 	unsigned int n, iv;
 	const unsigned char *p;
 
+	if (s_bta_on) {
+		bta_frame(len);
+		return;
+	}
 	link_note(len);
 	if (s_link_state == LINK_OPEN && s_link_handle == 0xffff) {
 		if (s_link_swap == 1) {			/* the central let go: find it, connect */
@@ -1670,6 +1676,10 @@ static void svc_scan(int on)
 static void svc_step(void)
 {
 	int want = s_link_want;
+	if (s_bta_on || s_bq) {
+		bta_step();
+		return;
+	}
 	if (want) {
 		s_link_want = 0;
 		if (s_link_state == LINK_WAITING) pico_bt_advertise(0);
@@ -1807,9 +1817,9 @@ static int svc_thread(void *arg)
 		/* awake again at once only for work it can do now: a byte waiting, a request, or
 		 * queued messages the controller has buffers for. Messages waiting for buffers wait
 		 * for the controller's event that frees them, which comes in through the interrupt */
-		if (!(R32(BTIF_BASE + BTIF_LSR) & LSR_DR) && !s_link_want &&
+		if (!(R32(BTIF_BASE + BTIF_LSR) & LSR_DR) && !s_link_want && !s_bq &&
 		    !(s_txq_n && s_link_credits && s_link_state == LINK_OPEN))
-			event_wait_timeout(&s_svc_ev, 50);
+			event_wait_timeout(&s_svc_ev, s_bta_on ? bta_wait_ms() : 50);
 		R32(BTIF_BASE + BTIF_IER) = 0;
 	}
 	mt_irq_mask(PICO_BT_IRQ_ID);
@@ -1937,6 +1947,7 @@ static void pico_bt_register_cmds(void)
 	fastboot_register("oem btadv", cmd_btadv, 1, 0);
 	fastboot_register("oem btlink", cmd_btlink, 1, 0);
 	fastboot_register("oem btsvc", cmd_btsvc, 1, 0);
+	fastboot_register("oem bta:", cmd_bta, 1, 0);		/* Bluetooth headphones */
 	{ extern void pico_xfer_register_cmds(void); pico_xfer_register_cmds(); }	/* pico_xfer.c */
 	{ extern void pico_np_register_cmds(void); pico_np_register_cmds(); }		/* pico_netplay.c */
 	fastboot_register("oem btwmt:", cmd_btwmt, 1, 0);

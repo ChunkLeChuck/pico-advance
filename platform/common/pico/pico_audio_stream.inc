@@ -434,3 +434,35 @@ void ayaneo_menu_audio_silence(void)
 	memset(s_gbc_ring, 0, sizeof(s_gbc_ring));
 	arch_clean_cache_range((addr_t)s_gbc_ring, sizeof(s_gbc_ring));
 }
+
+/* Bluetooth headphones (pico_bt_audio.inc): the stereo frames written to the ring since the last
+ * call, up to max. -1 while the console's audio is off or paused (the caller sends paced silence);
+ * dst NULL starts again from the newest frame. */
+static unsigned s_bt_rd;
+static int s_bt_tap;
+int ayaneo_audio_take(short *dst, unsigned max)
+{
+	unsigned w = s_gbc_widx, avail, n, i;
+	if (!s_gbc_audio_on || s_gbc_paused) {
+		s_bt_tap = 0;
+		return -1;
+	}
+	if (!dst || !s_bt_tap) {
+		s_bt_rd = w;
+		s_bt_tap = 1;
+		return 0;
+	}
+	avail = (w - s_bt_rd) & (GBC_RING_FRAMES - 1);
+	if (avail > 4800u) {			/* far behind, or the cursor jumped: the newest 20 ms */
+		s_bt_rd = w - 960u;
+		avail = 960u;
+	}
+	n = avail < max ? avail : max;
+	for (i = 0; i < n; i++) {
+		unsigned k = (s_bt_rd + i) & (GBC_RING_FRAMES - 1);
+		dst[2 * i] = s_gbc_ring[2 * k];
+		dst[2 * i + 1] = s_gbc_ring[2 * k + 1];
+	}
+	s_bt_rd += n;
+	return (int)n;
+}

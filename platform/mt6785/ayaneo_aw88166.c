@@ -280,6 +280,7 @@ static int aw_bringup(struct aw_amp *a)
  * on its own thread so the first video frame and the audio DMA do not wait for it; the
  * amps stay muted until they are ready, which only delays the first sound slightly. */
 static volatile int s_starting;
+static volatile int s_quiet;		/* Bluetooth headphones play: the amps stay muted (step 11) */
 static int aw_start_thread(void *arg);
 void ayaneo_aw88166_start(void)
 {
@@ -307,7 +308,7 @@ static int aw_start_thread(void *arg)
 				k, s_amp[k].addr, s_amp[k].step, s_amp[k].id, s_amp[k].sysst, s_amp[k].rc);
 	}
 	for (k = 0; k < 2; k++)
-		if (s_amp[k].step == 11 && aw_unmute(&s_amp[k]) == 0)
+		if (!s_quiet && s_amp[k].step == 11 && aw_unmute(&s_amp[k]) == 0)
 			dprintf(CRITICAL, "AW88166 %d (0x%02x): up, sysst=0x%04x sysctrl=0x%04x\n",
 				k, s_amp[k].addr, s_amp[k].sysst, s_amp[k].sysctrl);
 	g_dbg_aw_unmute_ms = gpt4_get_current_tick() / 13000u;
@@ -334,6 +335,22 @@ void ayaneo_aw88166_stop(void)
 }
 
 int ayaneo_aw88166_started(void) { return s_started; }
+
+/* mute or unmute the amps that are up; a bring-up started later obeys it too */
+void ayaneo_aw88166_quiet(int on)
+{
+	int k;
+	s_quiet = on;
+	while (s_starting) thread_sleep(5);
+	if (!s_started) return;
+	for (k = 0; k < 2; k++) {
+		struct aw_amp *a = &s_amp[k];
+		if (on && a->step == 12 && aw_bits(a, AW_SYSCTRL_REG, (unsigned short)~SC_HMUTE, SC_HMUTE) == 0)
+			a->step = 11;
+		else if (!on && a->step == 11)
+			aw_unmute(a);
+	}
+}
 
 /* oem aw: one line per amp */
 void ayaneo_aw88166_diag(int k, char *buf, unsigned cap)

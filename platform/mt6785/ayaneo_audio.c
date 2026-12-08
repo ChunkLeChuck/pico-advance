@@ -803,6 +803,8 @@ static volatile int s_jack_last = -1;		/* debounced plug: -1 unknown, 0 out, 1 i
 static volatile int s_jack_route;		/* active route: 0 speaker, 1 headphone */
 static volatile int s_jack_hp_cur_idx = JACK_HP_IDX_FLOOR;	/* live HP analog index */
 static unsigned s_jack_poll_tick;
+static volatile int s_bt_quiet;			/* Bluetooth headphones play: speaker and jack muted */
+static int s_bt_quiet_set;			/* the state jack_poll last applied */
 
 /* diag externs the oem jack command reads (menu_fastboot.c) */
 volatile int g_jack_route;			/* 0 speaker, 1 headphone */
@@ -879,7 +881,8 @@ static void jack_hp_vol_ramp_to(int target)
  */
 static void jack_hp_codec_up(void)
 {
-	int target = JACK_HP_IDX_CEIL;	/* the analog stage at its ceiling: the streams take the whole
+	int target = s_bt_quiet_set ? JACK_HP_IDX_MUTE : JACK_HP_IDX_CEIL;
+					/* the analog stage at its ceiling: the streams take the whole
 					 * volume curve on both routes, so what is in the ring is
 					 * right for either one when the route changes */
 
@@ -1125,6 +1128,13 @@ void jack_detect_init(void)
 	}
 }
 
+/* Bluetooth headphones (pico_bt_audio.inc), from the Bluetooth thread: the speaker amps and the
+ * jack's driver muted while a stream plays; jack_poll applies it on the next audio submit. */
+void ayaneo_audio_bt_quiet(int on)
+{
+	s_bt_quiet = on;
+}
+
 /*
  * Throttled poll hook from the audio submit path. Cheap when nothing changed (one
  * comparator read every ~100 ms). On a confirmed plug change it does the accdet
@@ -1137,6 +1147,13 @@ void jack_poll(void)
 
 	if (!s_jack_inited || !s_gbc_audio_on)
 		return;
+	if (s_bt_quiet != s_bt_quiet_set) {	/* applied here: the amps' I2C and the jack stay on one thread */
+		extern void ayaneo_aw88166_quiet(int on);
+		s_bt_quiet_set = s_bt_quiet;
+		ayaneo_aw88166_quiet(s_bt_quiet_set);
+		if (s_jack_route)
+			jack_hp_vol_ramp_to(s_bt_quiet_set ? JACK_HP_IDX_MUTE : JACK_HP_IDX_CEIL);
+	}
 	now = gpt4_get_current_tick();
 	if ((unsigned)(now - s_jack_poll_tick) < JACK_POLL_TICKS)
 		return;
