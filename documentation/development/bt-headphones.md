@@ -57,7 +57,7 @@ Pairing and connecting (`oem bta:pair:N` new, `oem bta:conn[:N]` known):
 | 6 | Link Key Notification: stored on the card, newest first, four kept | Authentication Complete |
 | 7 | Set Connection Encryption | Encryption Change |
 | 8 | L2CAP Connection Request, PSM 0x19 (AVDTP) | Connection Response (pending, then success) |
-| 9 | Configuration Request (MTU 255 in) | Configuration Response; their Configuration Request: Response success (their MTU kept) |
+| 9 | Configuration Request (MTU 672 in, L2CAP's default; a pair of headphones refused 255 as "unacceptable parameters") | Configuration Response; their Configuration Request: Response success (their MTU kept) |
 | 10 | AVDTP DISCOVER | the end points: a free audio sink chosen |
 | 11 | GET_CAPABILITIES for each sink until one has SBC | |
 | 12 | SET_CONFIGURATION: 48 kHz, joint stereo, 16 blocks, 8 subbands, loudness, bitpool their min to min(their max, 51) | accept |

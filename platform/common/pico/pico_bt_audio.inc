@@ -18,7 +18,8 @@ extern int ayaneo_audio_take(short *dst, unsigned max);	/* pico_audio_stream.inc
 extern void ayaneo_audio_bt_quiet(int on);			/* ayaneo_audio.c */
 int pico_bt_service_start(void);				/* below in pico_bt.inc */
 
-#define BTA_MTU_IN	255		/* the most taken in one L2CAP frame (s_rx holds 300 bytes) */
+#define BTA_MTU_IN	672		/* the most taken in one L2CAP frame (s_l2in), L2CAP's default:
+					 * headphones refused 255 ("unacceptable parameters", 2026-12-08) */
 #define BTA_ACL_IN	290		/* the most taken in one ACL packet (Host Buffer Size) */
 #define BTA_SEID	1		/* our one stream end point: an SBC source */
 #define BTA_PSM_AVDTP	0x0019
@@ -276,7 +277,7 @@ static void bta_set_addr(void)
 struct l2ch { unsigned short lcid, rcid, rmtu; unsigned char st, cfg, ours; };	/* st: 0 free, 1 asked, 2 configuring, 3 open; cfg: 1 ours taken, 2 theirs answered */
 static struct l2ch s_ch[2] = { { 0x0040, 0, 672, 0, 0, 0 }, { 0x0041, 0, 672, 0, 0, 0 } };	/* 0 AVDTP signalling, 1 media */
 static unsigned char s_l2id;
-static unsigned char s_l2in[512];
+static unsigned char s_l2in[4 + BTA_MTU_IN];
 static unsigned s_l2have, s_l2want;
 static unsigned s_l2_tick;		/* a channel last asked for or configured: set-ups get 5 s */
 
@@ -444,8 +445,11 @@ static void l2_signal(const unsigned char *p, unsigned n)
 				break;
 			if ((d[4] | d[5] << 8) == 4)	/* pending: the answer follows */
 				break;
-			if (d[4] | d[5]) {
-				bt_log("bta: configuration refused (%u)", (unsigned)(d[4] | d[5] << 8));
+			if (d[4] | d[5]) {	/* the options they would take follow: their first 8 bytes */
+				bt_log("bta: configuration refused (%u) %02x %02x %02x %02x %02x %02x %02x %02x",
+				       (unsigned)(d[4] | d[5] << 8), len > 6 ? d[6] : 0, len > 7 ? d[7] : 0,
+				       len > 8 ? d[8] : 0, len > 9 ? d[9] : 0, len > 10 ? d[10] : 0,
+				       len > 11 ? d[11] : 0, len > 12 ? d[12] : 0, len > 13 ? d[13] : 0);
 				av_fail("channel not configured");
 				break;
 			}
@@ -1173,6 +1177,7 @@ static void bta_request(int q, int arg)
 	}
 	switch (q) {
 	case BQ_OFF:
+		bt_log("bta: off asked");
 		bta_drop();
 		s_bta_off_at = 1;
 		s_bta_off_tick = gpt4_get_current_tick();

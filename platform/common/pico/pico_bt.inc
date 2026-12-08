@@ -1846,6 +1846,7 @@ static int svc_thread(void *arg)
 	s_bta_own_svc = 0;
 	s_bq = BQ_NONE;				/* a request left over has no thread to take it */
 	if (s_bta_on) {				/* stopped from outside (the link screen, oem btsvc) */
+		bt_log("bta: service stopped from outside");
 		if (s_acl != 0xffff) {		/* Wi-Fi may keep the radio on: the headphones let go */
 			unsigned char d[] = { 0x01, 0x06, 0x04, 0x03, (unsigned char)s_acl,
 					      (unsigned char)(s_acl >> 8), 0x13 };
