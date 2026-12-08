@@ -26,6 +26,7 @@
 #include "pico_link_ui.h"
 #include "pico_i18n.h"
 #include "../../platform/common/pico/pico_link.h"
+#include "../../platform/common/pico/pico_bta.h"
 #include "../../platform/common/pico/pico_netplay.h"
 #include "../../platform/common/pico/pico_xfer.h"
 #include "fat_ro.h"
@@ -154,8 +155,12 @@ void lui_close(void)
 void lui_menu_enter(void)
 {
 	extern int pico_np_active(void);
+	struct pico_bta_info bi;
 	if (s_screen != LUI_CLOSED || pico_np_active())
 		return;
+	pico_bta_get(&bi);
+	if (bi.state != PBTA_S_OFF && bi.state != PBTA_S_FAILED)
+		return;				/* the headphones': only their Settings row turns it off */
 	s_bt_on = 1;				/* whoever left it on: off now */
 	bt_off();
 }
