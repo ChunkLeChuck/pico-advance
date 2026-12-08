@@ -18,8 +18,10 @@ extern int ayaneo_audio_take(short *dst, unsigned max);	/* pico_audio_stream.inc
 extern void ayaneo_audio_bt_quiet(int on);			/* ayaneo_audio.c */
 int pico_bt_service_start(void);				/* below in pico_bt.inc */
 
-#define BTA_MTU_IN	672		/* the most taken in one L2CAP frame (s_l2in), L2CAP's default:
-					 * headphones refused 255 ("unacceptable parameters", 2026-12-08) */
+#define BTA_MTU_IN	672		/* the MTU asked for, L2CAP's default: headphones refused 255
+					 * ("unacceptable parameters", 2026-12-08) */
+#define BTA_MTU_MAX	1021		/* the most taken in one L2CAP frame (s_l2in): a second ask
+					 * may go up to it when they refuse BTA_MTU_IN */
 #define BTA_ACL_IN	290		/* the most taken in one ACL packet (Host Buffer Size) */
 #define BTA_SEID	1		/* our one stream end point: an SBC source */
 #define BTA_PSM_AVDTP	0x0019
@@ -274,10 +276,10 @@ static void bta_set_addr(void)
 }
 
 /* ---- L2CAP ---- */
-struct l2ch { unsigned short lcid, rcid, rmtu; unsigned char st, cfg, ours; };	/* st: 0 free, 1 asked, 2 configuring, 3 open; cfg: 1 ours taken, 2 theirs answered */
+struct l2ch { unsigned short lcid, rcid, rmtu; unsigned char st, cfg, ours, again; };	/* st: 0 free, 1 asked, 2 configuring, 3 open; cfg: 1 ours taken, 2 theirs answered; again: our configuration asked a second time */
 static struct l2ch s_ch[2] = { { 0x0040, 0, 672, 0, 0, 0 }, { 0x0041, 0, 672, 0, 0, 0 } };	/* 0 AVDTP signalling, 1 media */
 static unsigned char s_l2id;
-static unsigned char s_l2in[4 + BTA_MTU_IN];
+static unsigned char s_l2in[4 + BTA_MTU_MAX];
 static unsigned s_l2have, s_l2want;
 static unsigned s_l2_tick;		/* a channel last asked for or configured: set-ups get 5 s */
 
@@ -326,11 +328,13 @@ static void l2_sig(unsigned code, unsigned id, const unsigned char *d, unsigned 
 	l2_send(0x0001, b, 4 + n);
 }
 
-static void l2_config(int i)
+/* our configuration of channel i: the MTU we take in (BTA_MTU_IN, or what they asked for) */
+static void l2_config(int i, unsigned mtu)
 {
 	unsigned char d[8] = { (unsigned char)s_ch[i].rcid, (unsigned char)(s_ch[i].rcid >> 8), 0, 0,
-			       0x01, 0x02, BTA_MTU_IN & 0xff, BTA_MTU_IN >> 8 };
+			       0x01, 0x02, (unsigned char)mtu, (unsigned char)(mtu >> 8) };
 	s_ch[i].st = 2;
+	s_ch[i].again = mtu != BTA_MTU_IN;
 	s_l2_tick = gpt4_get_current_tick();
 	l2_sig(0x04, l2_next_id(), d, sizeof d);
 }
@@ -402,7 +406,7 @@ static void l2_signal(const unsigned char *p, unsigned n)
 			r[1] = (unsigned char)(s_ch[i].lcid >> 8);
 			r[4] = 0;
 			l2_sig(0x03, id, r, 8);
-			l2_config(i);
+			l2_config(i, BTA_MTU_IN);
 			break;
 		}
 		case 0x03: {			/* Connection Response: their CID, ours, result */
@@ -417,7 +421,7 @@ static void l2_signal(const unsigned char *p, unsigned n)
 				break;
 			}
 			s_ch[i].rcid = (unsigned short)(d[0] | d[1] << 8);
-			l2_config(i);
+			l2_config(i, BTA_MTU_IN);
 			break;
 		}
 		case 0x04: {			/* Configuration Request: our CID, flags, options */
@@ -446,10 +450,18 @@ static void l2_signal(const unsigned char *p, unsigned n)
 			if ((d[4] | d[5] << 8) == 4)	/* pending: the answer follows */
 				break;
 			if (d[4] | d[5]) {	/* the options they would take follow: their first 8 bytes */
+				unsigned k, want = 0;
 				bt_log("bta: configuration refused (%u) %02x %02x %02x %02x %02x %02x %02x %02x",
 				       (unsigned)(d[4] | d[5] << 8), len > 6 ? d[6] : 0, len > 7 ? d[7] : 0,
 				       len > 8 ? d[8] : 0, len > 9 ? d[9] : 0, len > 10 ? d[10] : 0,
 				       len > 11 ? d[11] : 0, len > 12 ? d[12] : 0, len > 13 ? d[13] : 0);
+				for (k = 6; k + 2 <= len && k + 2 + d[k + 1] <= len; k += 2u + d[k + 1])
+					if ((d[k] & 0x7f) == 0x01 && d[k + 1] == 2)
+						want = (unsigned)(d[k + 2] | d[k + 3] << 8);
+				if ((d[4] | d[5] << 8) == 1 && !s_ch[i].again && want > BTA_MTU_IN && want <= BTA_MTU_MAX) {
+					l2_config(i, want);	/* once more, with the MTU they named */
+					break;
+				}
 				av_fail("channel not configured");
 				break;
 			}
