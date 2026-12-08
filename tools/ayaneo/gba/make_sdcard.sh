@@ -48,7 +48,7 @@ echo ">> Building the SD card template (out/sdcard)"
 CORE_ARGS=()
 CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico gambatte-pico:gambatte-pico snes9x-pico:snes9x-pico
 	    armsnes-pico:armSNES-pico genesis-plus-gx-pico:genesis-plus-gx-pico armnes-pico:armNES-pico"
-# pure-advance's LK (PA_SLOT=1) plays only GBA games: only the two GBA cores
+# Pico Advance's LK (PA_SLOT=1) plays only GBA games: only the two GBA cores
 [ "${PA_SLOT:-}" = 1 ] && CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico"
 for spec in $CORE_SPECS; do
 	name="${spec%%:*}"; dir="${spec#*:}"
@@ -91,7 +91,7 @@ for spec in $CORE_SPECS; do
 	fi
 done
 # RetroAchievements (cores/ra-pico): in this tree, not a submodule; built from its sources each time
-# (libretro.h comes from cores/armNES-pico, fetched above; pure-advance fetches it only for this)
+# (libretro.h comes from cores/armNES-pico, fetched above; Pico Advance fetches it only for this)
 if [ "${PA_SLOT:-}" = 1 ] && [ -z "$CORE_REPOS" ] && [ ! -d "$ROOT/cores/armNES-pico/upstream/armulators" ]; then
 	echo "   fetching cores/armNES-pico (libretro.h for ra-pico)"
 	git -C "$ROOT" submodule update --init --recursive -- cores/armNES-pico ||
@@ -132,7 +132,7 @@ for v in $CONNSYS_SETS; do
 done
 (cd tools/release/connsys && sha256sum -c --quiet SHA256SUMS) || { echo "!! the connsys firmware does not match SHA256SUMS" >&2; exit 1; }
 
-# pure-advance has no cheats: no packs on its card (to the "fi" after them)
+# Pico Advance has no cheats: no packs on its card (to the "fi" after them)
 if [ "${PA_SLOT:-}" != 1 ]; then
 # The cheat packs (gammaos/cheats/<system>.gcd, and their licence under licences/cheats): made from
 # libretro-database at the commit tools/cheats/build_cheats.py pins, fetched once into
@@ -144,24 +144,24 @@ fi   # PA_SLOT != 1
 
 # A theme with a menu of its own (a 'layout' file in its folder) brings its card packs, one per
 # screen it was drawn for: the Current theme's are built from tools/ayaneo/pico_current. 960x640
-# is the Konkr Pocket Advance's screen, 1280x960 the Pocket Air Mini's. pure-advance's card
+# is the Konkr Pocket Advance's screen, 1280x960 the Pocket Air Mini's. Pico Advance's card
 # (PA_SLOT=1) is the KPA's alone.
 SIZES="960x640 1280x960"
 [ "${PA_SLOT:-}" = 1 ] && SIZES=960x640
 if [ -f "$THEMES_DIR/current/layout" ]; then
 	echo ">> Building the Current theme's packs"
 	for size in $SIZES; do
-		# pure-advance's LK (PA_SLOT=1, from build_konkr_kpa.sh; the KPA's screen): the cart shelf's
-		# art and sounds, slot's (tools/pure_advance/slot). The other 960x640 LKs have no shelf.
+		# Pico Advance's LK (PA_SLOT=1, from build_konkr_kpa.sh; the KPA's screen): the cart shelf's
+		# art and sounds, slot's (tools/pico_advance/slot). The other 960x640 LKs have no shelf.
 		SLOT_ARGS=()
-		[ "$size" = 960x640 ] && [ "${PA_SLOT:-}" = 1 ] && SLOT_ARGS=(--slot tools/pure_advance/slot)
+		[ "$size" = 960x640 ] && [ "${PA_SLOT:-}" = 1 ] && SLOT_ARGS=(--slot tools/pico_advance/slot)
 		python3 tools/ayaneo/pico_current/build_pack.py "$size" "out/sdcard/gammaos/current-$size.pack" \
 			--igm "out/sdcard/gammaos/current-igm-$size.pack" \
 			"${THEME_ARGS[@]}" "${SLOT_ARGS[@]}" || exit 1
 	done
 	if [ "${PA_SLOT:-}" = 1 ]; then	# slot's art and sounds ship with their licence
 		mkdir -p out/sdcard/licences/slot
-		cp tools/pure_advance/slot/COPYING tools/pure_advance/slot/README.md out/sdcard/licences/slot/ || exit 1
+		cp tools/pico_advance/slot/COPYING tools/pico_advance/slot/README.md out/sdcard/licences/slot/ || exit 1
 	fi
 fi
 # Game names in any script: the glyphs past the menu fonts' own, drawn once at a master size that the
@@ -171,7 +171,7 @@ python3 tools/ayaneo/pico_current/build_names.py out/sdcard/gammaos/names.pack |
 # The menus' languages: a pack per language and screen, its words and the glyphs the fonts lack
 # (tools/ayaneo/pico_current/i18n). Any theme reads them; English needs none. The Classic themes'
 # letters go only to the Konkr screen: the Pocket Air Mini's LK has no Classic themes (emu/pico.mk).
-# pure-advance is in English only (pico_i18n.c): no language packs.
+# Pico Advance is in English only (pico_i18n.c): no language packs.
 if [ "${PA_SLOT:-}" != 1 ]; then
 echo ">> Building the language packs"
 for size in 960x640 1280x960; do

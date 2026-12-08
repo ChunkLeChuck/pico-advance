@@ -108,8 +108,8 @@ void nui_set_roms(fat_vol *vol, const gba_rom_entry *roms, int nrom)
 	if (vol != s_vol && vol) netsvc_saved_load(vol);	/* the card's saved networks, once per card */
 	/* Wi-Fi on at the last use: on again (once per power on), two seconds after the menu is up
 	 * so its start never holds the menu's first frames; a saved network in range is joined */
-#if defined(PURE_ADVANCE)
-	resumed = 1;   /* pure-advance: Wi-Fi is off at every power on, online only when the player turns it on */
+#if defined(PICO_ADVANCE)
+	resumed = 1;   /* Pico Advance: Wi-Fi is off at every power on, online only when the player turns it on */
 #endif
 	if (vol && !resumed) {
 		struct netsvc_status ns;

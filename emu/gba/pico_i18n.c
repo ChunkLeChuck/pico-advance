@@ -61,7 +61,7 @@ const char *pico_lang_name(int lang) { return k_name[lang >= 0 && lang < LANG_N 
 volatile int g_dbg_lang = -1;		/* oem showlang: a language until power off, the setting kept */
 int  pico_lang(void)
 {
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	return LANG_EN;   /* English only: no Language row, and the cart-label font is ASCII. A language
 			   * GammaOS Pico saved on the card is not used */
 #endif

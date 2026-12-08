@@ -32,7 +32,7 @@ elif os.environ.get("PA_BREAK"):
     ml.cut = lambda name, ext: name if name == "Game.gba" else real_cut(name, ext)
 
 
-def label_numpy(scan):   # the method of the numpy version (git log -S to_565 tools/pure_advance)
+def label_numpy(scan):   # the method of the numpy version (git log -S to_565)
     LW, LH = ml.LW, ml.LH
     im = Image.open(io.BytesIO(scan)).convert("RGBA")
     flat = Image.new("RGBA", im.size, (0, 0, 0, 255))

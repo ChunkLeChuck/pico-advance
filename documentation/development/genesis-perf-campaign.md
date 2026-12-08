@@ -44,7 +44,7 @@ just an XOR-RLE reconstruction of the target state in the ring scratch (NO core 
 (~1 load + 1 run ~= 8.4ms @1400, ~11.8ms @999), so 6x - and beyond - fits one vsync at ANY clock. No clock
 boost, no video ring, no cap needed. Reverse audio = the target frame reversed (one frame ~= one present of
 samples, no ring under/overrun; normal-pitch reverse). This should give a solid 6x at every tier. VERIFY on
-device when the user can hold rewind (oem gen-rw will then show load/run once, ~8ms total). Forward play +
+device when someone can hold rewind (oem gen-rw will then show load/run once, ~8ms total). Forward play +
 run-ahead unchanged. This likely SOLVES the 6x goal on the rewind side; keep pushing frame(emulate) down for
 forward/FF/run-ahead headroom.
 
@@ -127,7 +127,7 @@ frame-emulate is ~2x cheaper (less accurate/faster core) AND it runs at 1800.
 - Considered a 2-pixel-per-store widening of remap_line (`*dst++ = pixel[*src++]`): byte-identical + safe
   (PIXEL_OUT_T=uint16, width even, dst 4-aligned) but the remap is memory/gather-bound so the gain is
   marginal, and it is the video OUTPUT stage (any bug corrupts ALL games) which cannot be pixel-validated
-  headlessly - NOT worth flashing to an AFK device for a marginal gain. Deferred (would need the user to
+  headlessly - NOT worth flashing to an AFK device for a marginal gain. Deferred (would need someone to
   eyeball colours).
 - frame still 5647us (render 2828 / cpu 2821). Cheap compiler/config levers exhausted; further frame cuts
   need hand code-level work on the VDP tile render or 68k core (high effort, needs live visual verification).

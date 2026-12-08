@@ -1,12 +1,12 @@
-# pure-advance: the cart shelf
+# Pico Advance: the cart shelf
 
-The home screen of pure-advance is a shelf of GBA carts on a wooden table, after slot
-(github.com/slot-cfw/slot). L1 and R1, or the D-pad's left and right, roll the carts; the blue top button drops the focused cart
+The home screen of Pico Advance is a shelf of GBA carts on a wooden table, after slot
+(github.com/slot-cfw/slot). L1 and R1, or the D-pad's left and right, roll the carts; the top button drops the focused cart
 into the slot at the bottom of the screen with slot's click, and the game starts. Leaving a game brings the
 cart back up out of the slot.
 
-Our code is our own. From slot we take its art and its two cart sounds (GPL-3.0, shipped as
-separate files in the card's menu pack, see `tools/pure_advance/slot/`), and the numbers that
+The code is new. From slot it takes only the art and the two cart sounds (GPL-3.0, shipped as
+separate files in the card's menu pack, see `tools/pico_advance/slot/`), and the numbers that
 make it feel the same: sizes, positions, timings.
 
 ## Layout
@@ -68,7 +68,7 @@ The shelf wraps round: after the last game comes the first.
 | Empty card | | the empty slot and "No games on the card" |
 
 Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC by
-`tools/pure_advance/make_labels.py` (or its window, `labels_app.py`, built by CI into
+`tools/pico_advance/make_labels.py` (or its window, `labels_app.py`, built by CI into
 PicoAdvanceLabels for Windows, macOS and Linux) from the label scans on slot's art server. It can
 copy the games to the card first.
 A cart without one shows its name on a plain label. Art of another shape (a 224 x 224 cover) is

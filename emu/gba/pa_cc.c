@@ -1,6 +1,6 @@
-/* pure-advance: the GBA screen's colour in 24 bits.
+/* Pico Advance: the GBA screen's colour in 24 bits.
  *
- * Pokefan531's measured LCD profiles (emu/gba/pa_cc_lut.c, made by tools/pure_advance/gen_cc_lut.py):
+ * Pokefan531's measured LCD profiles (emu/gba/pa_cc_lut.c, made by tools/pico_advance/gen_cc_lut.py):
  * the GBA SP AGS-101 (the default) and the GBA AGB-001. The persisted colour setting picks one
  * (ayaneo_get_color_correct: 0 = AGS-101, 1 = AGB-001; there is no uncorrected choice).
  *

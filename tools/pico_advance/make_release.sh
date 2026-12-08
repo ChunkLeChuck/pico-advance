@@ -2,11 +2,11 @@
 # Pack the Pico Advance release from what ./build_konkr_kpa.sh made (out/lk_a_kpa_signed.img and the
 # card template out/sdcard). Run from the tree root after that build; CI runs it on every push.
 #
-#   tools/pure_advance/make_release.sh [version]     (default: the VERSION file's)
+#   tools/pico_advance/make_release.sh [version]     (default: the VERSION file's)
 #
 # Output in out/release/:
 #   pico-advance-<version>-flash.zip    SP Flash Tool v5: the Pico Advance LK to lk_a, and the stock
-#                                       LK to lk_a to go back (README.txt says how)
+#                                       LK to lk_a to go back; flash.bat runs it (README.txt says how)
 #   pico-advance-<version>-sdcard.zip   the microSD card's files, with the licences
 #   SHA256SUMS
 # The zips have sorted entries and fixed times (det_zip.py): they differ only where the files do.
@@ -44,7 +44,8 @@ for which in pico-advance stock; do
 	cp "$STOCK/$PRELOADER" "$F/$which/"
 	python3 tools/release/lk_scatter.py "$STOCK/$SCATTER" "$F/$which/$SCATTER" $img lk_a
 done
-sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pure_advance/README_flash.txt > "$F/README.txt"
+sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pico_advance/README_flash.txt > "$F/README.txt"
+sed "s/@VERSION@/$VER/; s/\r\$//; s/\$/\r/" tools/pico_advance/flash.bat > "$F/flash.bat"   # cmd needs CRLF
 (cd "$F" && find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||' | xargs sha256sum > SHA256SUMS)
 
 echo ">> card package"
@@ -62,13 +63,13 @@ mkdir -p "$d"
 cp cores/ra-pico/README.md "$d/README.md"
 cp gcc/COPYING "$d/COPYING"
 cp cores/ra-pico/rcheevos/LICENSE "$d/rcheevos-LICENSE"
-printf 'Built from cores/ra-pico of https://github.com/ChunkLeChuck/pure-advance at commit %s.\n' "$COMMIT" > "$d/SOURCE.txt"
+printf 'Built from cores/ra-pico of https://github.com/ChunkLeChuck/pico-advance at commit %s.\n' "$COMMIT" > "$d/SOURCE.txt"
 mkdir -p "$S/licences/connsys"   # the Wi-Fi chip's firmware: the chip maker's, unchanged
 cp tools/release/connsys/README.md "$S/licences/connsys/README.md"
 mkdir -p "$S/licences/fonts"   # the menu's fonts and the game names' glyphs are drawn from them
 cp tools/ayaneo/pico_current/art/fonts/OFL.txt "$S/licences/fonts/Inter-OFL.txt"
 cp tools/ayaneo/pico_current/art/fonts/OFL-Noto.txt "$S/licences/fonts/Noto-OFL.txt"
-sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pure_advance/README_sdcard.txt > "$S/README.txt"
+sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pico_advance/README_sdcard.txt > "$S/README.txt"
 
 python3 tools/release/det_zip.py "$F" "$R/pico-advance-$VER-flash.zip"
 python3 tools/release/det_zip.py "$S" "$R/pico-advance-$VER-sdcard.zip"

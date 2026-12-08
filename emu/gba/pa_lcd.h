@@ -1,4 +1,4 @@
-/* pure-advance: the GBA screen's grid and ghosting (pa_lcd.c), after endrift's AGB-001 and AGS-001 */
+/* Pico Advance: the GBA screen's grid and ghosting (pa_lcd.c), after endrift's AGB-001 and AGS-001 */
 #ifndef PA_LCD_H
 #define PA_LCD_H
 

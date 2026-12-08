@@ -144,7 +144,7 @@ Base emulation is 95 fps at 1400 (10.5 ms/frame); run-ahead pf=1 = 2 emulations 
 ideal, 37 measured. To hit 60 with pf=1 you need ~120 fps base = a much faster core. Capped
 1800 no-run-ahead play verified STABLE (snes-launch:300 exit=5, hz=60088).
 
-RUN-AHEAD FINDING (root cause of "poor at all clocks" + the GBA FAULT the user saw):
+RUN-AHEAD FINDING (root cause of "poor at all clocks" + the GBA FAULT seen on device):
 - Uncapped FPS at 1800 MHz: ra=1 -> 47, ra=2 -> 34, ra=3 -> 27. Each depth adds a FULL extra
   emulation/frame; snes9x is heavy, so run-ahead cannot reach 60 fps at any safe clock. Serialize
   overhead is small (~1.3 ms) - it's the extra emulations, i.e. compute-bound.
@@ -156,7 +156,7 @@ RUN-AHEAD FINDING (root cause of "poor at all clocks" + the GBA FAULT the user s
 - FIXES: run-ahead tiers clamped to the stable 1400 MHz (s_snes_ra_opp = {1800,1400,1400,1400};
   Off=1800 capped play, any run-ahead tier=1400) so enabling it can no longer crash. The headless
   bench also pins 1400. Normal capped play stays at 1800 (CPU idles ~40%/frame, stable).
-- OPEN DECISION for the user: run-ahead at stable 1400 is safe but well under 60 fps (choppy).
+- OPEN DECISION: run-ahead at stable 1400 is safe but well under 60 fps (choppy).
   To get fast AND stable run-ahead needs either a lighter core (snes9x2010) or a Vproc bump
   (PMIC over-volt, risky). Recommend evaluating snes9x2010; otherwise keep run-ahead off.
 
@@ -290,7 +290,7 @@ depth 3 for 600 frames keeps peak arena usage FLAT at 20.2 MB = baseline. Note: 
 is heavy (4 emulations + 2 serializes/frame) - stable but slow; use Balanced/Responsive on
 demanding games.
 
-STRETCH aspect option added (user request): a 5th Aspect Ratio choice that fills the whole
+STRETCH aspect option added: a 5th Aspect Ratio choice that fills the whole
 1280x960 panel, no bars. Display scaler is now 2D source-driven (Bresenham on both axes) so
 it handles fractional vertical (224->960); normal modes keep integer vertical for clean
 scanlines. Persisted with the other aspect picks.
@@ -345,7 +345,7 @@ pending user confirmation that stutter persists after the readout fix.
 Confirmed on device (`oem snes-launch:600` + `oem diag`, SMW): `nz=835` non-black,
 `chg=251` frames animating, `aud=319798` audio sample-pairs / 600 frames = 533/frame x
 60 fps ~= 31980 Hz (matches the ~32040 Hz SPC rate) => audio path is live, `pitch=2048`.
-User confirmed frames drawing on the panel. Perf: snes9x mainline is heavy on the A55, so
+Frames confirmed drawing on the panel. Perf: snes9x mainline is heavy on the A55, so
 the SNES session now raises the ARM PLL to >=1400 MHz (restored on exit); if still slow,
 next options are 1600 MHz or the faster snes9x2010 fork.
 
@@ -434,7 +434,7 @@ the core's av_info rate; clock recovery absorbs the ~0.02% residual. NEEDS on-de
 AUDIO: done (first cut). snes9x outputs stereo s16 at its native ~32040 Hz; new
 `ayaneo_snes_audio_submit` (ayaneo_audio.c) linear-interp UPSAMPLES that to the 48 kHz AFE
 ring (the GBA path box-DECIMATES 65536->48000; SNES needs the other direction), src rate
-from av_info. Video stays 60.0988 Hz-mastered (per user), so audio uses an emergency
+from av_info. Video stays 60.0988 Hz-mastered, so audio uses an emergency
 write-cursor snap near under/overrun rather than audio-mastered pacing; a fine-trim clock
 recovery like the GBA path can be added later if the periodic snap is audible. Wired in
 snes_sd_run.c (ayaneo_gbc_audio_init + reset at session start, submit each frame). lk_a-only.
@@ -555,7 +555,7 @@ at any safe clock; 1800MHz browns out under 100% duty). The only structural leve
 no-audio/video throwaway-frame path (set_ra_noav): skip DSP audio on the pf look-ahead runs
 (safe because state_load rewinds the DSP timeline anyway; committed audio already submitted
 before look-ahead). Prior attempt crashed at 1400 and was reverted for a throwaway-path bug;
-re-fixing it is a BLOB change requiring on-device crash-testing, deferred until the user is
+re-fixing it is a BLOB change requiring on-device crash-testing, deferred until someone is
 present (a crash browns the core and needs a manual reboot).
 
 ### RSZ hardware-scaling status (experimental, default OFF, flag-gated `oem snes-rsz:1`)

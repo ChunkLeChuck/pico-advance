@@ -1,4 +1,4 @@
-/* pure-advance: the GBA screen's colour in 24 bits (pa_cc.c) */
+/* Pico Advance: the GBA screen's colour in 24 bits (pa_cc.c) */
 #ifndef PA_CC_H
 #define PA_CC_H
 

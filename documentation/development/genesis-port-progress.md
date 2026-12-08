@@ -127,7 +127,7 @@ port for the recipe. Mirrors the emu/snes9x/ file set (both are libretro cores).
         The earlier memcpy row-replicate blit change (commit 459a439) is a valid micro-opt but was NOT the
         cause. NOTE: the snes9x + snes paths (mt_disp_drv.c ~1935/1944) may carry the SAME double-wait - the
         perf audit workflow is checking; fix there too if confirmed.
-  - [~] EXTREME PERF PASS + HOTKEY CONSISTENCY (user requested, IN PROGRESS). Audit workflow wf_3dae1c0c-e2f
+  - [~] EXTREME PERF PASS + HOTKEY CONSISTENCY (IN PROGRESS). Audit
         DONE; prioritized plan being implemented:
         PERF: [x] Genesis clock 1400->1800 @ pf=0 (s_gen_ra_opp={1800,1800,2000,2000}) - biggest lever.
               [ ] GBA/GBC Pixel blit -> memcpy row-replicate (mt_disp_drv.c ~1204, mirror Genesis:2017).
@@ -137,7 +137,7 @@ port for the recipe. Mirrors the emu/snes9x/ file set (both are libretro cores).
               [ ] (deferred) Rewind capture stride N=2-3: behavior-changing (rewind granularity); hold.
               [x] FAST_SAVESTATES bit4: NOT APPLICABLE - verified this vendored GPGX uses fast_savestates ONLY
                   to gate save/restore_sound_buffer in libretro.c; it does NOT skip a system_reset memset (the
-                  runahead agent assumed upstream behavior). Enabling it would ADD sound-buffer copies. SKIPPED.
+                  earlier plan assumed upstream behavior). Enabling it would ADD sound-buffer copies. SKIPPED.
               [~] hq_fm/hq_psg: KEEP ON (audio quality); blip_buf/psg -O2 deferred (small win, needs boot_b reflash).
               [ ] (opt) run-ahead reuse rewind s_prev instead of 2nd state_save: medium/medium, deferred.
         HOTKEYS (canonical = GBA scheme; renderer kind 0=none/1=vol/2=bright):
@@ -147,7 +147,7 @@ port for the recipe. Mirrors the emu/snes9x/ file set (both are libretro cores).
               [x] H4 Genesis menu bright/vol deferred-persist (genesis_settings_touch/tick/flush).
               [x] H5 power key in-game -> save+suspend+flush+mt_power_off now in Genesis, GBC-SD, SNES (was GBA-only).
               [x] H6 Genesis soft-reset SELECT+START+L+R.
-        GENESIS MENU (user requests): [x] Region (Auto/USA/Europe/Japan, live via region_detect);
+        GENESIS MENU: [x] Region (Auto/USA/Europe/Japan, live via region_detect);
               [x] Refresh Rate readout (ayaneo_dsi_refresh_milli from live vfp; groundwork for LCM refresh switch).
   - [x] Genesis per-core settings PERSIST across reboot: aspect/filter/region/slot packed into the shared
         settings blob b+24 free bits (10-17) via ayaneo_get/set_gen_aspect/filter/region/slot (ayaneo_audio.c,

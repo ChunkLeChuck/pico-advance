@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The cart shelf's labels (documentation/pure-advance-shelf.md): one .ART per GBA game, made on the PC.
+"""The cart shelf's labels (documentation/pico-advance-shelf.md): one .ART per GBA game, made on the PC.
 
     make_labels.py <games folder, game or SD card> <download cache dir> [--copy-to <SD card>]
                    [--base "<game name>=<CRC32>"]... [--force]

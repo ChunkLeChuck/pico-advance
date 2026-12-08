@@ -1619,8 +1619,8 @@ void pico_ra_core_ready(const void *rom, unsigned rom_size, const struct pico_co
 		copy_n(c->line, sizeof c->line, "Start the game again");
 	}
 	s_live_net = s_session_online && s_game_seen;
-#if defined(PURE_ADVANCE)
-	/* pure-advance: nothing on the network while a game plays (no cost to it, and no wait for the
+#if defined(PICO_ADVANCE)
+	/* Pico Advance: nothing on the network while a game plays (no cost to it, and no wait for the
 	 * badges before it): its unlocks wait on the card and go out from the shelf, the badges too */
 	s_live_net = 0;
 #endif

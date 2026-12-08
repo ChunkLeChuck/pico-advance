@@ -26,12 +26,12 @@ DEFINES += KONKR_KPA
 # a unique fastboot / androidboot serial from the SoC efuse key (devinfo 12/13) instead of the
 # shared default 0123456789ABCDEF (the stock LK shipped the default too)
 DEFINES += CONFIG_MTK_USB_UNIQUE_SERIAL
-# pure-advance: the GBA-only console. Its in-game menu is one page
+# Pico Advance: the GBA-only console. Its in-game menu is one page
 # (emu/gba/gba_driver.c k_gba_igm_rows, emu/gba/pico_current.c).
-DEFINES += PURE_ADVANCE
+DEFINES += PICO_ADVANCE
 # for emu/pico.mk and platform/mt6785/rules.mk: no other consoles, Classic theme, cheats or box art
 # scraper in this LK
-PURE_ADVANCE := yes
+PICO_ADVANCE := yes
 # the screen recorder for the project page's clips (emu/gba/pico_rec.c, oem rec): a test build
 # only (PICO_REC=yes ./build_konkr_kpa.sh), never a release
 PICO_REC ?= no

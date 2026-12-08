@@ -18,8 +18,8 @@ Pack: ["SNSZ"][u32 raw length][u32 compressed length][raw deflate of]:
   type 2   alpha mask: u8 alpha[w*h] (drawn in a colour)
   type 3   font: see write_font
   type 4   text: UTF-8, no terminator
-  type 5   sound: s16 little-endian mono at 48 kHz (pure-advance's cart sounds)
-  an image with flags & 2 is u8 R, G, B[w*h], opaque (pure-advance's table)
+  type 5   sound: s16 little-endian mono at 48 kHz (Pico Advance's cart sounds)
+  an image with flags & 2 is u8 R, G, B[w*h], opaque (Pico Advance's table)
 Offsets are from the start of the raw pack and 4-byte aligned.
 """
 import argparse, os, struct, sys, zlib
@@ -28,7 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 import fontsrc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "pure_advance"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "pico_advance"))
 import cart_shells   # noqa: E402  (the label program's shell table)
 ART = os.path.join(HERE, "art")
 SYSTEMS = ["gb", "gbc", "gba", "snes", "genesis", "sms", "gg", "sg", "nes"]
@@ -200,7 +200,7 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--theme", dest="themes", action="append", default=[])
     ap.add_argument("--igm", help="also write the in-game menu's pack here")
-    ap.add_argument("--slot", help="pure-advance's cart shelf: slot's art and sounds (tools/pure_advance/slot)")
+    ap.add_argument("--slot", help="Pico Advance's cart shelf: slot's art and sounds (tools/pico_advance/slot)")
     a = ap.parse_args()
     W, H = (int(v) for v in a.size.lower().split("x"))
     s = H / 720.0                       # px per design unit
@@ -263,7 +263,7 @@ def main():
         igm_pack(a.igm, W, H, u)
 
 
-# pure-advance's cart shelf (documentation/pure-advance-shelf.md, emu/gba/pa_shelf.h): slot's art,
+# Pico Advance's cart shelf (documentation/pico-advance-shelf.md, emu/gba/pa_shelf.h): slot's art,
 # drawn for a 720 x 480 screen, scaled by H / 480 for this 3:2 one
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
 

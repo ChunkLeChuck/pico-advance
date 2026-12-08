@@ -11,7 +11,7 @@ They are under the GNU General Public License version 3 (COPYING), unchanged.
   out. Raw signed 16-bit little-endian mono, 48 kHz.
 
 `tools/ayaneo/pico_current/build_pack.py --slot` scales them to the screen and puts them in the
-Current theme's card pack, the cart shell once in each colour of `tools/pure_advance/cart_shells.py`
+Current theme's card pack, the cart shell once in each colour of `tools/pico_advance/cart_shells.py`
 (the games and colours of slot's `crates/slot-ui/src/shell.rs`), a data file the menu reads from the SD card. They are not built into
 the LK. The shelf's code (`emu/gba/pa_shelf.h` and the shelf in `emu/gba/pico_current.c`) is
-pure-advance's own.
+Pico Advance's own.

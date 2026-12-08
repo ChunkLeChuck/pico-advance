@@ -309,7 +309,7 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 			   g_dbg_bt_retime, g_dbg_bt_boxart); }
 		fastboot_info(lbuf);
 	}
-#if !defined(PURE_ADVANCE)   /* no SNES in pure-advance's LK (to the snes-disp line) */
+#if !defined(PICO_ADVANCE)   /* no SNES in Pico Advance's LK (to the snes-disp line) */
 	{
 		/* last SNES session: how far it got + why it exited. */
 		extern volatile unsigned g_snes_dbg_stage, g_snes_dbg_romsz, g_snes_dbg_loadrc;
@@ -354,7 +354,7 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 	}
 #endif
 	{
-#if !defined(PURE_ADVANCE)
+#if !defined(PICO_ADVANCE)
 		extern volatile unsigned g_snes_dbg_benchfps, g_snes_show_us;
 		extern volatile int g_snes_dbg_ra, g_snes_stretch;
 		extern unsigned int ayaneo_get_cpu_mhz(void);
@@ -1306,7 +1306,7 @@ static void cmd_faultregs(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	{
 		extern void heap_get_info(unsigned long *free_total, unsigned long *largest);
-#if defined(PURE_ADVANCE)   /* no SNES in pure-advance's LK */
+#if defined(PICO_ADVANCE)   /* no SNES in Pico Advance's LK */
 		const unsigned g_snes_dbg_nothread = 0;
 #else
 		extern volatile unsigned g_snes_dbg_nothread;
@@ -3093,7 +3093,7 @@ static void cmd_ff(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	snprintf(lbuf, sizeof lbuf, "ff: frames=%u misses=%u margin=%uus", g_dbg_ff_frames, g_dbg_ff_misses, g_dbg_ff_margin_us);
 	fastboot_info(lbuf);
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	snprintf(lbuf, sizeof lbuf, "ff: GBA skip=%uus rend=%uus", g_dbg_ff_skip_us, g_dbg_ff_rend_us);
 #else
 	{ extern volatile unsigned g_gen_dbg_frames;
@@ -3211,7 +3211,7 @@ static void cmd_motion(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	snprintf(lbuf, sizeof lbuf, "core dev=%x save=%d st=%d tilt=%03x,%03x gyro=%x", o[0], o[1], o[2], o[3], o[4], o[5]);
 	fastboot_info(lbuf);
-#if !defined(PURE_ADVANCE)   /* no GB/GBC in pure-advance's LK */
+#if !defined(PICO_ADVANCE)   /* no GB/GBC in Pico Advance's LK */
 	{
 		extern volatile unsigned int g_dbg_gbc_motion_n;
 		extern volatile int g_dbg_gbc_motion_v[3];
@@ -3324,7 +3324,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem trigscan", cmd_trigscan, 1, 0);
 	fastboot_register("oem joytest", cmd_joytest, 1, 0);
 	fastboot_register("oem cardcores", cmd_cores, 1, 0);
-#if !defined(PURE_ADVANCE)   /* the other consoles: not in pure-advance's LK (emu/pico.mk) */
+#if !defined(PICO_ADVANCE)   /* the other consoles: not in Pico Advance's LK (emu/pico.mk) */
 	fastboot_register("oem gen-rw", cmd_gen_rw, 1, 0);
 	fastboot_register("oem gen-bench", cmd_gen_bench, 1, 0);
 	fastboot_register("oem snes-launch", cmd_snes_launch, 1, 0);
@@ -3354,7 +3354,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem sd-check", cmd_sd_check, 1, 0);
 	fastboot_register("oem showcolour", cmd_showcolour, 1, 0);
 	fastboot_register("oem showlang", cmd_showlang, 1, 0);
-#if !defined(PURE_ADVANCE)
+#if !defined(PICO_ADVANCE)
 	fastboot_register("oem copt", cmd_coreopt, 1, 0);
 #endif	/* not "coreopt": "oem core" would take it */
 	fastboot_register("oem animslow", cmd_animslow, 1, 0);
@@ -3381,7 +3381,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem palate", cmd_palate, 1, 0);
 #endif
 	fastboot_register("oem memstage", cmd_memstage, 1, 0);
-#if !defined(PURE_ADVANCE)
+#if !defined(PICO_ADVANCE)
 	fastboot_register("oem gbcpace", cmd_gbcpace, 1, 0);
 	fastboot_register("oem gencommit", cmd_gencommit, 1, 0);
 #endif
@@ -3398,7 +3398,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem extcsd", cmd_extcsd, 1, 0);
 	fastboot_register("oem plwrite", cmd_plwrite, 1, 0);
 	fastboot_register("oem gbabench", cmd_corebench, 1, 0);
-#if !defined(PURE_ADVANCE)
+#if !defined(PICO_ADVANCE)
 	fastboot_register("oem gnp", cmd_gnp, 1, 0);           /* the in-game Netplay page: h, j, l */
 #endif
 	fastboot_register("oem odcap", cmd_odcap, 1, 0);         /* prev-indexed rising curve: kuphi,kuplo,gam */
@@ -3424,7 +3424,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem threads", cmd_threads, 1, 0);
 	fastboot_register("oem rnd", cmd_rnd, 1, 0);
 	fastboot_register("oem cheevos", cmd_cheevos, 1, 0);
-#if !defined(PURE_ADVANCE)
+#if !defined(PICO_ADVANCE)
 	fastboot_register("oem cheats", cmd_cheats, 1, 0);
 #endif
 	fastboot_register("oem input", cmd_input, 1, 0);
@@ -3449,7 +3449,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem mode", cmd_mode, 1, 0);
 	fastboot_register("oem echo:", cmd_echo, 1, 0);         /* host resync: the token back */
 	fastboot_register("oem launch:", cmd_launch, 1, 0);     /* a game by console and name */
-#if !defined(PURE_ADVANCE)
+#if !defined(PICO_ADVANCE)
 	fastboot_register("oem nes", cmd_nes, 1, 0);            /* the NES session: core, game, picture, sound */          /* bootloader vs emulator channel, menu/game state */
 #endif
 	fastboot_register("oem vfp:", cmd_vfp, 1, 0);           /* set the DSI vertical front porch live */

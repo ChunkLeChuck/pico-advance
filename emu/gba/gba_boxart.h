@@ -20,7 +20,7 @@ int gba_boxart_decode(const unsigned char *art, unsigned art_len,
 		      unsigned short *out_w, unsigned short *out_h);
 
 /*
- * The cart shell a label names (tools/pure_advance/cart_shells.py): "SHEL" and the shell's
+ * The cart shell a label names (tools/pico_advance/cart_shells.py): "SHEL" and the shell's
  * number after the pixels. 0, the usual dark grey, without one. art has passed gba_boxart_decode.
  */
 int gba_boxart_shell(const unsigned char *art, unsigned art_len);

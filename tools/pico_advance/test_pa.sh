@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pico Advance's tests, run by .github/workflows/pico-advance.yml (and on any Linux PC) from anywhere:
-#   1. emu/gba/pa_cc_lut.c holds the tables tools/pure_advance/gen_cc_lut.py makes now;
+#   1. emu/gba/pa_cc_lut.c holds the tables tools/pico_advance/gen_cc_lut.py makes now;
 #   2. its tables match ref_cc.py, the shaders written out by hand in 64 bit float;
 #   3. emu/gba/pa_cc.c (host build, zlib): the ARGB table of each profile, and the index from RGB565;
 #   4. pa_prescale_row_neon (32 bit ARM, qemu) against a plain C model;
@@ -21,15 +21,15 @@ pass() { if "$@"; then echo "   pass"; else echo "!! FAILED: $*"; fail=1; fi; }
 control() { if "$@" > "$T/control.log" 2>&1; then echo "!! the negative control passed: $*"; fail=1; else echo "   negative control failed, as it must"; fi; }
 
 echo ">> 1. the generated tables are current"
-python3 tools/pure_advance/gen_cc_lut.py "$T/pa_cc_lut.c" > /dev/null
-pass python3 tools/pure_advance/ref_cc.py emu/gba/pa_cc_lut.c --same-as "$T/pa_cc_lut.c"
+python3 tools/pico_advance/gen_cc_lut.py "$T/pa_cc_lut.c" > /dev/null
+pass python3 tools/pico_advance/ref_cc.py emu/gba/pa_cc_lut.c --same-as "$T/pa_cc_lut.c"
 
 echo ">> 2. the tables against the hand-written reference"
-pass python3 tools/pure_advance/ref_cc.py emu/gba/pa_cc_lut.c --max-off-by-one 16
-control python3 tools/pure_advance/ref_cc.py emu/gba/pa_cc_lut.c --transpose
+pass python3 tools/pico_advance/ref_cc.py emu/gba/pa_cc_lut.c --max-off-by-one 16
+control python3 tools/pico_advance/ref_cc.py emu/gba/pa_cc_lut.c --transpose
 
 echo ">> 3. pa_cc.c on the host"
-if gcc -O2 -Wall -Wextra -o "$T/host" tools/pure_advance/test_pa_host.c emu/gba/pa_cc.c emu/gba/pa_cc_lut.c -lz; then
+if gcc -O2 -Wall -Wextra -o "$T/host" tools/pico_advance/test_pa_host.c emu/gba/pa_cc.c emu/gba/pa_cc_lut.c -lz; then
 	pass "$T/host"
 	control env PA_BREAK=1 "$T/host"
 else
@@ -38,7 +38,7 @@ fi
 
 echo ">> 4. pa_prescale_row_neon on 32 bit ARM (qemu)"
 if arm-linux-gnueabihf-gcc -O2 -static -march=armv7-a -mfpu=neon -mfloat-abi=hard -o "$T/neon" \
-	tools/pure_advance/test_pa_neon.c; then
+	tools/pico_advance/test_pa_neon.c; then
 	pass qemu-arm "$T/neon"
 	control env PA_BREAK=1 qemu-arm "$T/neon"
 else
@@ -46,7 +46,7 @@ else
 fi
 
 echo ">> 5. the cart shelf's motion (pa_shelf.h) on the host"
-if gcc -O2 -Wall -Wextra -o "$T/shelf" tools/pure_advance/test_pa_shelf.c -lm; then
+if gcc -O2 -Wall -Wextra -o "$T/shelf" tools/pico_advance/test_pa_shelf.c -lm; then
 	pass "$T/shelf"
 	control env PA_BREAK=1 "$T/shelf"
 else
@@ -57,7 +57,7 @@ echo ">> 6. the buttons and hotkeys (emu/gba/pico_input_test.sh, upstream's, wit
 pass bash emu/gba/pico_input_test.sh
 
 echo ">> 7. the GBA screen's grid and ghosting (pa_lcd.c) on the host"
-if gcc -O2 -Wall -Wextra -o "$T/lcd" tools/pure_advance/test_pa_lcd.c emu/gba/pa_lcd.c emu/gba/pa_cc_lut.c -lm; then
+if gcc -O2 -Wall -Wextra -o "$T/lcd" tools/pico_advance/test_pa_lcd.c emu/gba/pa_lcd.c emu/gba/pa_cc_lut.c -lm; then
 	pass "$T/lcd"
 	control env PA_BREAK=1 "$T/lcd"
 else
@@ -65,12 +65,12 @@ else
 fi
 
 echo ">> 8. the cart labels (make_labels.py) offline"
-pass python3 tools/pure_advance/test_labels.py
-control env PA_BREAK=1 python3 tools/pure_advance/test_labels.py
-control env PA_BREAK=copy python3 tools/pure_advance/test_labels.py
-control env PA_BREAK=shell python3 tools/pure_advance/test_labels.py
-control env PA_BREAK=patched python3 tools/pure_advance/test_labels.py
-control env PA_BREAK=serial python3 tools/pure_advance/test_labels.py
+pass python3 tools/pico_advance/test_labels.py
+control env PA_BREAK=1 python3 tools/pico_advance/test_labels.py
+control env PA_BREAK=copy python3 tools/pico_advance/test_labels.py
+control env PA_BREAK=shell python3 tools/pico_advance/test_labels.py
+control env PA_BREAK=patched python3 tools/pico_advance/test_labels.py
+control env PA_BREAK=serial python3 tools/pico_advance/test_labels.py
 
 echo ">> 9. a label's cart shell (emu/gba/gba_boxart.c)"
 if gcc -O2 -Wall -Wextra -Iemu/gba -o "$T/art" emu/gba/gba_boxart_test.c emu/gba/gba_boxart.c; then
@@ -80,5 +80,5 @@ else
 	echo "!! FAILED: the label test does not build"; fail=1
 fi
 
-[ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"
+[ $fail = 0 ] && echo ">> all Pico Advance tests passed" || echo "!! Pico Advance tests FAILED"
 exit $fail

@@ -755,7 +755,7 @@ void ayaneo_screen_filter_neon(const uint16_t *pix, unsigned sw, unsigned sh, un
 	}
 }
 
-/* pure-advance: the integer prescale from a 24 bit row (the GBA colour table's ARGB8888, not
+/* Pico Advance: the integer prescale from a 24 bit row (the GBA colour table's ARGB8888, not
  * RGB565), with the LCD filter's factor table m[sub row][sub col][channel] in 1/256 (256 = x1, so
  * no filter leaves every colour exact). Eight source pixels become 8 x ph output pixels per sub
  * row, the ph sub columns stored interleaved as in ayaneo_lcd_prescale_row_neon. ph 1..4. */

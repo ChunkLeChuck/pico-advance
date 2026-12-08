@@ -1,4 +1,4 @@
-Pico Advance: the microSD card, release @VERSION@ (pure-advance @COMMIT@)
+Pico Advance: the microSD card, release @VERSION@ (commit @COMMIT@)
 
 Copy everything in this folder to the root of a microSD card formatted FAT32 or exFAT, put the
 card in the console and switch it on. The console needs the Pico Advance bootloader first (the
@@ -31,4 +31,4 @@ folders of them): they go to roms/gba/ with their labels in roms/gba/boxart/, a 
 a GBA BIOS among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels.
 See the README on the project page.
 
-Source: https://github.com/ChunkLeChuck/pure-advance
+Source: https://github.com/ChunkLeChuck/pico-advance

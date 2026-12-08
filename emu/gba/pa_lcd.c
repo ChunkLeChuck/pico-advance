@@ -1,4 +1,4 @@
-/* pure-advance: the GBA screen's grid and ghosting, after endrift's AGB-001 and AGS-001 shaders
+/* Pico Advance: the GBA screen's grid and ghosting, after endrift's AGB-001 and AGS-001 shaders
  * (mGBA res/shaders/agb001.shader and ags001.shader, MPL 2.0), the original GBA and the GBA SP.
  *
  * The grid. endrift draws each GBA pixel as three colour stripes, blue, green and red from the left,

@@ -71,11 +71,11 @@ def main():
     ap.add_argument("out", help="the card template folder (emptied first)")
     ap.add_argument("--core", action="append", default=[], metavar="NAME=PATH")
     ap.add_argument("--gba-only", action="store_true",
-                    help="pure-advance's card: roms/gba only; the KPA's Wi-Fi firmware set only")
+                    help="Pico Advance's card: roms/gba only; the KPA's Wi-Fi firmware set only")
     a = ap.parse_args()
     rom_dirs = ["gba"] if a.gba_only else ROM_DIRS
     bios_readme = BIOS_README
-    if a.gba_only:   # no Core row in pure-advance's in-game menu; one console's firmware set
+    if a.gba_only:   # no Core row in Pico Advance's in-game menu; one console's firmware set
         bios_readme = BIOS_README.replace(
             "(when armGBA is not in cores/, or chosen in the in-game menu)", "(when armGBA is not in cores/)").replace(
             "the consoles' Wi-Fi and Bluetooth chip, the same\n"

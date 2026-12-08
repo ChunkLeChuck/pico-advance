@@ -25,8 +25,8 @@ struct pico_cheat_core {
 	int  (*add)(const char *code);   /* 0 taken, negative not read */
 };
 
-#if defined(PURE_ADVANCE)
-/* pure-advance has no cheats (pico_cheats.o is not built): none is ever on, the page never opens */
+#if defined(PICO_ADVANCE)
+/* Pico Advance has no cheats (pico_cheats.o is not built): none is ever on, the page never opens */
 static inline void pico_cheats_game(fat_vol *v, int system, const char *game, const void *rom, unsigned size,
 				    const struct pico_cheat_core *core)
 	{ (void)v; (void)system; (void)game; (void)rom; (void)size; (void)core; }
@@ -84,6 +84,6 @@ void pico_cheats_diag(char *out, int cap);
 void pico_cheats_debug(const char *arg);
 int  pico_cheats_debug_line(int i, char *buf, unsigned cap);
 void pico_cheats_service(void);
-#endif /* PURE_ADVANCE */
+#endif /* PICO_ADVANCE */
 
 #endif

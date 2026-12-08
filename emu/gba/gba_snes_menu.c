@@ -39,7 +39,7 @@
 #include "pico_classic_ui.h"        /* the language's letters for the menu's fonts */
 #include "pico_state_shot.h"         /* the states' pictures and times, for the Suspend Point List */
 #include "pico_clock.h"             /* when a state was made, in local time */
-#include "pico_input.h"             /* pure-advance: LC and RC, the brightness on the shelf */
+#include "pico_input.h"             /* Pico Advance: LC and RC, the brightness on the shelf */
 #else
 #define PICO_LINK 0
 #define link_busy_now() 0
@@ -291,7 +291,7 @@ static void menu_av_poll(void)
 	int sel = PRESSED(K_SELECT);
 	int dir = ayaneo_volume_dir();
 
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	{	/* LC and RC (pico_input.c's hotkeys) step the brightness as in a game: after three frames
 		 * held, again after ~0.4 s, then every 5 frames */
 		static int held;
@@ -385,8 +385,8 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
  * minutes of one game and wrote over the tiles. No core touches it, so the tiles survive a game and
  * are not read again on the way back. */
 #define SNES_BOXART_PA   0x56000000u
-#if defined(PURE_ADVANCE)
-/* pure-advance: a cart's label on the shelf at the KPA's size (352 x 181, pa_shelf.h); the slots
+#if defined(PICO_ADVANCE)
+/* Pico Advance: a cart's label on the shelf at the KPA's size (352 x 181, pa_shelf.h); the slots
  * still end inside the mapping with 1.3 MB left to stage a file in */
 #define SNES_BOXART_SLOT 0x2F000u    /* bytes per tile slot (>= 352*181*3) */
 #define SNES_BOXART_CAP  100         /* 100 * 0x2F000 = 0x125C000 */
@@ -594,8 +594,8 @@ int gba_launch_state(char *ext)
  * theme, the default; Classic is saved by its own name once picked. */
 unsigned int gba_menu_theme(void)
 {
-#if defined(PURE_ADVANCE)
-	return snes_hash("current");   /* one look: its in-game menu is the one-page pure-advance menu */
+#if defined(PICO_ADVANCE)
+	return snes_hash("current");   /* one look: its in-game menu is the one-page Pico Advance menu */
 #else
 	extern unsigned int ayaneo_get_menu_theme(void);
 	unsigned int t = ayaneo_get_menu_theme();
@@ -1251,7 +1251,7 @@ static void reverse_prerender(void)
 	/* Pre-convert the FROZEN game to a full-screen BGRA buffer ONCE, so each shrink
 	 * frame is just memcpy (gba_punch_composite_pre) = ~5ms not ~50ms. FRAME-paced
 	 * over a fixed count so the shrink is a smooth, visible 60fps sequence. */
-#if !defined(PURE_ADVANCE)   /* pure-advance: GBA games only */
+#if !defined(PICO_ADVANCE)   /* Pico Advance: GBA games only */
 	if (g_reverse_is_gbc == 3) {
 		/* Genesis: render the frozen frame with the SAME aspect-mode geometry as the live display
 		 * (ayaneo_genesis_punch_prerender honours g_genesis_aspect + g_genesis_aspect_x1000), so the
@@ -1846,7 +1846,7 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 			if (r != -2) return r;
 		}
 	}
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	/* no Classic carousel in this build (snes_menu, snes_scene, snes_render are not built): the
 	 * Current pack missing falls back to the driver's plain list */
 	(void)cart; (void)saved_mhz; (void)lang_start;
@@ -2367,5 +2367,5 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 		gba_menu_present();
 	}
 	}
-#endif /* PURE_ADVANCE */
+#endif /* PICO_ADVANCE */
 }

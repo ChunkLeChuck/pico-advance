@@ -1509,7 +1509,7 @@ static void draw_filmstrip(snes_menu *m, snes_target *t)
 		snes_spr_entry cur = { m->card_act->img, sx[fr], 881, 12, 8, 6, 4 };
 		/* sit in the gap between the focused card's bottom (~y498) and the
 		 * filmstrip top (~y537): centred ~517 clears the card yet stays above
-		 * the strip (the web renders it touching the card - user wants a gap). */
+		 * the strip (the web renders it touching the card; here it keeps a gap). */
 		snes_blit_spr_tint_flip(t, m->pk, &cur, ccx, 517.0f, 3.0f, 1.0f,
 					63.0f / 255.0f, 191.0f / 255.0f, 1.0f, 0, 1);
 	}

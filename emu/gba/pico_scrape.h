@@ -25,8 +25,8 @@ struct pico_scrape_info {
 	const char *why;		/* why it stopped, "" none */
 };
 
-#if defined(PURE_ADVANCE)
-/* pure-advance has no box art download (pico_scrape.o is not built): it never runs */
+#if defined(PICO_ADVANCE)
+/* Pico Advance has no box art download (pico_scrape.o is not built): it never runs */
 static inline int  pico_scrape_has_screenscraper(void) { return 0; }
 static inline void pico_scrape_start(fat_vol *v, const gba_rom_entry *roms, int nrom, int source, const char *region)
 	{ (void)v; (void)roms; (void)nrom; (void)source; (void)region; }
@@ -44,6 +44,6 @@ void pico_scrape_start(fat_vol *v, const gba_rom_entry *roms, int nrom, int sour
 int  pico_scrape_step(void);
 void pico_scrape_cancel(void);
 void pico_scrape_get(struct pico_scrape_info *info);
-#endif /* PURE_ADVANCE */
+#endif /* PICO_ADVANCE */
 
 #endif

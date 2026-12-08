@@ -1,7 +1,7 @@
 /*
- * pure-advance's cart shelf: the layout and the motion (documentation/pure-advance-shelf.md).
+ * Pico Advance's cart shelf: the layout and the motion (documentation/pico-advance-shelf.md).
  * Positions are in slot's design pixels, a 720 x 480 screen; the menu multiplies them by its
- * height / 480. Pure C, no LK: the host test (tools/pure_advance/test_pa_shelf.c) checks it.
+ * height / 480. Pure C, no LK: the host test (tools/pico_advance/test_pa_shelf.c) checks it.
  */
 #ifndef PA_SHELF_H
 #define PA_SHELF_H

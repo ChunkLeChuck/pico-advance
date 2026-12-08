@@ -1105,7 +1105,7 @@ static int preempt_effective_depth(void)
 static const unsigned s_cpu_opp[] = { 600, 800, 1000, 1200, 1400, 1600, 1800, 2000 };
 #define CPU_OPP_N ((int)(sizeof(s_cpu_opp) / sizeof(s_cpu_opp[0])))
 
-/* Clock governor (owner 2026-12-07: every game at full speed with the filters on). The clock
+/* Clock governor (the aim: every game at full speed with the filters on). The clock
  * the tier or the CPU Clock menu sets is the floor. Two frames busier than GOV_UP_US within
  * the last 8 (one alone is a hitch: a load, a rewind) step the clock up one OPP, up to the top
  * (2000 MHz, the netplay clock). After GOV_CALM frames whose busiest frame, scaled to one OPP
@@ -1585,10 +1585,10 @@ static int s_panel_hz100;	/* measured panel refresh * 100 (e.g. 5973 = 59.73 Hz)
 /* Power LED policy for every core and the menu, on its own low priority thread so neither the
  * 60 s battery read (an auxadc spin) nor the I2C writes touch a frame: charger connected =
  * red (green once full), on battery = green, at LED_LOW_PCT or less = red flashing at 1 Hz
- * (pure-advance on battery: steady red when low, green for 10 s at power on from 90 %, else
+ * (Pico Advance on battery: steady red when low, green for 10 s at power on from 90 %, else
  * dark). The first write waits for the speaker amps' bring-up, which shares i2c6. */
-#if defined(PURE_ADVANCE)
-#define LED_LOW_PCT 10   /* pure-advance's only low battery sign: steady red from 10 % */
+#if defined(PICO_ADVANCE)
+#define LED_LOW_PCT 10   /* Pico Advance's only low battery sign: steady red from 10 % */
 #else
 #define LED_LOW_PCT 5
 #endif
@@ -1608,7 +1608,7 @@ static int led_thread(void *arg)
 		if ((tick & 1) == 0) chr = pmic_upmu_get_rgs_chrdet() ? 1 : 0;   /* every second, cheap */
 		if (pct < 0 || (tick % 20) == 0) pct = battery_read(&chr);   /* every 10 s: the gauge filter and the time estimate feed on it */
 		if (chr)              state = (pct >= 97) ? 1 : 3;             /* full (charger done or 97 %+): green only; charging: red + green */
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more =
 		 * green for the first 10 s after power on (tick counts half seconds) */
 		else if (pct >= 0 && pct <= LED_LOW_PCT) state = 2;
@@ -1835,7 +1835,7 @@ unsigned menu_keys(void)	/* exported for gba_menu.c (carousel) */
 enum {
 	MI_BRIGHT, MI_VOLUME, MI_FILTER, MI_ASPECT, MI_COLORCORRECT, MI_LOADBOOT, MI_RESUME, MI_BOOTROW, MI_SKIPINTRO,
 	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORE, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
 #endif
 	MI_COUNT
@@ -1859,7 +1859,7 @@ static const char *menu_value(int item, char *buf)
 	switch (item) {
 	case MI_BRIGHT:   p = mi_putu(p, (unsigned)ayaneo_brightness_pct()); p = mi_puts(p, "%"); break;
 	case MI_VOLUME:   p = mi_putu(p, (unsigned)ayaneo_gbc_audio_get_volume()); p = mi_puts(p, "%"); break;
-#if defined(PURE_ADVANCE)   /* Grid: the GBA screen's own (emu/gba/pa_lcd.c) */
+#if defined(PICO_ADVANCE)   /* Grid: the GBA screen's own (emu/gba/pa_lcd.c) */
 	case MI_FILTER:   p = mi_puts(p, ayaneo_get_lcd_filter_core(1) ? "On" : "Off"); break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); p = mi_puts(p, ayaneo_get_ghosting() ? "On" : "Off"); } break;
 #else
@@ -1968,7 +1968,7 @@ static const char *menu_label(int item)
 	switch (item) {
 	case MI_BRIGHT:    return "Brightness";
 	case MI_VOLUME:    return "Volume";
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	case MI_FILTER:    return "Grid";
 	case MI_GHOST:     return "Ghosting";
 #else
@@ -2020,7 +2020,7 @@ volatile unsigned int g_dbg_savestate_ms[3];   /* oem persist: the last menu sav
 static int s_menu_sel;
 static char s_menu_status[48];
 
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 static void gba_screen_keep(void);	/* the game's own screen choice to the card (with gba_ra_core_ready) */
 #endif
 static int menu_change(int item, int dir, int act, unsigned char *state, char *status)
@@ -2030,7 +2030,7 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	switch (item) {
 	case MI_BRIGHT:   if (dir) ayaneo_brightness_step(dir); else changed = 0; break;
 	case MI_VOLUME:   if (dir) ayaneo_gbc_audio_volume_step(dir); else changed = 0; break;
-#if defined(PURE_ADVANCE)   /* Grid On / Off (2: the saved filter value pico_disp.inc reads as On) */
+#if defined(PICO_ADVANCE)   /* Grid On / Off (2: the saved filter value pico_disp.inc reads as On) */
 	case MI_FILTER:   if (dir || act) { ayaneo_set_lcd_filter_core(1, ayaneo_get_lcd_filter_core(1) ? 0 : 2); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); extern void ayaneo_set_ghosting(int v);
 			    if (dir || act) { ayaneo_set_ghosting(!ayaneo_get_ghosting()); preempt_apply_cpu(ayaneo_get_preempt_frames()); }
@@ -2040,7 +2040,7 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 #endif
 	case MI_COLORCORRECT: if (dir || act) {
 		ayaneo_set_color_correct(!ayaneo_get_color_correct());
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 		gba_screen_keep();
 #endif
 	} else changed = 0; break;
@@ -2218,7 +2218,7 @@ static void menu_tick(unsigned char *state)
 static const char *gba_sd_current_name(void);
 static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	/* one page; Resume is the menu's own first row (pico_current.c) */
 	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_FILTER, IGM_TOP, IGM_VALUE }, { MI_GHOST, IGM_TOP, IGM_VALUE },
 	{ MI_BRIGHT, IGM_TOP, IGM_VALUE },
@@ -2282,8 +2282,8 @@ static void gba_igm_opt_change(int i, int dir)
 		s_settings_tick = gpt4_get_current_tick();
 	}
 }
-#if defined(PURE_ADVANCE)
-/* pure-advance's own hotkeys (pico_input.c): K switches the screen as the menu's Screen row does;
+#if defined(PICO_ADVANCE)
+/* Pico Advance's own hotkeys (pico_input.c): K switches the screen as the menu's Screen row does;
  * LC and RC step the brightness, with the brightness bar, saved like the wheel's steps */
 static void gba_hot(int hk)
 {
@@ -3352,7 +3352,7 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
 /* RetroAchievements: the game's set, with the machine's memory (not in netplay). Every way a GBA
  * game starts calls it (the first game of a session and every one after it). */
 static unsigned int s_cur_romsz;	/* the running game's cartridge as loaded (the Netplay page's start) */
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 /* The screen (GBA SP or GBA): each game keeps its own once it was switched in it
  * (/saves/gba/<game>.scr, '0' or '1'); a game never switched starts with the last switch made.
  * The setting itself holds the running game's, so the last switch is kept apart. */
@@ -3388,7 +3388,7 @@ static void gba_ra_core_ready(unsigned int romsz)
 		if (!s_gba_np && g_core && g_core->version >= GBA_CORE_ABI_V7) { cc.reset = g_core->cheat_reset; cc.add = g_core->cheat_add; }
 		pico_cheats_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, gba_core_rom_ptr(), romsz, &cc);
 	}
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	gba_screen_load();
 #endif
 	/* the buttons: the game's map, the menu's save, load and restart for the hotkeys */
@@ -3949,7 +3949,7 @@ static int emu_thread(void *arg)
 				for (;;) {
 					int sel = gba_sd_rom_select();
 					s_sel_rom = sel;
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 					if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only (a GammaOS Pico resume) */
 						char e[4];
 						(void)gba_launch_state(e);   /* the resume is used up: the next game opens as set */
@@ -4205,7 +4205,7 @@ static int emu_thread(void *arg)
 				 * starting now ends in a drawn frame of its own. A close asked for already (the
 				 * Eject key, in update_buttons above) draws it: the exit's picture is taken from
 				 * this frame, and an undrawn one still holds the last drawn committed frame's
-				 * picture, up to CSKIP_HOLD frames old (owner 2026-12-07). */
+				 * picture, up to CSKIP_HOLD frames old. */
 				s_cskip_frame = !s_menu_open && !s_close_req && !s_benchmark && !s_ff_active &&
 				                preempt_effective_depth() > 0;
 				gba_core_skip_render(s_cskip_frame && cskip_now());
@@ -4439,7 +4439,7 @@ static int emu_thread(void *arg)
 					for (;;) {
 						int sel = gba_sd_rom_select();
 						s_sel_rom = sel;
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 						if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only */
 							char e[4];
 							(void)gba_launch_state(e);   /* the resume is used up: the next game opens as set */

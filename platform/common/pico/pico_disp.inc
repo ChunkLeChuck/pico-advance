@@ -744,7 +744,7 @@ static void __attribute__((unused)) pico_view_of(int sys, int mode, unsigned asp
 #if AYANEO_ROT
 #include "../../../emu/gba/pa_cc.h"
 #include "../../../emu/gba/pa_lcd.h"
-/* pure-advance: the GBA colour table for the one ayaneo_rsz_present call ayaneo_gbc_show_frame
+/* Pico Advance: the GBA colour table for the one ayaneo_rsz_present call ayaneo_gbc_show_frame
  * makes (0 at any other time: the other systems keep their own colour) */
 static const unsigned int *s_pa_lut;
 static int s_view_onscreen;   /* for the one ayaneo_rsz_present call pico_view_present makes */
@@ -1391,7 +1391,7 @@ void ayaneo_gbc_show_frame(const unsigned short *pix)
 		extern const unsigned short gba_cc_lut444[];
 		struct pico_view v;
 		pico_view_of(0, g_gba_aspect == 2 ? 2 : g_gba_aspect == 1 ? 1 : 0, 0, GBC_SRC_W, GBC_SRC_H, &v);
-		/* pure-advance: the colour in 24 bits from the measured profile (pa_prescale); the old
+		/* Pico Advance: the colour in 24 bits from the measured profile (pa_prescale); the old
 		 * 12 bit table stays only as the fallback (no 24 bit table built, or a scale pa_prescale
 		 * does not take), so no path ever shows uncorrected colour */
 		s_pa_lut = pa_cc_lut();
@@ -2715,7 +2715,7 @@ static void lcd_filter_prescale(unsigned int *vbuf, unsigned fbpitch, const unsi
 }
 
 #if AYANEO_ROT
-/* pure-advance: the GBA picture at an integer scale from the colour table (pa_cc.c), in 24 bits
+/* Pico Advance: the GBA picture at an integer scale from the colour table (pa_cc.c), in 24 bits
  * from the table to the layer. The LCD filters are the ones above, as factors in 1/256 (256 = x1,
  * so a part of the picture no filter dims keeps its exact colour): 1-3 dim the last sub column
  * and / or sub row to half, as the C row writer in ayaneo_rsz_present; 4 and 5 are LCD1x / LCD3x
@@ -2759,7 +2759,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 	int greset = 0;
 	unsigned int *rec = live ? pico_rec_game_rows(sw, sh) : 0;
 	pa_mask_tables(filt, ph, pv, turned);
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	{	/* the ghosting: what each pixel showed, from the last frame on; a new picture size, or a
 		 * break of a quarter second (the shelf, a menu, a load), starts it again from this frame */
 		extern int ayaneo_get_ghosting(void), ayaneo_get_color_correct(void);
@@ -3038,7 +3038,7 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 #if AYANEO_ROT
 	if (s_pa_lut && !onscreen && sw <= 1024u && ph <= 8u && pv <= 8u) {
 		int pf = (filt >= 0 && filt <= 5) ? filt : 0;
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 		/* Grid On (any saved filter) is the GBA screen's own grid, the SP's or the GBA's as the Screen row */
 		extern int ayaneo_get_color_correct(void);
 		if (pf) pf = ayaneo_get_color_correct() ? PA_GRID_AGB : PA_GRID_SP;
@@ -3711,8 +3711,8 @@ static void rot_prerender_canvas(int sys, const unsigned short *pix, unsigned sw
 	pico_view_of(sys, aspect == 2 ? 2 : aspect == 1 ? 1 : 0, 0, sw, sh, &v);
 	rot_prerender_view(&v, pix, spitch);
 }
-#if defined(PURE_ADVANCE)
-/* pure-advance: the GBA frame of the opening and the closing as the game shows it, its colour
+#if defined(PICO_ADVANCE)
+/* Pico Advance: the GBA frame of the opening and the closing as the game shows it, its colour
  * profile and its Grid (pa_prescale, upright on the canvas), so nothing changes when the game
  * hands over. Without the trails: the ghosting's memory is the live picture's. 0 when the
  * picture is not the whole canvas at a whole scale: the plain fill then. */
@@ -3751,7 +3751,7 @@ void ayaneo_gba_punch_prerender(const unsigned short *pix)
 #if AYANEO_ROT
 	/* The punch buffer is composited onto the virtual canvas, so bake the game there with the
 	 * rect the live resizer path will show, mapped from the logical screen to canvas scale. */
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	if (pa_punch_prerender(pix)) return;
 #endif
 	rot_prerender_canvas(0, pix, GBC_SRC_W, GBC_SRC_H, GBC_SRC_W, g_gba_aspect);

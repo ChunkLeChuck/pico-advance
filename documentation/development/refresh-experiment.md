@@ -4,7 +4,7 @@ GOAL: drive the k85v1_64 panel refresh to the GBA's EXACT rate and stop.
 TARGET = 16777216 / 280896 = **59.7275006 Hz** -> oem diag `hz1000` = **59727 or 59728**.
 Constraint: prefer AT-OR-ABOVE the GBA rate (never slower). This is a POC - modifying the
 DSI driver (ddp_dsi.c PCW / data rate) is explicitly allowed. DO NOT COMMIT until hz1000 is
-59727/59728 (or provably the closest the hardware allows and confirmed with the user).
+59727/59728 (or provably the closest the hardware allows and confirmed on the device).
 
 ## How to measure
 `fastboot -s 0123456789ABCDEF oem diag` -> `... hz1000=NNNNN` (128-frame vsync-locked
@@ -44,18 +44,18 @@ kHz (refine by measurement; expect a few binary-search steps).
   the GBA 59.7275, but ~1.5 mHz UNDER (want at-or-above). refresh scales linearly with DR, so
   nudge up: DR = 531791 * 59728/59726 = 531809 kHz for hz1000=59728 (at-or-above). Next: DR=531810.
 - DR=531810 -> hz1000=59730 (+2.5 above). 2 pts: slope 0.21 mHz/kHz. Target 59728 -> DR=531801. Next: 531801.
-- DR=531801 -> hz1000=59730 (my reads) but USER sees Pico oscillating 59.726-59.730 = SSC ON
+- DR=531801 -> hz1000=59730 (coarse reads), but the Pico oscillates 59.726-59.730 = SSC ON
   (LCM memset leaves ssc_disable=0). Disabling SSC (ssc_disable=1): removes modulation +
   raises avg (SSC pulls down). Re-measure + re-tune DR. Next: measure SSC-off @ DR=531801.
 - SSC OFF: DR=531801 -> hz1000=60331 ROCK STABLE x4 (SSC was pulling avg down ~1% + causing
-  the oscillation). USER wants rock-solid EXACT. Re-tune DR down: 531801*59728/60331=526486 kHz
+  the oscillation). The goal: rock-solid and EXACT. Re-tune DR down: 531801*59728/60331=526486 kHz
   for stable 59728. Next: DR=526486 (SSC off).
 - PRECISE MEASURE (tick-based 8-frame window + 64-bit div) landed: SSC off, DR=526486 ->
   menu mean 59724.5 (rock solid; the earlier 59730 was coarse-measure error). DR=526520 ->
-  menu mean 59728.16 (+0.66 mHz). User: "lower ever so slightly" -> DR=526512 -> menu mean
+  menu mean 59728.16 (+0.66 mHz). Ever so slightly lower -> DR=526512 -> menu mean
   59727.2, mode 59727 (range 59724-59730 = pure measure quantization; SSC off so PLL is fixed).
 - IN-GAME rock solid: game-loop readout swung 59690-59757 = the 8-frame window catching per-frame
   emulation CPU jitter (NOT panel oscillation; PLL physically fixed). Widened game window 8->64
   frames (~1.07s), recal at 2 windows. Result: in-game window-means 59723-59731, mean 59727.0 =
   matches the menu. DONE. FINAL: DR=526512, SSC off, vfp23/hfp60/PLL266. hz1000 ~= 59727 both
-  loops, at/just-below the GBA 59.7275 (user asked for ever-so-slightly-lower). STOP: committing.
+  loops, at/just-below the GBA 59.7275 (the target: ever so slightly lower). STOP: committing.

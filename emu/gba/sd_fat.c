@@ -819,7 +819,7 @@ int gba_sd_list_roms(fat_vol *v, gba_rom_entry *out, int max, int *total)
 int gba_sd_make_rom_dirs(fat_vol *v)
 {
 	int rc = 0;
-#if defined(PURE_ADVANCE)   /* GBA games only */
+#if defined(PICO_ADVANCE)   /* GBA games only */
 	return fat_wr_mkpath(v, "/roms/gba") != 0 ? -1 : 0;
 #endif
 	if (fat_wr_mkpath(v, "/roms/gb")   != 0) rc = -1;

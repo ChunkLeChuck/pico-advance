@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build + sign the Konkr Pocket Advance LK (pure-advance: GBA games from the microSD card)
+# Build + sign the Konkr Pocket Advance LK (Pico Advance: GBA games from the microSD card)
 # and build the SD card template (menu pack, cores, boot.cfg).
 #
 #   ./build_konkr_kpa.sh [clean]
@@ -42,7 +42,7 @@ mkdir -p out
 echo ">> Signing LK with the Konkr cert partitions + stock lk_main_dtb"
 python3 tools/ayaneo/sign_lk.py --device konkr "$BUILT" out/lk_a_kpa_signed.img
 
-# PA_SLOT: this LK is pure-advance's (PURE_ADVANCE), its menu the cart shelf: its art in the card pack
+# PA_SLOT: this LK is Pico Advance's (PICO_ADVANCE), its menu the cart shelf: its art in the card pack
 PA_SLOT=1 tools/ayaneo/gba/make_sdcard.sh || echo "!! LK built and signed; no card template" >&2
 
 echo

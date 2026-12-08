@@ -37,15 +37,15 @@ The program runs from the source too, with Python 3 and Pillow (`tkinterdnd2` fo
 window):
 
 ```sh
-python3 tools/pure_advance/labels_app.py
+python3 tools/pico_advance/labels_app.py
 ```
 
 Or without a window:
 
 ```sh
-python3 tools/pure_advance/make_labels.py <card or games folder> <a cache folder>
-python3 tools/pure_advance/make_labels.py <games folder or game> <a cache folder> --copy-to <card>
-python3 tools/pure_advance/make_labels.py <card>/roms/gba <cache> --base "Mother 3 (English).gba=42AC9CB9"
+python3 tools/pico_advance/make_labels.py <card or games folder> <a cache folder>
+python3 tools/pico_advance/make_labels.py <games folder or game> <a cache folder> --copy-to <card>
+python3 tools/pico_advance/make_labels.py <card>/roms/gba <cache> --base "Mother 3 (English).gba=42AC9CB9"
 ```
 
 `--force` makes labels that are already there again.

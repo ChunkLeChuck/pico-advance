@@ -1,8 +1,8 @@
 # Building Pico Advance
 
 ```sh
-git clone --recursive https://github.com/ChunkLeChuck/pure-advance.git
-cd pure-advance
+git clone --recursive https://github.com/ChunkLeChuck/pico-advance.git
+cd pico-advance
 ./build_konkr_kpa.sh     # out/lk_a_kpa_signed.img and out/sdcard/ (the card)
 ```
 

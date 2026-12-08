@@ -58,7 +58,7 @@ static volatile int s_lcd_filter[3] = { 0, 0, 0 };	/* per core [0]=SNES [1]=GBA 
  * is unchanged and old blobs (those bits 0) read back as Pixel. */
 extern volatile int g_gba_aspect, g_gbc_aspect;
 static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, 0 GBA SP AGS-101, 1 GBA AGB-001 (emu/gba/pa_cc.c); else colour correction on/off */
-static volatile int s_ghosting = 0;		/* pure-advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194] */
+static volatile int s_ghosting = 0;		/* Pico Advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194] */
 static volatile int s_dark_filter = 0;		/* 0-5 dark filter level */
 static volatile int s_skip_gba_intro = 0;	/* skip the GBA BIOS boot-logo intro (SD flow) */
 static volatile int s_mute_bios = 0;		/* mute the LK boot chime (boot_audio_lk) */
@@ -118,24 +118,24 @@ const char *ayaneo_ff_cap_name(char *buf)
 /* the most frames a fast forward refresh may run, the committed one included: each core's batch
  * stops there, or earlier when the refresh has no time for another (ayaneo_ff_fits) */
 int  ayaneo_ff_cap_frames(void) { return s_ff_cap ? s_ff_cap : 121; }
-/* Fast forward (pure-advance's Settings), On by default: Off, its trigger and hold do nothing
+/* Fast forward (Pico Advance's Settings), On by default: Off, its trigger and hold do nothing
  * (pico_joypad_toggles.inc). b[195] bit 3 set = Off. */
 static int  s_ff_on = 1;
 int  ayaneo_get_ff_on(void)  { return s_ff_on; }
 void ayaneo_set_ff_on(int v) { s_ff_on = v ? 1 : 0; }
-/* the rumble motor's strength (pure-advance's Settings): 0 Off, 1 Very weak, 2 Weak, 3 Medium
+/* the rumble motor's strength (Pico Advance's Settings): 0 Off, 1 Very weak, 2 Weak, 3 Medium
  * (the default), 4 Strong; the drive bytes per strength are the board's (ayaneo_rumble.c).
  * b[195] bits 0-2. */
 #define RUMBLE_LEVELS 5
 static int  s_rumble = 3;
 int  ayaneo_get_rumble(void)      { return s_rumble; }
 void ayaneo_step_rumble(int dir)  { s_rumble = (s_rumble + (dir < 0 ? RUMBLE_LEVELS - 1 : 1)) % RUMBLE_LEVELS; }   /* round */
-/* Turbo (pure-advance's Settings), Off by default: On, X fires A and Y fires B (pico_input.c).
+/* Turbo (Pico Advance's Settings), Off by default: On, X fires A and Y fires B (pico_input.c).
  * b[195] bit 4 set = On. */
 static int  s_turbo;
 int  ayaneo_get_turbo(void)  { return s_turbo; }
 void ayaneo_set_turbo(int v) { s_turbo = v ? 1 : 0; }
-/* Link (pure-advance's Settings), Off by default: Off, its screens do not open and Bluetooth stays
+/* Link (Pico Advance's Settings), Off by default: Off, its screens do not open and Bluetooth stays
  * off. b[195] bit 5 set = On. */
 static int  s_link;
 int  ayaneo_get_link(void)  { return s_link; }
@@ -153,8 +153,8 @@ int  ayaneo_get_resume_on_open(void)   { return s_resume_on_open; }
 void ayaneo_set_resume_on_open(int v)  { s_resume_on_open = v ? 1 : 0; }
 /* BIOS Intro on Resume: the game Resume on Power On brings back comes after the BIOS intro, fading
  * in from the colour the intro ends on (unless Skip BIOS Intro) */
-#if defined(PURE_ADVANCE)
-static int  s_intro_on_resume = 0;   /* pure-advance resumes straight into the game by default */
+#if defined(PICO_ADVANCE)
+static int  s_intro_on_resume = 0;   /* Pico Advance resumes straight into the game by default */
 #else
 static int  s_intro_on_resume = 1;
 #endif
@@ -481,7 +481,7 @@ static unsigned cpu_step_up(unsigned mhz, int steps)
 static int core_filter_heavy(int core)
 {
 	int f = core == 4 ? s_nes_filter : core == 3 ? s_gen_filter : s_lcd_filter[core == 2 ? 0 : core == 0 ? 1 : 2];
-#if defined(PURE_ADVANCE)
+#if defined(PICO_ADVANCE)
 	if (core == 0 && s_ghosting) return 1;   /* the ghosting: every changed pixel's light worked out each frame */
 #endif
 	return f >= 4 || (f && s_scale[core].onscreen);   /* 4 LCD1x, 5 LCD3x; any filter laid on the screen's pixels */

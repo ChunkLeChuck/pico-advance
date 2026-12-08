@@ -5,7 +5,7 @@ Branch: `lk-gba-emu-sd-card`. Build: `./build_ayaneo_gba_sd.sh`. Stage lk_a to
 Push remote `ayaneo`. Never regress the working game/menu/boxart or the
 never-brick / boot-to-OS / SELECT-return flow.
 
-## Goal (from the user)
+## Goal
 1. Scan `roms/gb`, `roms/gbc`, `roms/gba` on the SD; merge into one games list.
 2. Create the folder structure on the SD if missing.
 3. On each carousel card, show a console-type badge (GB / GBC / GBA logo) in the
@@ -18,7 +18,7 @@ never-brick / boot-to-OS / SELECT-return flow.
 6. GB (non-color) games run in GB mode. GB palettes cycle via L / R buttons.
 
 ## Decisions
-- Core integration: SECOND boot_b blob (user chose this over linking into lk_a).
+- Core integration: SECOND boot_b blob (chosen over linking into lk_a).
 - Phasing: Phase 1 (menu/scan/icons/folders) first, then Phase 2 (core).
 
 ## Phase 1 — menu / SD (no core risk)
@@ -48,20 +48,20 @@ never-brick / boot-to-OS / SELECT-return flow.
       SHARED ayaneo_get_preempt_frames() setting. Reset = SELECT+START+L+R held
       ~0.5 s (same hotkey as GBA) -> c->reset(). A full GBC in-game overlay menu +
       save states is still open (optional refinement; the hotkeys deliver the two
-      options the user asked for).
+      needed options, runahead and reset).
 - [x] GB (.gb) forced to DMG via gambatte FORCE_DMG; L/R cycle 5 DMG palettes.
 - [x] Shared display (ayaneo_gbc_show_frame 6x) + audio (ayaneo_gbc_audio_*) reused.
 - [ ] ON-DEVICE TEST with real GB/GBC ROMs (couldn't test headless): verify a game
       runs, audio, L/R palette, AYA exit, and GB/GBC<->GBA switching (arena rebuild).
 
-## COMPLETE — all requested features implemented (pending on-device validation)
-Every item the user asked for is built, host-checked where possible, and confirmed
+## COMPLETE: all planned features implemented (pending on-device validation)
+Every planned item is built, host-checked where possible, and confirmed
 not to regress the GBA/menu/cold-boot flow on device. GB/GBC GAMEPLAY itself could
 not be validated headless (no screen access; no GB/GBC ROM confirmed on the SD).
 The autonomous cron is being stopped: nothing safe/testable remains to implement,
-and the rest needs the user to test on hardware.
+and the rest needs a test on hardware.
 
-### For the user to test on device (drop a .gb into /roms/gb and a .gbc into /roms/gbc)
+### To test on device (drop a .gb into /roms/gb and a .gbc into /roms/gbc)
 1. Both appear in the carousel with the correct GB / GBC badge (bottom-right).
 2. Launch a .gbc: runs in colour, audio OK, AYA returns to the selector.
 3. Launch a .gb: runs in GB (mono) mode; L / R cycle the 5 palettes.
@@ -91,7 +91,7 @@ build specifics, and device/workflow gotchas like oem sd-probe wedging USB).
 - 2026-09-02: Menu clock reverted to a FIXED 1200 MHz. The idle-aware boost
   (600 idle / 2000 active) introduced in ccfc752 made the idle-time hang WORSE, not
   better: churning the ARM-PLL per-frame at the fixed boot Vproc point is itself
-  destabilising. Per user, dropped the max menu OPP to a stable sustained 1200 MHz
+  destabilising. Dropped the max menu OPP to a stable sustained 1200 MHz
   (set once at setup, re-asserted at loop top only if drifted < 1100), removed the
   active_frames idle logic. Built + flashed lk_a (code-only, boot_b unchanged).
   See core-porting-notes.md item 6.
@@ -103,7 +103,7 @@ build specifics, and device/workflow gotchas like oem sd-probe wedging USB).
   three requested items (menu, run-ahead, forward transition) are DONE. REMAINING:
   the REVERSE (close) punch - gba_menu_arm_reverse is hardcoded to GBA 240x160 and
   the reverse is rendered in the selector, so a GBC reverse needs a 160x144 variant
-  + selector changes; deferred as a follow-up. NEEDS USER TEST: the launch circle
+  + selector changes; deferred as a follow-up. NEEDS A DEVICE TEST: the launch circle
   opens onto the GB/GBC game at correct aspect.
 - 2026-09-02: GBC in-game Pico menu implemented (self-contained in gbc_sd_run.c,
   mirrors the GBA MI_* menu). AYA toggles it; game runs underneath with its input
@@ -111,7 +111,7 @@ build specifics, and device/workflow gotchas like oem sd-probe wedging USB).
   Volume, LCD Filter, Palette (DMG), Preemptive Frames, Save/Load State, Reset Game,
   Close (Close exits to the selector; Reset resets + closes the menu). Overlay drawn
   by ayaneo_gb_show_frame -> gbc_menu_paint (reuses ayaneo_fill/ayaneo_text). Run-ahead
-  suppressed while the menu is open. Build + GBA/boot healthy. NEEDS USER TEST
+  suppressed while the menu is open. Build + GBA/boot healthy. NEEDS A DEVICE TEST
   (headless): menu opens/looks right, nav works, Save/Load/Reset/Close behave. NEXT
   (cron): punch-hole launch transition for GB/GBC (like the GBA growing-circle punch).
 - 2026-09-02: gambatte core moved to its own dedicated gbc_emu thread (256K, lazy +
@@ -120,7 +120,7 @@ build specifics, and device/workflow gotchas like oem sd-probe wedging USB).
   run-ahead + suspend/resume: split GBC_ADVANCED into GBC_RUNAHEAD + GBC_SUSPEND
   (both 1), and set the emulation CPU clock by run-ahead tier (s_gbc_opp
   600/1000/1200/1400 like GBA) so (pf+1) emulations/frame fit. Build green, GBA +
-  boot healthy. NEEDS USER TEST (headless-blind): run-ahead feel, suspend/resume,
+  boot healthy. NEEDS A DEVICE TEST (headless-blind): run-ahead feel, suspend/resume,
   and that GBC audio/video stay clean. NEXT (cron): Pico in-game menu (AYA overlay,
   like GBA MI_* in gba_driver.c) + punch-hole launch transition.
 - 2026-09-02: On-device GB/GBC bring-up. FIXED: GBA boot logo (logo cart now uses

@@ -1,7 +1,7 @@
 # Konkr Pocket Advance stock files
 
 Copied unmodified from the stock firmware package `BW03_20260730-260730_1755` (Android 12) for the
-release flash package (`tools/pure_advance/make_release.sh`):
+release flash package (`tools/pico_advance/make_release.sh`):
 
 - `lk.img`: the stock LK, flashed to `lk_a` by the package that goes back to stock.
 - `tee.img`: the stock secure firmware, the file the patched one in `tools/konkr/firmware/images`

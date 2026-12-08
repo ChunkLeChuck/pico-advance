@@ -132,7 +132,7 @@ gets the REAL measured dt (not fixed 1/60) so motion is correct at any frame rat
 An on-screen "R<render> P<peak> <fps>" readout (top-left) reports the device
 render time; P (peak render ms) is the number to watch - a spike over 16.7ms is
 what breaks vsync. It is OFF by default (clean menu) and toggles with Start+Select
-so the user can still report the numbers if flicker is ever seen on device.
+so the numbers can still be read if flicker is ever seen on device.
 
 Audio handoff: the menu BGM feeds the shared AFE ring; on launch the whole ring is
 zeroed (`ayaneo_menu_audio_silence()`) so the DMA loops silence during the ROM
