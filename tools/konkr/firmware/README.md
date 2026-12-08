@@ -5,11 +5,10 @@ other CPU cores can be powered on from the LK only after a small, reversible pat
 to the device's secure firmware (`tee.img`, which carries the ARM Trusted Firmware /
 BL31). This directory has the tooling and the recipe.
 
-**Since GammaOS Pico 1.2.0 the release packages install the patched firmware for the
-two Konkr consoles** (the files in `images/`, made with this tool from each console's
-stock `tee.img`), so nothing here has to be run to use it. The tool and the recipe
-are for patching another build or another device. With the stock, unpatched firmware
-GammaOS Pico runs as before on one core and the Big Core rows read "Not available".
+The Pico Advance release does not install the patched firmware: its flash package writes
+`lk_a` only. `images/` holds the Konkr Pocket Advance's patched file, made with this tool
+from its stock `tee.img`, for flashing by hand. With the stock, unpatched firmware the LK
+runs on one core and the Big Core rows read "Not available".
 
 ## What the patch does
 
