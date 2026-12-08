@@ -149,6 +149,9 @@ unsigned int pico_input_raw(void)
 	m &= ~s_stuck;
 	if (s_fake_until && (int)(s_fake_until - now) > 0) m |= s_fake;
 	else s_fake_until = 0;
+#if defined(PICO_REC)
+	{ extern volatile unsigned int g_pico_input_last; g_pico_input_last = m; }   /* the recorder's buttons */
+#endif
 	return m;
 }
 

@@ -1697,6 +1697,14 @@ void ayaneo_power_off_now(void)
 #if defined(KONKR_KPA)
 	{ extern void pico_bt_power_off_if_on(void); pico_bt_power_off_if_on(); }   /* Bluetooth off */
 #endif
+#if defined(PICO_REC)
+	{	/* oem rec:power: the shutdown clip ends here, and the console stays on for its download
+		 * (fastboot reboot after) */
+		extern volatile int g_rec_fake_power;
+		extern void pico_rec_stop(void);
+		if (g_rec_fake_power) { pico_rec_stop(); for (;;) thread_sleep(1000); }
+	}
+#endif
 	ayaneo_leds_off_for_poweroff();
 	for (;;) {
 		mt_power_off();
@@ -2517,6 +2525,7 @@ void ayaneo_gba_fault_screen(const char *msg, unsigned pc, unsigned addr, unsign
 #include "sd_fat.h"
 #include "rom_archive.h"     /* RA_ERR_START: a game the core would not start */
 #include "fat_wr.h"
+#include "pico_rec.h"        /* the page clips' recorder: empty unless PICO_REC */
 #include "gba_sd_save.h"
 #include "pico_state_shot.h"   /* each state's picture and time, for the Suspend Point List */
 #include "core_file.h"
@@ -3675,6 +3684,9 @@ static int emu_thread(void *arg)
 	g_dbg_emu_chime = ayaneo_boot_audio_active();
 #ifdef KONKR_KPA
 	{ extern unsigned int ayaneo_rewind_map(void); ayaneo_rewind_map(); }   /* islands mapped now, so oem rewindmap works from the menu */
+#if defined(PICO_REC)
+	pico_rec_boot(gba_sd_menu_vol());	/* oem rec:boot: this boot is recorded from its first picture */
+#endif
 	{	/* the panel runs at twice the GBA rate from here (the LCM rests it at 59.7275 Hz) */
 		extern void ayaneo_dsi_set_vfp(unsigned int vfp); extern unsigned int ayaneo_dsi_default_vfp(void);
 		ayaneo_dsi_set_vfp(ayaneo_dsi_default_vfp());

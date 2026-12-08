@@ -743,6 +743,7 @@ static void __attribute__((unused)) pico_view_of(int sys, int mode, unsigned asp
 #if AYANEO_ROT
 #include "../../../emu/gba/pa_cc.h"
 #include "../../../emu/gba/pa_lcd.h"
+#include "../../../emu/gba/pico_rec.h"	/* the page clips' recorder: empty unless PICO_REC */
 /* pure-advance: the GBA colour table for the one ayaneo_rsz_present call ayaneo_gbc_show_frame
  * makes (0 at any other time: the other systems keep their own colour) */
 static const unsigned int *s_pa_lut;
@@ -1154,6 +1155,7 @@ static void canvas_into(unsigned int *cd)
 {
 	unsigned int pitch_w = ALIGN_TO(CFG_DISPLAY_WIDTH, MTK_FB_ALIGNMENT);
 	const unsigned int *cs = s_present_src ? s_present_src : (const unsigned int *)ROT_CANVAS_PA;
+	pico_rec_canvas(cs, ROT_CANVAS_W, ROT_CANVAS_H, ROT_CANVAS_W);
 #if PICO_TURN
 	/* a canvas the size of the logical screen is just turned; a larger (4:3 wider) one goes
 	 * through the fused box downscale + quarter turn */
@@ -1895,6 +1897,7 @@ void ayaneo_menu_overlay(void (*paint)(unsigned int *, unsigned int, unsigned in
 				ayaneo_draw_clip(LW, LH);
 				paint(lb, LW, LW, LH);
 				ayaneo_draw_clip(0, 0);
+				pico_rec_overlay(lb, LW, LH, LW, 0, LW, 0);
 				ayaneo_rot8888_alpha_neon(lb, LW, LH, LW, b, W, g_rot_ccw);   /* keep the alpha: the game shows through */
 			}
 #else
@@ -1915,6 +1918,7 @@ void ayaneo_menu_overlay(void (*paint)(unsigned int *, unsigned int, unsigned in
 	} else {
 		live_drop();
 		if (g_overlay_active) {
+			pico_rec_overlay_off();
 			ayaneo_overlay_layer_set(0, 0, 0, 0, 0, 0);
 			g_overlay_active = 0;
 		}
@@ -2040,6 +2044,7 @@ void ayaneo_overlay_live(int (*paint)(unsigned int *buf, unsigned int pitch, uns
 	if (!open || !paint) {
 		if (s_live.on) {
 			live_layer(0, 0, 0, 0);
+			pico_rec_overlay_off();
 			s_live.on = 0;
 			s_live.going = 1;
 		}
@@ -2061,7 +2066,10 @@ void ayaneo_overlay_live(int (*paint)(unsigned int *buf, unsigned int pitch, uns
 	k = paint(L, LW, LW, LH, r);
 	ayaneo_draw_clip(0, 0);
 	t1 = gpt4_get_current_tick();
-	if (k) { box_add(s_live.box[0], r); box_add(s_live.box[1], r); box_add(s_live.ext, r); }
+	if (k) {
+		box_add(s_live.box[0], r); box_add(s_live.box[1], r); box_add(s_live.ext, r);
+		pico_rec_overlay(L, LW, LH, LW, (unsigned)s_live.ext[0], (unsigned)s_live.ext[2], 1);
+	}
 	/* A on the pairmini was the game's second buffer: only once a present has gone out since the
 	 * layer went up (the game has moved off it) */
 	if (back == 0 && LIVE_A_GAME && g_disp_commit_seq == s_live.on_seq) { g_dbg_live_us[0] = (t1 - t0) / 13u; return; }
@@ -2749,6 +2757,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 	unsigned int *gh = 0;
 	unsigned ga = 0;
 	int greset = 0;
+	unsigned int *rec = live ? pico_rec_game_rows(sw, sh) : 0;
 	pa_mask_tables(filt, ph, pv, turned);
 #if defined(PURE_ADVANCE)
 	{	/* the ghosting: what each pixel showed, from the last frame on; a new picture size, or a
@@ -2769,6 +2778,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 		for (x = 0; x < sw; x++)
 			s_pa_row[x] = s_pa_lut[pa_cc_index(srow[x])];
 		if (gh) pa_ghost_row(s_pa_row, sw, gh + y * sw, ga, greset);
+		if (rec) memcpy(rec + y * sw, s_pa_row, sw * 4u);
 		if (ph <= 4u) {
 			pa_prescale_row_neon(s_pa_row, sw, drow, fbpitch, ph, pv, (const unsigned short (*)[8][3])s_pa_m);
 			continue;
@@ -2784,6 +2794,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 			}
 		}
 	}
+	if (rec) pico_rec_game_done(ph, pv, turned ? (g_rot_ccw ? 2 : 1) : 0, (const unsigned short (*)[8][3])s_pa_m);
 }
 #endif
 

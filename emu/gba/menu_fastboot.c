@@ -33,6 +33,7 @@ extern void fastboot_info(const char *reason);
 #include "fat_ro.h"
 #include "sd_fat.h"
 #include "fat_wr.h"       /* fat_wr_delete (oem sd-rm) */
+#include "pico_rec.h"     /* oem rec (PICO_REC builds) */
 #include "pico_i18n.h"     /* LANG_N (oem showlang) */
 #include <string.h>
 /* the Classic in-game sheet's last full paint, the worst, its dim, sheet and hash parts, the last
@@ -3246,6 +3247,41 @@ static void cmd_rumble(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
+#if defined(PICO_REC)
+/* oem rec[:start|stop|boot|power|get:OFF:LEN] - the page clips' recorder (pico_rec.c): its state;
+ * start or stop a recording; record the next boot from its first picture (a flag on the card; then
+ * fastboot reboot); hold the power key in software (the shutdown clip: the console parks, on, at
+ * the power off, for the download); stage LEN bytes of the recording from OFF (hex, at most
+ * 0x1F0000) for fastboot get_staged */
+static void cmd_rec(const char *arg, void *data, unsigned sz)
+{
+	extern volatile int g_rec_fake_power;
+	extern void *gba_sd_menu_vol(void);   /* the mounted card (fat_vol *), 0 outside SD mode */
+	(void)data; (void)sz;
+	while (*arg == ' ' || *arg == ':') arg++;
+	if (!strcmp(arg, "start")) pico_rec_start();
+	else if (!strcmp(arg, "stop")) pico_rec_stop();
+	else if (!strcmp(arg, "boot")) {
+		if (pico_rec_arm_boot((fat_vol *)gba_sd_menu_vol()) != 0) { fastboot_fail("rec: the card flag was not written"); return; }
+	} else if (!strcmp(arg, "power")) g_rec_fake_power = 1;
+	else if (!strncmp(arg, "get:", 4)) {
+		const void *p;
+		unsigned off, len;
+		arg += 4;
+		off = fb_hex(&arg);
+		len = fb_hex(&arg);
+		if (!len || len > SHOT_STAGE_MAX || !(p = pico_rec_bytes(off, len))) {
+			fastboot_fail("rec:get:OFF:LEN, hex, inside the recording, LEN <= 1F0000");
+			return;
+		}
+		memcpy((void *)SHOT_STAGE_PA, p, len);
+		s_stage_len = len;
+	} else if (*arg) { fastboot_fail("rec[:start|stop|boot|power|get:OFF:LEN]"); return; }
+	pico_rec_report(fastboot_info);
+	fastboot_okay("");
+}
+#endif
+
 /* oem vibreg[:RR,VV] - the motor chip's registers 0x00..0x2f, hex, after VV is written into RR when
  * given (a search for a strength register: no register map of the chip is published) */
 static void cmd_vibreg(const char *arg, void *data, unsigned sz)
@@ -3368,6 +3404,9 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem accelf", cmd_accelf, 1, 0);
 	fastboot_register("oem rumble", cmd_rumble, 1, 0);
 	fastboot_register("oem vibreg", cmd_vibreg, 1, 0);
+#if defined(PICO_REC)
+	fastboot_register("oem rec", cmd_rec, 1, 0);
+#endif
 	fastboot_register("oem sd-rm:", cmd_sd_rm, 1, 0);
 	fastboot_register("oem sd-rmn", cmd_sd_rmn, 1, 0);
 #if defined(KONKR_KPA)

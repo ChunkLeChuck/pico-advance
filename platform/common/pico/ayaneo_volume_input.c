@@ -198,6 +198,9 @@ int ayaneo_power_hold(int menu_open, int use_overlay)
 	static unsigned t0; static int shown;
 	unsigned now = gpt4_get_current_tick();
 	int pk = pmic_detect_powerkey();
+#if defined(PICO_REC)
+	{ extern volatile int g_rec_fake_power; if (g_rec_fake_power) pk = 1; }   /* oem rec:power */
+#endif
 	if (!pk) {
 		/* the bar goes first: while it is set, a close of the overlay paints the bar instead
 		 * (it borrows the layer), so closing before clearing it left the bar up for good */

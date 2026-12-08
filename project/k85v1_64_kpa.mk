@@ -32,6 +32,12 @@ DEFINES += PURE_ADVANCE
 # for emu/pico.mk and platform/mt6785/rules.mk: no other consoles, Classic theme, cheats or box art
 # scraper in this LK
 PURE_ADVANCE := yes
+# the screen recorder for the project page's clips (emu/gba/pico_rec.c, oem rec): a test build
+# only (PICO_REC=yes ./build_konkr_kpa.sh), never a release
+PICO_REC ?= no
+ifeq ($(PICO_REC),yes)
+DEFINES += PICO_REC
+endif
 
 # Sitronix ST7123, 640x960 native portrait, mounted landscape. The LK frame buffer
 # stays portrait and everything is rotated into it in software, exactly as the

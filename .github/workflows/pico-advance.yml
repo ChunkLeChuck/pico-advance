@@ -5,6 +5,11 @@ on:
     branches: [ main ]
     tags: [ 'v*' ]   # a tag v<VERSION> makes a draft release (the build job's last step)
   workflow_dispatch:
+    inputs:
+      rec:
+        description: 'A test LK with the page clips recorder (oem rec), artefact pico-advance-lk-rec'
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -44,6 +49,8 @@ jobs:
           sudo pip3 install --break-system-packages arabic-reshaper==3.0.0
 
       - name: Build and sign
+        env:
+          PICO_REC: ${{ inputs.rec && 'yes' || 'no' }}
         run: ./build_konkr_kpa.sh
 
       - name: The card template is whole
@@ -73,7 +80,7 @@ jobs:
       - name: Upload the signed LK
         uses: actions/upload-artifact@v4
         with:
-          name: pico-advance-lk
+          name: pico-advance-lk${{ inputs.rec && '-rec' || '' }}
           path: out/lk_a_kpa_signed.img
           if-no-files-found: error
 

@@ -214,6 +214,32 @@ unsigned int ayaneo_rewind_map(void)
 	}
 	if (!n)
 		return 0;
+#if defined(PICO_REC)
+	{	/* the page clips' recorder (emu/gba/pico_rec.c) takes the largest island, rewind the rest */
+		extern void pico_rec_region(void *base, unsigned size);
+		unsigned int bi = 0, j;
+		for (j = 1; j < n; j++)
+			if (s_seg_size[j] > s_seg_size[bi]) bi = j;
+		if (n > 1) {
+			pico_rec_region(s_seg_va[bi], s_seg_size[bi]);
+			total -= s_seg_size[bi];
+			for (j = bi; j + 1 < n; j++) {
+				s_seg_phys[j] = s_seg_phys[j + 1];
+				s_seg_size[j] = s_seg_size[j + 1];
+				s_seg_va[j] = s_seg_va[j + 1];
+			}
+			n--;
+			for (bi = 0, j = 1; j < n; j++)	/* the largest left at index 0: it holds the header */
+				if (s_seg_size[j] > s_seg_size[bi]) bi = j;
+			if (bi) {
+				unsigned int tp = s_seg_phys[0], ts = s_seg_size[0];
+				unsigned char *tv = s_seg_va[0];
+				s_seg_phys[0] = s_seg_phys[bi]; s_seg_size[0] = s_seg_size[bi]; s_seg_va[0] = s_seg_va[bi];
+				s_seg_phys[bi] = tp; s_seg_size[bi] = ts; s_seg_va[bi] = tv;
+			}
+		}
+	}
+#endif
 	s_seg_n = n;
 	s_base = s_seg_va[0];
 	s_base_phys = s_seg_phys[0];
