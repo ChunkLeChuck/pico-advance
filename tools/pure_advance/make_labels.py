@@ -169,7 +169,7 @@ def unpack(path):
                 continue
             if r.returncode:
                 if t != "tar" or sys.platform == "darwin":   # (Linux's and Git's tar is GNU tar: no @archive)
-                    why = why or "%s %d %s" % (os.path.basename(t), r.returncode,
+                    why = why or "%s %s %s" % (os.path.basename(t), r.returncode if 0 <= r.returncode < 256 else "crashed",
                                                (r.stderr.decode("utf-8", "replace").strip().splitlines() or [""])[0][:160])
                 continue
             with tarfile.open(os.path.join(d, "out.tar")) as tf:
