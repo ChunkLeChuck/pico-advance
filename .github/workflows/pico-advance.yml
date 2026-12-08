@@ -1,4 +1,4 @@
-name: Build pure-advance (KONKR Pocket Advance)
+name: Build Pico Advance
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3 python3-numpy gcc zlib1g-dev gcc-arm-linux-gnueabihf qemu-user
 
-      - name: pure-advance tests
+      - name: Pico Advance tests
         run: bash tools/pure_advance/test_pa.sh
 
   build:
@@ -49,13 +49,13 @@ jobs:
       - name: The card template is whole
         run: |
           # build_konkr_kpa.sh signs the LK even when the card template fails (it only says so).
-          # names.pack is the last file make_sdcard.sh writes for pure-advance (PA_SLOT=1).
+          # names.pack is the last file make_sdcard.sh writes for Pico Advance (PA_SLOT=1).
           for f in gammaos/current-960x640.pack gammaos/current-igm-960x640.pack gammaos/names.pack \
                    cores/armgba-pico.blob bios/README.txt licences/slot/COPYING \
                    cores/ra-pico.blob bios/certs/roots.der bios/connsys/WIFI_RAM_CODE_soc1_0_2a_1.bin; do
             [ -s "out/sdcard/$f" ] || { echo "!! out/sdcard/$f is missing"; exit 1; }
           done
-          # nothing pure-advance does not read (the Pocket Block's firmware set included)
+          # nothing Pico Advance does not read (the Pocket Block's firmware set included)
           for f in bios/connsys/WIFI_RAM_CODE_soc1_0_1a_1.bin gammaos/cheats gammaos/current-960x720.pack \
                    gammaos/lang-fr-960x640.pack roms/snes; do
             [ ! -e "out/sdcard/$f" ] || { echo "!! out/sdcard/$f is on the card"; exit 1; }
@@ -73,14 +73,14 @@ jobs:
       - name: Upload the signed LK
         uses: actions/upload-artifact@v4
         with:
-          name: lk_a_kpa_signed
+          name: pico-advance-lk
           path: out/lk_a_kpa_signed.img
           if-no-files-found: error
 
       - name: Upload the SD card template
         uses: actions/upload-artifact@v4
         with:
-          name: sdcard
+          name: pico-advance-sdcard
           path: out/sdcard
           if-no-files-found: error
 
@@ -99,7 +99,7 @@ jobs:
       - name: Upload the release packages
         uses: actions/upload-artifact@v4
         with:
-          name: release
+          name: pico-advance-release
           path: |
             out/release/*.zip
             out/release/SHA256SUMS

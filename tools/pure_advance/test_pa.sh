@@ -1,5 +1,5 @@
 #!/bin/bash
-# pure-advance's tests, run by .github/workflows/pure-advance.yml (and on any Linux PC) from anywhere:
+# Pico Advance's tests, run by .github/workflows/pico-advance.yml (and on any Linux PC) from anywhere:
 #   1. emu/gba/pa_cc_lut.c holds the tables tools/pure_advance/gen_cc_lut.py makes now;
 #   2. its tables match ref_cc.py, the shaders written out by hand in 64 bit float;
 #   3. emu/gba/pa_cc.c (host build, zlib): the ARGB table of each profile, and the index from RGB565;
