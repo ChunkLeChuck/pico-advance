@@ -163,6 +163,7 @@ jobs:
         run: |
           [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libarchive-tools; }
           python -m pip install numpy
+          [ "$RUNNER_OS" != Windows ] || "$SYSTEMROOT/System32/tar.exe" --version
           python tools/pure_advance/test_labels.py
           for b in 1 copy; do
             ! PA_BREAK=$b python tools/pure_advance/test_labels.py > /dev/null || { echo "!! the broken copy $b passed"; exit 1; }
