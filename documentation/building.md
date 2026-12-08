@@ -1,0 +1,14 @@
+# Building Pico Advance
+
+```sh
+git clone --recursive https://github.com/ChunkLeChuck/pure-advance.git
+cd pure-advance
+./build_konkr_kpa.sh     # out/lk_a_kpa_signed.img and out/sdcard/ (the card)
+```
+
+It needs Linux, Python 3 with Pillow and numpy, `openssl`, and `arm-none-eabi-gcc` for the
+emulator cores. The LK itself builds with the toolchain in `gcc/`.
+
+Every push to `main` is built and tested on GitHub Actions (`.github/workflows/pico-advance.yml`).
+A tag `v<VERSION>` (the `VERSION` file, which Settings > About shows) makes a draft release with
+the flash package, the SD card package and the label program for Windows, macOS and Linux.
