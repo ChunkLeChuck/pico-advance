@@ -1676,7 +1676,12 @@ static void svc_scan(int on)
 static void svc_step(void)
 {
 	int want = s_link_want;
-	if (s_bta_on || s_bq) {
+	if (s_bta_on || s_bq) {			/* the headphones have the radio: no console link */
+		s_link_want = 0;
+		if (s_link_state == LINK_WAITING) pico_bt_advertise(0);
+		if (s_link_state == LINK_FINDING || s_link_state == LINK_LISTING) svc_scan(0);
+		if (s_link_state == LINK_OPEN) link_close();
+		s_link_state = LINK_NONE;
 		bta_step();
 		return;
 	}
@@ -1823,6 +1828,11 @@ static int svc_thread(void *arg)
 		R32(BTIF_BASE + BTIF_IER) = 0;
 	}
 	mt_irq_mask(PICO_BT_IRQ_ID);
+	if (s_bta_on) {				/* stopped from outside (the link screen, oem btsvc) */
+		bta_disconnected();		/* the speaker back */
+		s_bta_on = 0;
+		s_bta_off_at = 0;
+	}
 	if (s_link_state == LINK_WAITING) pico_bt_advertise(0);
 	if (s_link_state == LINK_FINDING) svc_scan(0);
 	if (s_link_state == LINK_OPEN) link_close();

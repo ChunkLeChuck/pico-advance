@@ -442,7 +442,9 @@ static unsigned s_bt_rd;
 static int s_bt_tap;
 int ayaneo_audio_take(short *dst, unsigned max)
 {
-	unsigned w = s_gbc_widx, avail, n, i;
+	/* 64 frames (1.3 ms) behind the writer: its samples are surely seen from this core too, as
+	 * the writer has no barrier between a sample and the cursor */
+	unsigned w = s_gbc_widx - 64u, avail, n, i;
 	if (!s_gbc_audio_on || s_gbc_paused) {
 		s_bt_tap = 0;
 		return -1;
@@ -453,9 +455,9 @@ int ayaneo_audio_take(short *dst, unsigned max)
 		return 0;
 	}
 	avail = (w - s_bt_rd) & (GBC_RING_FRAMES - 1);
-	if (avail > 4800u) {			/* far behind, or the cursor jumped: the newest 20 ms */
-		s_bt_rd = w - 960u;
-		avail = 960u;
+	if (avail > 2048u) {			/* far behind, or the cursor jumped (a lead snap): from now */
+		s_bt_rd = w;
+		return 0;
 	}
 	n = avail < max ? avail : max;
 	for (i = 0; i < n; i++) {

@@ -41,6 +41,14 @@ static int s_we_paged;			/* we opened it (else they did) */
 static int s_used_key;			/* a stored key was given: a failure means it is stale */
 static unsigned s_conn_tick;
 static unsigned s_cred, s_cred_max = 6, s_acl_len = 1021;	/* the controller's ACL buffers */
+static unsigned s_cred_tick;		/* the last Number of Completed Packets, or the first buffer taken */
+
+static void cred_take(void)
+{
+	if (s_cred == s_cred_max)
+		s_cred_tick = gpt4_get_current_tick();
+	s_cred--;
+}
 volatile unsigned int g_bta_sent, g_bta_drop;	/* media packets sent, dropped for want of buffers */
 
 /* ---- the HCI command queue: one in flight ---- */
@@ -252,9 +260,11 @@ static struct l2ch s_ch[2] = { { 0x0040, 0, 672, 0, 0, 0 }, { 0x0041, 0, 672, 0,
 static unsigned char s_l2id;
 static unsigned char s_l2in[512];
 static unsigned s_l2have, s_l2want;
+static unsigned s_l2_tick;		/* a channel last asked for or configured: set-ups get 5 s */
 
 static void av_channel_open(int i);
 static void av_reset(void);
+static void av_fail(const char *why);
 
 static unsigned l2_next_id(void)
 {
@@ -278,8 +288,12 @@ static void l2_send(unsigned cid, const unsigned char *p, unsigned n)
 	f[7] = (unsigned char)cid;
 	f[8] = (unsigned char)(cid >> 8);
 	memcpy(f + 9, p, n);
-	if (stp_send(STP_TYPE_BT, f, 9 + n) == 0 && s_cred)
-		s_cred--;
+	if (!s_cred) {				/* the controller has no buffer: never more than it gave */
+		bt_log("bta: no buffer, signal on %04x lost", cid);
+		return;
+	}
+	if (stp_send(STP_TYPE_BT, f, 9 + n) == 0)
+		cred_take();
 }
 
 static void l2_sig(unsigned code, unsigned id, const unsigned char *d, unsigned n)
@@ -298,6 +312,7 @@ static void l2_config(int i)
 	unsigned char d[8] = { (unsigned char)s_ch[i].rcid, (unsigned char)(s_ch[i].rcid >> 8), 0, 0,
 			       0x01, 0x02, BTA_MTU_IN & 0xff, BTA_MTU_IN >> 8 };
 	s_ch[i].st = 2;
+	s_l2_tick = gpt4_get_current_tick();
 	l2_sig(0x04, l2_next_id(), d, sizeof d);
 }
 
@@ -311,6 +326,7 @@ static void l2_open(int i)
 	s_ch[i].rcid = 0;
 	s_ch[i].rmtu = 672;
 	s_ch[i].ours = 1;
+	s_l2_tick = gpt4_get_current_tick();
 	l2_sig(0x02, l2_next_id(), d, 4);
 }
 
@@ -377,6 +393,7 @@ static void l2_signal(const unsigned char *p, unsigned n)
 			if (result) {
 				bt_log("bta: channel refused (%u)", result);
 				s_ch[i].st = 0;
+				av_fail("no audio channel");
 				break;
 			}
 			s_ch[i].rcid = (unsigned short)(d[0] | d[1] << 8);
@@ -410,6 +427,7 @@ static void l2_signal(const unsigned char *p, unsigned n)
 				break;
 			if (d[4] | d[5]) {
 				bt_log("bta: configuration refused (%u)", (unsigned)(d[4] | d[5] << 8));
+				av_fail("channel not configured");
 				break;
 			}
 			s_ch[i].cfg |= 1;
@@ -527,6 +545,7 @@ static void av_fail(const char *why)
 {
 	bt_log("bta: %s", why);
 	av_reset();
+	s_ch[0].st = s_ch[1].st = 0;		/* the link goes: once is enough */
 	if (s_acl != 0xffff)
 		hci_handle(0x0406, s_acl, 0x13);		/* Disconnect */
 }
@@ -534,8 +553,12 @@ static void av_fail(const char *why)
 /* our command answered */
 static void av_answer(unsigned sig, int ok, const unsigned char *d, unsigned n)
 {
+	static const unsigned char step[8] = { [0x01] = AV_DISCOVER, [0x02] = AV_GETCAP, [0x03] = AV_SETCONF,
+					       [0x06] = AV_OPENING, [0x07] = AV_STARTING };
 	unsigned char cap[4];
 	unsigned k;
+	if (sig >= sizeof step || !step[sig] || s_av != step[sig])
+		return;				/* their own commands moved the state on meanwhile */
 	switch (sig) {
 	case 0x01:				/* DISCOVER: the free audio sinks */
 		s_av_ncand = 0;
@@ -623,6 +646,7 @@ static void av_command(unsigned label, unsigned sig, const unsigned char *d, uns
 		memcpy(s_av_cfg, cap, 4);
 		s_av_rseid = (unsigned char)(d[1] >> 2);
 		s_av = AV_CONFIGURED;
+		s_av_wait = 0;			/* they lead: our own set-up stops here */
 		av_send(acc, sig, 0, 0);
 		break;
 	}
@@ -641,6 +665,12 @@ static void av_command(unsigned label, unsigned sig, const unsigned char *d, uns
 		av_send(acc, sig, 0, 0);
 		break;
 	case 0x07:				/* START: now, or once the media channel opens */
+		if (s_av < AV_OPEN) {
+			r[0] = (unsigned char)(BTA_SEID << 2);
+			r[1] = 0x31;		/* bad state */
+			av_send(rej, sig, r, 2);
+			break;
+		}
 		av_send(acc, sig, 0, 0);
 		if (s_ch[1].st == 3)
 			bta_stream(1);
@@ -766,7 +796,7 @@ static void media_send(void)
 		f[20] = 1;
 		f[21] = (unsigned char)s_nf;		/* SBC: the frame count */
 		if (stp_send(STP_TYPE_BT, f, 9 + n) == 0) {
-			s_cred--;
+			cred_take();
 			g_bta_sent++;
 		}
 	} else {
@@ -850,7 +880,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		if (op == s_cmd_op) s_cmd_op = 0;
 		if (n >= 1 && p[0]) {
 			bt_log("bta: hci %04x refused %02x", op, p[0]);
-			if (op == 0x0405) s_conn = 0;
+			if (op == 0x0405 || op == 0x0409) s_conn = 0;
 			if (op == 0x0401) s_inquiry = 0;
 			if (op == 0x0419) rnr_next();
 		}
@@ -987,6 +1017,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		}
 		break;
 	case 0x13:				/* Number of Completed Packets */
+		s_cred_tick = gpt4_get_current_tick();
 		for (i = 0; n >= 1 && i < p[0] && 5 + 4 * i <= n; i++)
 			if (((unsigned)(p[1 + 4 * i] | p[2 + 4 * i] << 8) & 0x0fff) == s_acl)
 				s_cred += (unsigned)(p[3 + 4 * i] | p[4 + 4 * i] << 8);
@@ -1155,9 +1186,23 @@ static void bta_step(void)
 		s_av = AV_DISCOVER;
 		av_cmd(0x01, 0, 0);
 	}
-	/* our AVDTP command not answered */
+	/* our AVDTP command not answered, a channel set-up stuck, a page with no end */
 	if (s_av_wait && GPT_US(now - s_av_tick) > 3000000u)
 		av_fail("headphones did not answer");
+	if ((s_ch[0].st == 1 || s_ch[0].st == 2 || s_ch[1].st == 1 || s_ch[1].st == 2) &&
+	    GPT_US(now - s_l2_tick) > 5000000u)
+		av_fail("channel set-up not answered");
+	if (s_conn == 1 && GPT_US(now - s_conn_tick) > 20000000u) {
+		s_conn = 0;
+		bt_log("bta: connecting given up");
+	}
+	/* a Number of Completed Packets lost on the way (the byte pipe can overrun) loses buffers for
+	 * good: none back for a second while some are out, the radio has long sent them all */
+	if (s_acl != 0xffff && s_cred < s_cred_max && GPT_US(now - s_cred_tick) > 1000000u) {
+		bt_log("bta: %u buffers taken back", s_cred_max - s_cred);
+		s_cred = s_cred_max;
+		s_cred_tick = now;
+	}
 	if (s_av == AV_STREAMING && s_ch[1].st == 3)
 		media_pump();
 	/* off: the disconnect had its time, the thread ends and the radio goes off */
@@ -1189,6 +1234,11 @@ static void cmd_bta(const char *arg, void *data, unsigned sz)
 	if (*a == ':' && a[1] >= '0' && a[1] <= '9')
 		for (n = 0, a++; *a >= '0' && *a <= '9'; a++)
 			n = n * 10 + (*a - '0');
+	if (s_bq && strncmp(arg, "on", 2) && strncmp(arg, "off", 3) && strncmp(arg, "list", 4) &&
+	    strncmp(arg, "tone", 4) && strncmp(arg, "st", 2)) {
+		fastboot_fail("bta: busy, the last request waits (the radio starting?)");
+		return;
+	}
 	if (!strncmp(arg, "on", 2)) {
 		pico_bt_service_start();
 		s_bq_arg = 0;

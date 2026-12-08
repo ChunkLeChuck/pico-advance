@@ -75,11 +75,19 @@ The headphones connect (they were paired before and come on):
 | 1 | Connection Request | Accept (stay peripheral) if the address has a stored key, else Reject (0x0F) |
 | 2 | Connection Complete | Authentication Requested, then as above from 3 |
 | 3 | Either side opens the AVDTP signalling channel. As acceptor the console answers DISCOVER (one SBC source, SEID 1), GET_(ALL_)CAPABILITIES (48 kHz, joint stereo, 16 blocks, 8 subbands, loudness, bitpool 2 to 53), SET_CONFIGURATION, GET_CONFIGURATION, OPEN, START, SUSPEND, CLOSE, ABORT, DELAY_REPORT | No signalling channel 1.5 s after encryption: the console opens it and goes on as at 10 |
-| 4 | The media channel open and no START from them | the console sends START |
+| 4 | The media channel open | the console sends START (a START of theirs is accepted too) |
+
+Both sides may start the set-up at once: their SET_CONFIGURATION wins, and the answers to the
+console's own commands from then on are ignored. A START before OPEN is refused (bad state).
+
+Time limits: an AVDTP command 3 s, a channel's set-up 5 s (then the link drops), a page 20 s.
+A channel or configuration refused drops the link.
 
 Ending: SUSPEND or CLOSE from the headphones stops the stream (the speaker comes back); a
 Disconnection Complete clears every channel; `oem bta:off` disconnects (reason 0x13), then the
-service thread ends and the radio powers off.
+service thread ends and the radio powers off. The service stopped from elsewhere (the link
+screen) ends the stream the same way. While the headphones' side is on, the console to console
+link is closed and its requests are dropped.
 
 ## The stream
 
@@ -88,11 +96,15 @@ stereo frames at a time; a packet when 5 frames are ready (13.3 ms at 48 kHz; 58
 51), fewer if the headphones' MTU or the ACL buffer is smaller. RTP header (payload type 96,
 timestamp in samples), the SBC header byte (frame count), the frames. A packet goes only while
 more than two controller buffers are free (two stay for signalling); otherwise it is dropped and
-counted (`oem bta:st`), so a weak link costs sound, not delay. With the console's audio off
-(nothing writes the ring) the stream carries silence at the 13 MHz timer's pace.
+counted (`oem bta:st`), so a weak link costs sound, not delay. A lost Number of Completed
+Packets event would lose buffers for good: with buffers out and none back for 1 s, all are taken
+back. With the console's audio off or paused (fast forward) the stream carries silence at the
+13 MHz timer's pace. The ring is read 64 frames behind the writer (the cores may run on the
+other CPU core).
 
 ## Commands (fastboot, `oem bta:...`)
 
 `on`, `off`, `scan`, `list`, `pair:N`, `conn[:N]` (a stored pair, 0 the newest), `drop`,
 `forget:N`, `tone:1` / `tone:0` (a 1 kHz tone in place of the console's sound), `st` (the state).
-The steps go into `oem btlog`.
+One request waits at a time: another one fails with "busy" until the service thread takes it
+(after `on`, the radio's firmware loads first). The steps go into `oem btlog`.
