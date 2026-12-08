@@ -88,9 +88,23 @@ static int wifi_on_load(fat_vol *vol)
 	return gba_sd_read_named(vol, "/gammaos/net", "wifi", "on", &b, 1) == 1 && b == '1';
 }
 
+/* Headphones left on when the console was last used: /gammaos/net/bt.on holds '1' or '0', written
+ * by their row. On again at power on: they connect, or Bluetooth goes off when none answer */
+static void bt_on_store(int on)
+{
+	unsigned char b = on ? '1' : '0';
+	if (s_vol) gba_sd_write_named(s_vol, "/gammaos/net", "bt", "on", &b, 1);
+}
+
 void nui_set_roms(fat_vol *vol, const gba_rom_entry *roms, int nrom)
 {
-	static int resumed;
+	static int resumed, bt_resumed;
+	if (vol && !bt_resumed) {	/* before a game resumed at power on starts: its sound too */
+		unsigned char b = 0;
+		bt_resumed = 1;
+		if (gba_sd_read_named(vol, "/gammaos/net", "bt", "on", &b, 1) == 1 && b == '1')
+			pico_bta_ask(PBTA_ON, 1);	/* 1: off again when no headphones answer */
+	}
 	if (vol != s_vol && vol) netsvc_saved_load(vol);	/* the card's saved networks, once per card */
 	/* Wi-Fi on at the last use: on again (once per power on), two seconds after the menu is up
 	 * so its start never holds the menu's first frames; a saved network in range is joined */
@@ -235,11 +249,12 @@ static const char *bt_peer(char *buf, unsigned cap)
 	return bt_name("", s_bt.peer, buf, cap);
 }
 
-static void bt_ask(int q, int arg)
+static int bt_ask(int q, int arg)
 {
 	int r = pico_bta_ask(q, arg);
 	if (r == -2) snprintf(s_msg, sizeof s_msg, "%s", tr("Busy: try again in a moment"));
 	else if (r == -1) snprintf(s_msg, sizeof s_msg, "%s", tr("Bluetooth is off"));
+	return r;
 }
 
 static int bt_input(int e)
@@ -271,8 +286,8 @@ static int bt_input(int e)
 	s_bt_forget = -1;
 	switch (kind[s_sel]) {
 	case BT_TOGGLE:
-		if (s_bt.state == PBTA_S_OFF || s_bt.state == PBTA_S_FAILED) bt_ask(PBTA_ON, 0);
-		else if (s_bt.state == PBTA_S_ON) bt_ask(PBTA_OFF, 0);
+		if (s_bt.state == PBTA_S_OFF || s_bt.state == PBTA_S_FAILED) { if (!bt_ask(PBTA_ON, 0)) bt_on_store(1); }
+		else if (s_bt.state == PBTA_S_ON) { if (!bt_ask(PBTA_OFF, 0)) bt_on_store(0); }
 		break;
 	case BT_PAIRED:
 		if (bt_is_peer(s_bt.key[i].addr)) bt_ask(PBTA_DROP, 0);

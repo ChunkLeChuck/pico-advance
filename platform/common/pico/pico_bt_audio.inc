@@ -38,6 +38,8 @@ static volatile int s_bta_own_svc;	/* "on" started the service thread (none ran 
 static volatile int s_bta_start_failed;	/* the radio did not start for an "on" */
 static const char *volatile s_bta_why = "";	/* the last failure, for the Settings page */
 static volatile int s_bta_tone;		/* a 1 kHz tone in place of the console's sound */
+static int s_bta_auto;			/* on by itself (power on, a lost link): off when no
+					 * headphones answer; any request from the page clears it */
 static int s_bta_off_at;		/* stopping: the disconnect went out, the thread ends after */
 static unsigned s_bta_off_tick;
 
@@ -1055,9 +1057,16 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		break;
 	case 0x05:				/* Disconnection Complete */
 		if (n >= 4 && ((unsigned)(p[1] | p[2] << 8) & 0x0fff) == s_acl) {
+			int lost = s_conn == 3;		/* not asked for */
+			unsigned char a[6];
 			bt_log("bta: disconnected, reason %02x", p[3]);
-			if (s_conn == 3) s_bta_why = p[3] == 0x08 ? "the headphones went out of range" : "the headphones disconnected";
+			if (lost) s_bta_why = p[3] == 0x08 ? "the headphones went out of range" : "the headphones disconnected";
+			memcpy(a, s_peer, 6);
 			bta_disconnected();
+			if (lost) {			/* once more; off when they do not answer */
+				s_bta_auto = 1;
+				bta_connect(a, 1, 0);
+			}
 		}
 		break;
 	case 0x13:				/* Number of Completed Packets */
@@ -1175,6 +1184,7 @@ static void bta_on(void)
 
 static void bta_request(int q, int arg)
 {
+	s_bta_auto = q == BQ_ON && arg == 1;	/* ON with 1: on by itself */
 	if (q == BQ_ON) {
 		s_bta_off_at = 0;			/* "on" over an "off" still ending: stay on */
 		bta_on();
@@ -1231,6 +1241,10 @@ static void bta_step(void)
 	}
 	if (!s_bta_on)
 		return;
+	if (s_bta_auto && !s_conn && !s_bta_off_at) {	/* none answered (none paired): off */
+		bt_log("bta: no headphones answered");
+		bta_request(BQ_OFF, 0);
+	}
 	hci_pump();
 	/* they connected and opened no signalling channel: we do; they opened one and sent nothing:
 	 * we lead on it */
@@ -1299,7 +1313,7 @@ static int bta_ask(int q, int arg)
 		if (s_svc_thread && s_svc_stop)
 			pico_bt_service_stop();		/* a thread on its way out: let it end first */
 		s_bta_start_failed = 0;
-		s_bq_arg = 0;
+		s_bq_arg = arg;
 		s_bq = BQ_ON;				/* before the start: a fast failure clears it */
 		if (!s_svc_thread)
 			s_bta_own_svc = 1;		/* "on" started the radio: "off" may stop it */

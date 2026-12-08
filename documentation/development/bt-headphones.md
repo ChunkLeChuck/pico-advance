@@ -109,7 +109,7 @@ other CPU core).
 
 ## Commands (fastboot, `oem bta:...`)
 
-`on`, `off`, `scan`, `list`, `pair:N`, `conn[:N]` (a stored pair, 0 the newest), `drop`,
+`on` (`on:1`: on by itself, off when no headphones answer), `off`, `scan`, `list`, `pair:N`, `conn[:N]` (a stored pair, 0 the newest), `drop`,
 `forget:N`, `tone:1` / `tone:0` (a 1 kHz tone in place of the console's sound), `st` (the state).
 One request waits at a time: another one fails with "busy" until the service thread takes it
 (after `on`, the radio's firmware loads first). With the service not running, every request
@@ -122,5 +122,13 @@ Settings > Headphones (emu/gba/pico_net_ui.c, screen NUI_BTA) makes the same req
 `pico_bta_ask` (pico_bta.h) and reads `pico_bta_get` each frame. Rows: Headphones On/Off; when on,
 the paired ones (A connects or disconnects, X twice forgets), Find headphones, and the audio
 devices found that are not paired (A pairs). One pair at a time: A on another one while one is
-connected says to disconnect it first. The status line shows the last failure in words. The
-headphones are off at every power on, as Wi-Fi is.
+connected says to disconnect it first. The status line shows the last failure in words.
+
+The row's On or Off goes to `/gammaos/net/bt.on`. With On there, the headphones go on again at
+power on (`on:1`, before a game resumed at power on starts) and connect to the newest pair. A
+link the headphones end, or one that fades, is tried once more. When an `on:1` or that second try
+finds none (none paired, a page that fails or ends after 20 s, a link that fails), Bluetooth goes
+off; `bt.on` stays On for the next power on. A request from the page (Find, pair, connect,
+disconnect, forget) ends this, so the page can be used with no headphones near. Only the row's
+Off, a power off, or no headphones answering turns the headphones off: the menu, an eject, and the
+Link screen's or Netplay's own off leave the service on while the headphones have it.

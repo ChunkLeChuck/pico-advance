@@ -101,9 +101,12 @@ static void bt_on(void)
 static void bt_off(void)
 {
 	if (s_bt_on) {
+		struct pico_bta_info bi;
 		pico_link_want(0);
 		pico_link_offer(PICO_OFFER_NONE, 0);
-		pico_bt_service_stop();
+		pico_bta_get(&bi);
+		if (bi.state == PBTA_S_OFF || bi.state == PBTA_S_FAILED)
+			pico_bt_service_stop();	/* (with headphones on, their own off ends it) */
 		s_bt_on = 0;
 	}
 }
@@ -155,12 +158,8 @@ void lui_close(void)
 void lui_menu_enter(void)
 {
 	extern int pico_np_active(void);
-	struct pico_bta_info bi;
 	if (s_screen != LUI_CLOSED || pico_np_active())
 		return;
-	pico_bta_get(&bi);
-	if (bi.state != PBTA_S_OFF && bi.state != PBTA_S_FAILED)
-		return;				/* the headphones': only their Settings row turns it off */
 	s_bt_on = 1;				/* whoever left it on: off now */
 	bt_off();
 }
