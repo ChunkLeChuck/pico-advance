@@ -169,15 +169,27 @@ get labels.
 
 ### Label scans, made on a PC
 
-`tools/pure_advance/make_labels.py` finds each game's label scan by the game's CRC32 on
-[slot](https://github.com/slot-cfw/slot)'s art server and writes the `.ART` files. It needs
-Python 3 with Pillow and numpy.
+**PicoAdvanceLabels.exe** (on the release page, for Windows) finds each game's label scan by the
+game's CRC32 on [slot](https://github.com/slot-cfw/slot)'s art server, so file names do not
+matter. Drop the SD card (or the folder with your games) on its window or on its icon, or choose
+it with the button. It writes the labels into `roms/gba/boxart/`, beside the games. It reads `.gba`
+files and `.zip` archives; a `.7z` gets no label (zip it or unpack it). The program is not signed:
+if Windows SmartScreen stops it, choose **More info**, then **Run anyway**.
+
+On another system, run the same program from the source with Python 3 and Pillow
+(`tkinterdnd2` too, for dropping on the window):
 
 ```sh
-python3 tools/pure_advance/make_labels.py <card>/roms/gba <a cache folder>
+python3 tools/pure_advance/labels_app.py
 ```
 
-Labels already there are kept; `--force` makes them again. A patched game (a fan translation,
+or without a window:
+
+```sh
+python3 tools/pure_advance/make_labels.py <card or games folder> <a cache folder>
+```
+
+Labels already there are kept; `--force` (the program's **Make labels again**) makes them again. A patched game (a fan translation,
 for example) has a CRC of its own, so give the CRC of the original cart with `--base`:
 
 ```sh

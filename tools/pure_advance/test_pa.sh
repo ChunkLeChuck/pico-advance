@@ -6,9 +6,10 @@
 #   4. pa_prescale_row_neon (32 bit ARM, qemu) against a plain C model;
 #   5. emu/gba/pa_shelf.h, the cart shelf's motion (host build);
 #   6. emu/gba/pico_input.c, the buttons and the hotkeys (upstream's host test);
-#   7. emu/gba/pa_lcd.c, the GBA screen's grid and ghosting (host build).
-# Every check of 2-5 and 7 runs a second time broken on purpose, and that run must fail.
-# Needs python3-numpy, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
+#   7. emu/gba/pa_lcd.c, the GBA screen's grid and ghosting (host build);
+#   8. make_labels.py offline: the label bytes, the names of zipped games.
+# Every check of 2-5, 7 and 8 runs a second time broken on purpose, and that run must fail.
+# Needs python3-numpy, python3-pil, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
 set -u
 cd "$(dirname "$0")/../.."
 T=$(mktemp -d)
@@ -61,6 +62,10 @@ if gcc -O2 -Wall -Wextra -o "$T/lcd" tools/pure_advance/test_pa_lcd.c emu/gba/pa
 else
 	echo "!! FAILED: the grid and ghosting test does not build"; fail=1
 fi
+
+echo ">> 8. the cart labels (make_labels.py) offline"
+pass python3 tools/pure_advance/test_labels.py
+control env PA_BREAK=1 python3 tools/pure_advance/test_labels.py
 
 [ $fail = 0 ] && echo ">> all pure-advance tests passed" || echo "!! pure-advance tests FAILED"
 exit $fail

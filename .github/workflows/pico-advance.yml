@@ -16,7 +16,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 python3-numpy gcc zlib1g-dev gcc-arm-linux-gnueabihf qemu-user
+          sudo apt-get install -y python3 python3-numpy python3-pil gcc zlib1g-dev gcc-arm-linux-gnueabihf qemu-user
 
       - name: Pico Advance tests
         run: bash tools/pure_advance/test_pa.sh
@@ -112,4 +112,43 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/release/*.zip out/release/SHA256SUMS --draft \
             --title "Pico Advance ${GITHUB_REF_NAME#v}" \
-            --notes "Install steps: see the README. Flash the flash package with SP Flash Tool v5, copy the sdcard package to a microSD card."
+            --notes "Install steps: see the README. Flash the flash package with SP Flash Tool v5, copy the sdcard package to a microSD card. PicoAdvanceLabels.exe puts the cart labels on the card."
+
+  labels-app:
+    needs: build   # on a tag, the draft release exists by then
+    runs-on: windows-latest
+    permissions:
+      contents: write   # the program added to the draft release on a tag
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build PicoAdvanceLabels.exe
+        shell: bash
+        run: |
+          # make_labels.py with a window (labels_app.py), one file; Pillow only, no numpy
+          python -m pip install pillow tkinterdnd2 pyinstaller
+          python -m pip list | grep -iE 'pillow|tkinterdnd2|pyinstaller'
+          python -c "import sys; sys.path.insert(0, 'tools/pure_advance'); import labels_app, make_labels"
+          python -m PyInstaller --onefile --windowed --name PicoAdvanceLabels --collect-all tkinterdnd2 \
+            --paths tools/pure_advance tools/pure_advance/labels_app.py
+          ls -l dist
+
+      - name: Upload the label program
+        uses: actions/upload-artifact@v4
+        with:
+          name: pico-advance-labels
+          path: dist/PicoAdvanceLabels.exe
+          if-no-files-found: error
+
+      - name: Add it to the draft release (tags only)
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload --clobber "$GITHUB_REF_NAME" dist/PicoAdvanceLabels.exe   # (a job run again)
