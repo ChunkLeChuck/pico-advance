@@ -67,7 +67,7 @@ static int vib_read_id(void)
 }
 
 /* the nine drive bytes, one register a write: the chip ignores a write of several (a burst from
- * 0x02 left them all 0, oem vibreg). They follow the strength picked */
+ * 0x02 left them all 0). They follow the strength picked */
 static void vib_drive(void)
 {
 	const unsigned char *d = VIB_DRIVE_BYTES;
@@ -167,34 +167,6 @@ static void vib_setup_wait(void)
 	while (s_state == VIB_COLD || s_state == VIB_SETTLING) {
 		vib_setup_step();
 		if (s_state == VIB_SETTLING) thread_sleep(2);
-	}
-}
-
-/* oem vibreg: VAL into register REG when REG >= 0 (after the set up, so its drive bytes do not
- * overwrite it; it stays until the strength changes), then registers 0x00..0x2f, 16 a line */
-void ayaneo_rumble_regs(int reg, int val, void (*line)(const char *))
-{
-	char s[64];
-	unsigned r, k, n;
-	vib_setup_wait();
-	if (reg >= 0) {
-		unsigned char w[2] = { (unsigned char)reg, (unsigned char)val };
-		snprintf(s, sizeof s, "wrote %02x into %02x rc=%d", w[1], w[0], vib_write(w, sizeof w));
-		line(s);
-	}
-	for (r = 0; r < 0x30; r += 16) {
-		n = snprintf(s, sizeof s, "%02x:", r);
-		for (k = 0; k < 16; k++) {
-			mt_i2c i2c;
-			unsigned char b[1] = { (unsigned char)(r + k) };
-			int rc;
-			vib_i2c(&i2c);
-			vib_lock();
-			rc = i2c_write_read(&i2c, b, 1, 1);
-			vib_unlock();
-			n += snprintf(s + n, sizeof s - n, rc < 0 ? " --" : " %02x", b[0]);
-		}
-		line(s);
 	}
 }
 

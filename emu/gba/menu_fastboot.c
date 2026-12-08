@@ -1320,19 +1320,6 @@ static void cmd_faultregs(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem showcase:1 - from the next menu until the power goes off, only the release's demo games are
- * listed (for the README's screenshots) */
-static void cmd_showcase(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_dbg_showcase;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg == '1' && !g_dbg_showcase) g_dbg_showcase = 1;
-	snprintf(lbuf, sizeof lbuf, "showcase: %d (2: only the demo games listed)", g_dbg_showcase);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
 /* oem suspendtest - the power key's suspend save (state, battery save, resume record, settings)
  * without the power off, timed; a reboot afterwards then boots the way a power on would */
 static void cmd_suspendtest(const char *arg, void *data, unsigned sz)
@@ -3283,27 +3270,6 @@ static void cmd_rec(const char *arg, void *data, unsigned sz)
 }
 #endif
 
-/* oem vibreg[:RR,VV] - the motor chip's registers 0x00..0x2f, hex, after VV is written into RR when
- * given (a search for a strength register: no register map of the chip is published) */
-static void cmd_vibreg(const char *arg, void *data, unsigned sz)
-{
-	extern void ayaneo_rumble_regs(int reg, int val, void (*line)(const char *));
-	const char *p;
-	int reg = -1, val = 0;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg) {	/* a write only from a whole "RR,VV" */
-		p = arg;
-		reg = (int)fb_hex(&arg);
-		if (arg == p || *arg != ',' || reg > 0xff) { fastboot_fail("vibreg:RR,VV in hex"); return; }
-		p = ++arg;
-		val = (int)fb_hex(&arg);
-		if (arg == p || *arg || val > 0xff) { fastboot_fail("vibreg:RR,VV in hex"); return; }
-	}
-	ayaneo_rumble_regs(reg, val, fastboot_info);
-	fastboot_okay("");
-}
-
 /* oem accelf:SMOOTH:DEADZONE - the motion smoothing (ayaneo_accel_filter), decimal: the weight of
  * a new reading in 256ths and the flick dead zone in counts (2048 to a g); alone, shows them */
 static void cmd_accelf(const char *arg, void *data, unsigned sz)
@@ -3380,7 +3346,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem perf", cmd_perf, 1, 0);
 	fastboot_register("oem suspendtest", cmd_suspendtest, 1, 0);
 	fastboot_register("oem clock", cmd_clock, 1, 0);
-	fastboot_register("oem showcase", cmd_showcase, 1, 0);
 	fastboot_register("oem faultregs", cmd_faultregs, 1, 0);
 	fastboot_register("oem romdirs", cmd_romdirs, 1, 0);
 	fastboot_register("oem resumeinfo", cmd_resumeinfo, 1, 0);
@@ -3404,7 +3369,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem gbapeek", cmd_gbapeek, 1, 0);
 	fastboot_register("oem accelf", cmd_accelf, 1, 0);
 	fastboot_register("oem rumble", cmd_rumble, 1, 0);
-	fastboot_register("oem vibreg", cmd_vibreg, 1, 0);
 #if defined(PICO_REC)
 	fastboot_register("oem rec", cmd_rec, 1, 0);
 #endif

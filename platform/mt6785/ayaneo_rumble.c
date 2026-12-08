@@ -26,7 +26,7 @@ extern void ayaneo_i2c6_lock(void), ayaneo_i2c6_unlock(void);   /* mt_leds.c: th
 
 /* the drive bytes (registers 0x02..0x0a) per strength picked (ayaneo_settings.inc): 1 very weak,
  * 2 weak, 3 medium (the default), 4 strong. Register 0x03 is the strength, picked by feel over
- * USB (oem vibreg); above Android's Weak (0x28) the steps blur, so the levels sit below it. Strong
+ * USB; above Android's Weak (0x28) the steps blur, so the levels sit below it. Strong
  * is Android's strongest row; register 0x04 stays at Android's Weak below it */
 static unsigned char s_drive[9] = { 0x40, 0x24, 0x7a, 0x86, 0x7d, 0x12, 0x00, 0x00, 0x04 };
 static const unsigned char s_level_regs[5][2] = {

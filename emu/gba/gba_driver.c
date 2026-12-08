@@ -2754,7 +2754,6 @@ static unsigned int s_bt_t0;
 volatile unsigned g_dbg_emu_abs_ms; volatile int g_dbg_emu_chime;   /* oem led: emu_thread start on the gpt4 clock, chime still playing */
 volatile unsigned int g_dbg_bt_mount, g_dbg_bt_bios, g_dbg_bt_list;
 volatile unsigned int g_dbg_bt_boxart;   /* ms the box art took on the listing's thread */
-volatile int g_dbg_showcase;             /* oem showcase: 1 asked, 2 the list holds only the demo games */
 volatile int g_dbg_bt_retime = -2;   /* GammaOS panel timing: -2 not applied (stock), else the panel write timeouts */
 volatile unsigned int g_dbg_bt_coreload, g_dbg_bt_coreinit, g_dbg_bt_start, g_dbg_bt_frame1;
 #define BT_MS() ((gpt4_get_current_tick() - s_bt_t0) / 13000u)
@@ -2810,27 +2809,6 @@ static int gba_sd_rom_select(void)
 		gba_smp_game_end();       /* and its big core, when it had one */
 		pico_cheats_game_end();   /* the game played before this menu: its codes go with its core */
 		pico_input_game_end();
-		{	/* oem showcase:1 (until the next power on): the menus list only the release's demo
-			 * games, and games named in other scripts (copies of them under translated names, for
-			 * the screenshots of names in any language), for the README's screenshots; nothing on
-			 * the card changes */
-			extern volatile int g_dbg_showcase;
-			static const char *const demo[] = { "The Hat Chooses the Wizard", "Collie Defense",
-				"Libbet and the Magic Floor", "Tobu Tobu Girl", "Tobu Tobu Girl Deluxe", "uCity",
-				"Super Sudoku", "Castle Platformer", "KleleAtoms MD", "Alex vs Bus", "Raposa do Sol",
-				"Waternet", 0 };
-			if (g_dbg_showcase == 1) {
-				int i, k, n = 0;
-				for (i = 0; i < s_nrom; i++) {
-					const unsigned char *c = (const unsigned char *)s_roms[i].name;
-					for (k = 0; demo[k] && strcmp(demo[k], s_roms[i].name); k++) ;
-					while (*c && *c < 0x80) c++;
-					if (demo[k] || *c) s_roms[n++] = s_roms[i];
-				}
-				s_nrom = n; s_sel_rom = 0;
-				g_dbg_showcase = 2;
-			}
-		}
 		r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
 		/* -3: a theme was picked on the Display page: the menu again, in that theme; -4: games
 		 * arrived over the link (Receive): the card listed again first */
