@@ -1702,7 +1702,7 @@ void ayaneo_power_off_now(void)
 		 * (fastboot reboot after) */
 		extern volatile int g_rec_fake_power;
 		extern void pico_rec_stop(void);
-		if (g_rec_fake_power) { pico_rec_stop(); for (;;) thread_sleep(1000); }
+		if (g_rec_fake_power) { pico_rec_stop(); for (;;) { mtk_wdt_restart(); thread_sleep(500); } }
 	}
 #endif
 	ayaneo_leds_off_for_poweroff();

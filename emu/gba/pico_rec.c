@@ -46,6 +46,7 @@ struct rec_hdr {
 	uint16_t a, b;			/* game: the scale across and down; overlay: the columns shown */
 	uint16_t turned, rsv;
 	uint16_t mask[8][8][3];		/* game: the LCD factors in 1/256 */
+	uint16_t rect[4];		/* game: where the picture goes on the screen (x, y, w, h) */
 };
 
 volatile int g_rec_on;
@@ -78,6 +79,8 @@ static struct rec_hdr *rec_take(unsigned kind, unsigned len)
 	}
 	exit_critical_section();
 	if (r) {
+		if (kind != REC_CANVAS)		/* the next canvas is new after anything else */
+			s_last_canvas = 0;
 		memset(r, 0, REC_HDR_BYTES);
 		r->magic = REC_MAGIC;
 		r->kind = (uint16_t)kind;
@@ -99,14 +102,18 @@ unsigned int *pico_rec_game_rows(unsigned sw, unsigned sh)
 	return (unsigned int *)((uint8_t *)r + REC_HDR_BYTES);
 }
 
-void pico_rec_game_done(unsigned ph, unsigned pv, int turned, const unsigned short (*mask)[8][3])
+void pico_rec_game_done(unsigned ph, unsigned pv, int turned, const unsigned short (*mask)[8][3],
+			const int rect[4])
 {
 	struct rec_hdr *r = s_game;
+	int i;
 	if (!r) return;
 	r->a = (uint16_t)ph;
 	r->b = (uint16_t)pv;
 	r->turned = (uint16_t)turned;
 	memcpy(r->mask, mask, sizeof r->mask);
+	for (i = 0; i < 4; i++)
+		r->rect[i] = (uint16_t)rect[i];
 	s_game = 0;
 }
 
@@ -167,7 +174,7 @@ void pico_rec_start(void)
 	hd = head();
 	memset(hd, 0, REC_HEAD_BYTES);
 	hd->magic = REC_HEAD_MAGIC;
-	hd->version = 1;
+	hd->version = 2;
 	hd->used = REC_HEAD_BYTES;
 	hd->t0 = gpt4_get_current_tick();
 	s_game = 0;

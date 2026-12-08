@@ -740,10 +740,10 @@ static void __attribute__((unused)) pico_view_of(int sys, int mode, unsigned asp
 	g_dbg_view[0] = (int)v->cx; g_dbg_view[1] = (int)v->cy; g_dbg_view[2] = (int)v->cw; g_dbg_view[3] = (int)v->ch;
 	g_dbg_view[4] = (int)dw; g_dbg_view[5] = (int)dh; g_dbg_view[6] = v->onscreen; g_dbg_view[7] = sys;
 }
+#include "../../../emu/gba/pico_rec.h"	/* the page clips' recorder: empty unless PICO_REC */
 #if AYANEO_ROT
 #include "../../../emu/gba/pa_cc.h"
 #include "../../../emu/gba/pa_lcd.h"
-#include "../../../emu/gba/pico_rec.h"	/* the page clips' recorder: empty unless PICO_REC */
 /* pure-advance: the GBA colour table for the one ayaneo_rsz_present call ayaneo_gbc_show_frame
  * makes (0 at any other time: the other systems keep their own colour) */
 static const unsigned int *s_pa_lut;
@@ -2794,7 +2794,8 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 			}
 		}
 	}
-	if (rec) pico_rec_game_done(ph, pv, turned ? (g_rot_ccw ? 2 : 1) : 0, (const unsigned short (*)[8][3])s_pa_m);
+	if (rec) pico_rec_game_done(ph, pv, turned ? (g_rot_ccw ? 2 : 1) : 0, (const unsigned short (*)[8][3])s_pa_m,
+				    s_pic.r);
 }
 #endif
 
