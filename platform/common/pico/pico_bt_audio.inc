@@ -286,6 +286,7 @@ static unsigned s_l2have, s_l2want;
 static unsigned s_l2_tick;		/* a channel last asked for or configured: set-ups get 5 s */
 
 static void av_channel_open(int i);
+static void bta_connect(const unsigned char *addr, unsigned psrm, unsigned clk);
 static void av_reset(void);
 static void av_fail(const char *why);
 
