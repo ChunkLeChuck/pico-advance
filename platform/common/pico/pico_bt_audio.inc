@@ -28,6 +28,7 @@ int pico_bt_service_start(void);				/* below in pico_bt.inc */
 #define BTA_BITPOOL	51		/* the most asked for: ~330 kbit/s at 48 kHz, joint stereo */
 #define BTA_FRAMES	5		/* SBC frames a packet: 13.3 ms */
 #define BTA_TICKS_MS	13000u		/* GPT ticks a millisecond */
+#define BTA_IDLE_MS	40u		/* the ring this long unfed: silence sent (a game writes every 17 ms) */
 
 /* ---- what is going on ---- */
 static volatile int s_bta_on;		/* the headphones' side is up (the LE link is off) */
@@ -38,10 +39,13 @@ static volatile int s_bta_own_svc;	/* "on" started the service thread (none ran 
 static volatile int s_bta_start_failed;	/* the radio did not start for an "on" */
 static const char *volatile s_bta_why = "";	/* the last failure, for the Settings page */
 static volatile int s_bta_tone;		/* a 1 kHz tone in place of the console's sound */
-static int s_bta_auto;			/* on by itself (power on, a lost link): off when no
-					 * headphones answer; any request from the page clears it */
-static unsigned s_bta_auto_tick, s_bta_auto_us;	/* a lost link: their own reconnect waited for */
-#define BTA_LOST_WAIT_US	60000000u
+static int s_bta_auto;			/* on by itself (power on, a lost link): the newest pair
+					 * asked for again and again for a minute, then off; any
+					 * request from the page clears it */
+static unsigned s_bta_auto_tick;	/* that minute's start */
+static unsigned s_bta_retry_tick;	/* the last moment a link or a page was up */
+#define BTA_AUTO_WAIT_US	60000000u
+#define BTA_RETRY_GAP_US	2000000u	/* between pages: they may come by themselves */
 static int s_bta_off_at;		/* stopping: the disconnect went out, the thread ends after */
 static unsigned s_bta_off_tick;
 
@@ -777,6 +781,8 @@ static void av_channel_open(int i)
 static struct pico_sbc s_sbc;
 static short s_pcm[SBC_FRAME_SAMPLES * 2];
 static unsigned s_pcm_n, s_nf, s_nf_max, s_fl, s_pace_tick, s_tone_ph;
+static unsigned s_data_tick;		/* the last sound taken from the ring */
+static int s_idle;			/* the ring unfed: paced silence in its place */
 static unsigned short s_seq;
 static unsigned s_ts;
 static unsigned char s_mp[9 + 13 + 15 * 120];	/* H4, ACL and L2CAP headers, RTP, SBC header, frames */
@@ -796,7 +802,8 @@ static void bta_stream(int on)
 		while (s_nf_max > 1 && (13 + s_nf_max * s_fl > s_ch[1].rmtu || 4 + 13 + s_nf_max * s_fl > s_acl_len))
 			s_nf_max--;
 		s_pcm_n = s_nf = 0;
-		s_pace_tick = gpt4_get_current_tick();
+		s_pace_tick = s_data_tick = gpt4_get_current_tick();
+		s_idle = 0;
 		ayaneo_audio_take(0, 0);		/* the ring from now on */
 		ayaneo_audio_bt_quiet(1);
 		s_av = AV_STREAMING;
@@ -846,14 +853,27 @@ static void media_send(void)
 	s_nf = 0;
 }
 
+/* the pace clock on by n frames (the remainder kept: 13000 / 48 is not whole) */
+static unsigned s_pace_rem;
+static void pace_add(unsigned n)
+{
+	unsigned t = n * BTA_TICKS_MS + s_pace_rem;
+	s_pace_tick += t / 48u;
+	s_pace_rem = t % 48u;
+}
+
 /* stereo frames of silence or tone due by the 13 MHz timer, up to max */
 static unsigned paced(short *dst, unsigned max)
 {
-	unsigned now = gpt4_get_current_tick(), due = (now - s_pace_tick) * 48u / BTA_TICKS_MS, i;
-	if (due > 4800u) {			/* a long wait (a stall): not made up for */
+	unsigned now = gpt4_get_current_tick(), due, i;
+	int lag = (int)(now - s_pace_tick);
+	if (lag < 0)				/* the sound sent runs on past now */
+		return 0;
+	if (lag > (int)(100u * BTA_TICKS_MS)) {	/* a long wait (a stall): not made up for */
 		s_pace_tick = now;
 		return 0;
 	}
+	due = (unsigned)lag * 48u / BTA_TICKS_MS;
 	if (due > max)
 		due = max;
 	for (i = 0; i < due; i++) {
@@ -861,7 +881,7 @@ static unsigned paced(short *dst, unsigned max)
 		s_tone_ph = (s_tone_ph + 1) % 48u;
 		dst[2 * i] = dst[2 * i + 1] = v;
 	}
-	s_pace_tick += due * BTA_TICKS_MS / 48u;
+	pace_add(due);
 	return due;
 }
 
@@ -870,10 +890,24 @@ static void media_pump(void)
 	for (;;) {
 		unsigned want = SBC_FRAME_SAMPLES - s_pcm_n;
 		int got = s_bta_tone ? -1 : ayaneo_audio_take(s_pcm + s_pcm_n * 2, want);
-		if (got < 0)
+		/* nothing new for BTA_IDLE_MS (the shelf between two cart sounds): silence, as the
+		 * speaker plays. Headphones fed nothing let their buffer run dry, and a short sound
+		 * after that gap is lost while they start again. s_pace_tick counts the sound sent
+		 * (kept within 40 ms behind and 50 ms ahead of now), so the silence makes up the wait
+		 * and any time a sound's start or end missed: the headphones get real time */
+		unsigned now = gpt4_get_current_tick();
+		if (got > 0) {
+			pace_add((unsigned)got);
+			if ((int)(now - s_pace_tick) > (int)(40u * BTA_TICKS_MS))
+				s_pace_tick = now - 40u * BTA_TICKS_MS;	/* + the idle wait: under paced()'s 100 ms */
+			if ((int)(s_pace_tick - now) > (int)(50u * BTA_TICKS_MS))
+				s_pace_tick = now + 50u * BTA_TICKS_MS;
+			s_data_tick = now;
+			s_idle = 0;
+		} else if (got < 0 || s_idle || now - s_data_tick > BTA_IDLE_MS * BTA_TICKS_MS) {
+			s_idle = 1;			/* until the ring has new sound */
 			got = (int)paced(s_pcm + s_pcm_n * 2, want);
-		else
-			s_pace_tick = gpt4_get_current_tick();
+		}
 		s_pcm_n += (unsigned)got;
 		if (s_pcm_n < SBC_FRAME_SAMPLES)
 			return;
@@ -1060,12 +1094,14 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 	case 0x05:				/* Disconnection Complete */
 		if (n >= 4 && ((unsigned)(p[1] | p[2] << 8) & 0x0fff) == s_acl) {
 			bt_log("bta: disconnected, reason %02x", p[3]);
-			if (s_conn == 3) {		/* not asked for: they may come back by themselves
-							 * (on again, in range again); off after a minute */
+			if (s_conn == 3) {		/* not asked for: asked for again a minute (on
+							 * again, in range again), then off */
 				s_bta_why = p[3] == 0x08 ? "the headphones went out of range" : "the headphones disconnected";
-				s_bta_auto = 1;
-				s_bta_auto_tick = gpt4_get_current_tick();
-				s_bta_auto_us = BTA_LOST_WAIT_US;
+				if (!s_bta_auto || GPT_US(gpt4_get_current_tick() - s_bta_auto_tick) > BTA_AUTO_WAIT_US) {
+					s_bta_auto = 1;	/* (a minute running goes on: a link they drop
+							 * again and again ends with it) */
+					s_bta_auto_tick = gpt4_get_current_tick();
+				}
 			}
 			bta_disconnected();
 		}
@@ -1186,7 +1222,7 @@ static void bta_on(void)
 static void bta_request(int q, int arg)
 {
 	s_bta_auto = q == BQ_ON && arg == 1;	/* ON with 1: on by itself */
-	s_bta_auto_us = 0;
+	s_bta_auto_tick = gpt4_get_current_tick();
 	if (q == BQ_ON) {
 		s_bta_off_at = 0;			/* "on" over an "off" still ending: stay on */
 		bta_on();
@@ -1235,7 +1271,11 @@ static void bta_request(int q, int arg)
 
 static void bta_step(void)
 {
-	unsigned now = gpt4_get_current_tick();
+	/* each time limit reads the timer itself: a tick set earlier in this step (a request, a
+	 * page, a channel opened) is then never later than the read; against a value read before
+	 * it, it wraps to 330 s (unsigned) and the limit runs out at once */
+#define AGE_US(t)	GPT_US(gpt4_get_current_tick() - (t))
+	unsigned now;
 	int q = s_bq;
 	if (q) {
 		s_bq = BQ_NONE;
@@ -1243,45 +1283,57 @@ static void bta_step(void)
 	}
 	if (!s_bta_on)
 		return;
-	if (s_bta_auto && !s_conn && !s_bta_off_at &&	/* none answered (none paired): off */
-	    (!s_bta_auto_us || GPT_US(now - s_bta_auto_tick) > s_bta_auto_us)) {
-		bt_log("bta: no headphones answered");
-		bta_request(BQ_OFF, 0);
+	now = gpt4_get_current_tick();
+	/* on by itself: the headphones (a power cycle: theirs still holds the old link for up to
+	 * 20 s; then they page us, or answer us) asked for again for a minute, then off */
+	if (s_conn) {
+		s_bta_retry_tick = now;
+		if (s_conn == 3 && s_bta_auto && AGE_US(s_bta_auto_tick) > BTA_AUTO_WAIT_US)
+			s_bta_auto = 0;		/* the minute is over with a link up: one lost later
+						 * starts a new one (a page then still ends in off) */
+	} else if (s_bta_auto && !s_bta_off_at) {
+		if (!s_keys.n || AGE_US(s_bta_auto_tick) > BTA_AUTO_WAIT_US) {
+			bt_log("bta: no headphones answered");
+			bta_request(BQ_OFF, 0);
+		} else if (AGE_US(s_bta_retry_tick) > BTA_RETRY_GAP_US) {
+			s_bta_retry_tick = now;
+			bta_connect(s_keys.k[0].addr, 1, 0);
+		}
 	}
 	hci_pump();
 	/* they connected and opened no signalling channel: we do; they opened one and sent nothing:
 	 * we lead on it */
-	if (s_conn == 3 && !s_we_paged && s_ch[0].st == 0 && GPT_US(now - s_conn_tick) > 1500000u)
+	if (s_conn == 3 && !s_we_paged && s_ch[0].st == 0 && AGE_US(s_conn_tick) > 1500000u)
 		l2_open(0);
-	if (s_ch[0].st == 3 && !s_av_seen && GPT_US(now - s_av_tick) > 2000000u) {
+	if (s_ch[0].st == 3 && !s_av_seen && AGE_US(s_av_tick) > 2000000u) {
 		s_av_seen = 1;
 		s_av = AV_DISCOVER;
 		av_cmd(0x01, 0, 0);
 	}
 	/* our AVDTP command not answered, a channel set-up stuck, a page with no end */
-	if (s_av_wait && GPT_US(now - s_av_tick) > 3000000u)
+	if (s_av_wait && AGE_US(s_av_tick) > 3000000u)
 		av_fail("headphones did not answer");
 	if ((s_ch[0].st == 1 || s_ch[0].st == 2 || s_ch[1].st == 1 || s_ch[1].st == 2) &&
-	    GPT_US(now - s_l2_tick) > 5000000u)
+	    AGE_US(s_l2_tick) > 5000000u)
 		av_fail("channel set-up not answered");
-	if (s_conn == 1 && GPT_US(now - s_conn_tick) > 20000000u) {
+	if (s_conn == 1 && AGE_US(s_conn_tick) > 20000000u) {
 		s_conn = 0;
 		s_bta_why = "headphones not found: are they on and near?";
 		bt_log("bta: connecting given up");
 	}
-	if (s_conn == 2 && GPT_US(now - s_conn_tick) > 10000000u) {
+	if (s_conn == 2 && AGE_US(s_conn_tick) > 10000000u) {
 		bt_log("bta: securing not answered");	/* an event lost on the byte pipe */
 		s_bta_why = "the link could not be secured";
 		bta_drop();
 	}
-	if (s_conn == 4 && GPT_US(now - s_conn_tick) > 3000000u)
+	if (s_conn == 4 && AGE_US(s_conn_tick) > 3000000u)
 		bta_drop();			/* the Disconnect lost or not answered */
 	/* buffers out and none back: after 1 s the controller flushes what it holds (a fading link
 	 * keeps packets with no end; Number of Completed Packets counts flushed ones too), so sound
 	 * is lost, not delayed. Still none back 2 s later: the event itself was lost on the way (the
 	 * byte pipe can overrun), and all are taken back */
 	if (s_acl != 0xffff && s_cred < s_cred_max) {
-		unsigned quiet = GPT_US(now - s_cred_tick);
+		unsigned quiet = AGE_US(s_cred_tick);
 		if (quiet > 1000000u && !s_flushed) {
 			hci_handle(0x0c08, s_acl, -1);	/* Flush */
 			s_flushed = 1;
@@ -1294,12 +1346,13 @@ static void bta_step(void)
 	if (s_av == AV_STREAMING && s_ch[1].st == 3)
 		media_pump();
 	/* off: the disconnect had its time, the thread ends and the radio goes off */
-	if (s_bta_off_at && (s_acl == 0xffff || GPT_US(now - s_bta_off_tick) > 500000u)) {
+	if (s_bta_off_at && (s_acl == 0xffff || AGE_US(s_bta_off_tick) > 500000u)) {
 		bta_disconnected();
 		s_bta_on = 0;
 		s_bta_off_at = 0;
 		s_svc_stop = 1;
 	}
+#undef AGE_US
 }
 
 /* how long the service thread may sleep: short while a stream plays */

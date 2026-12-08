@@ -104,7 +104,10 @@ counted (`oem bta:st`), so a weak link costs sound, not delay. Buffers out and n
 1 s: the console sends HCI Flush (the controller gives flushed packets back through Number of
 Completed Packets). None back 2 s after that: the event itself was lost (the byte pipe can
 overrun), and all buffers are taken back. With the console's audio off or paused (fast forward) the stream carries silence at the
-13 MHz timer's pace. The ring is read 64 frames behind the writer (the cores may run on the
+13 MHz timer's pace. So does a ring with nothing new for 40 ms (the shelf between two cart
+sounds): headphones fed nothing run dry, and a short sound after the gap is lost while they
+start again. The stream counts the sound it sent, so that silence also makes up the wait and
+any time missed at a sound's start or end: the headphones get real time. The ring is read 64 frames behind the writer (the cores may run on the
 other CPU core).
 
 ## Commands (fastboot, `oem bta:...`)
@@ -126,10 +129,12 @@ connected says to disconnect it first. The status line shows the last failure in
 
 The row's On or Off goes to `/gammaos/net/bt.on`. With On there, the headphones go on again at
 power on (`on:1`; the radio starts 2 s later, after the menu's first frames and a resumed game's
-load) and connect to the newest pair. When that finds none (none paired, a page that fails or
-ends after 20 s, a link that fails), Bluetooth goes off; `bt.on` stays On for the next power on.
-A link the headphones end, or one that fades, is waited for a minute: headphones on again or in
-range again connect by themselves (page scan stays on); then Bluetooth goes off. A link that
+load) and connect to the newest pair. The newest pair is paged again 2 s after each page that
+fails, for a minute (headphones that were on at the console's power off still hold the old link
+for up to 20 s); then Bluetooth goes off, and `bt.on` stays On for the next power on. With none
+paired it goes off at once. A link the headphones end, or one that fades, starts the same minute
+(between pages, page scan lets them connect by themselves; a request while a page runs is
+refused). A link that drops again inside its minute does not start a new one. A link that
 connects and is not secured in 10 s (an event lost) is let go. A request from the page (Find, pair, connect,
 disconnect, forget) ends this, so the page can be used with no headphones near. Only the row's
 Off, a power off, or no headphones answering turns the headphones off: the menu, an eject, and the

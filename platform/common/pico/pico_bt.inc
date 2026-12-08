@@ -197,7 +197,13 @@ static int btif_get(unsigned int us)
 		w = GPT_US(gpt4_get_current_tick() - t0);
 		if (w > us)
 			return -1;
-		if (w > 200)		/* a longer wait: the CPU to the other threads meanwhile */
+		/* a longer wait: the CPU to the other threads meanwhile. A yield reaches only threads
+		 * of this priority (the service thread runs above the menu); in the radio start's
+		 * long waits (its calibration, ~1 s) sleep past 2 ms, or the menu stalls through the
+		 * whole start. Not in the short waits of a running link: bytes may come in the sleep */
+		if (w > 2000 && us >= 1000000)
+			thread_sleep(1);
+		else if (w > 200)
 			thread_yield();
 	}
 	return (int)(R32(BTIF_BASE + BTIF_RBR) & 0xffu);
