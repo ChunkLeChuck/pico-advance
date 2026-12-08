@@ -5,7 +5,7 @@
  * The motor is a small rotor driven by a VCARE VMD501A on i2c6 at 0x58 (the base device tree's
  * vmd501a@58, motor-ctrl-gpios GPIO127, motor type "rotor"). The driver is shared with the
  * Konkr Pocket Block (platform/common/pico/pico_rumble_vmd.inc); this file gives it the bus, the
- * pin, Android's drive bytes and the Settings switch.
+ * pin and the drive bytes per strength.
  */
 #include <platform/mt_typedefs.h>
 #include <platform/mt_i2c.h>
@@ -24,11 +24,23 @@ extern void ayaneo_i2c6_lock(void), ayaneo_i2c6_unlock(void);   /* mt_leds.c: th
 #define VIB_REG_DRIVE 0x02    /* nine bytes */
 #define VIB_SETTLE    (13000u * 10u)   /* 10 ms in GPT ticks */
 
-/* the drive bytes Android sets (registers 0x02..0x0a). The motor has one strength: Android's other
- * rows (other bytes 1 and 2) felt the same, and switching the pin at 100 Hz (30 to 70 percent on)
- * felt harsher, not weaker */
-static const unsigned char s_drive[9] = { 0x40, 0x30, 0x6e, 0x86, 0x7d, 0x12, 0x00, 0x00, 0x04 };
-extern int ayaneo_get_rumble(void);   /* Settings: 0 off, 1 on (ayaneo_settings.inc) */
+/* the drive bytes (registers 0x02..0x0a) per strength picked (ayaneo_settings.inc): 1 very weak,
+ * 2 weak, 3 medium (the default), 4 strong. Register 0x03 is the strength, picked by feel over
+ * USB (oem vibreg); above Android's Weak (0x28) the steps blur, so the levels sit below it. Strong
+ * is Android's strongest row; register 0x04 stays at Android's Weak below it */
+static unsigned char s_drive[9] = { 0x40, 0x24, 0x7a, 0x86, 0x7d, 0x12, 0x00, 0x00, 0x04 };
+static const unsigned char s_level_regs[5][2] = {
+	{ 0x24, 0x7a }, { 0x10, 0x7a }, { 0x18, 0x7a }, { 0x24, 0x7a }, { 0x36, 0x5e },   /* off: medium's */
+};
+extern int ayaneo_get_rumble(void);
+static const unsigned char *vib_drive_bytes(void)
+{
+	int l = ayaneo_get_rumble();
+	l = l >= 0 && l <= 4 ? l : 3;
+	s_drive[1] = s_level_regs[l][0];
+	s_drive[2] = s_level_regs[l][1];
+	return s_drive;
+}
 
 static void vib_i2c(mt_i2c *i2c)
 {
@@ -42,7 +54,7 @@ static void vib_i2c(mt_i2c *i2c)
 
 static void vib_lock(void) { ayaneo_i2c6_lock(); }
 static void vib_unlock(void) { ayaneo_i2c6_unlock(); }
-#define VIB_DRIVE_BYTES s_drive
+#define VIB_DRIVE_BYTES vib_drive_bytes()
 #define VIB_LEVEL() ayaneo_get_rumble()
 #define VIB_NAME "vmd501a@6"
 

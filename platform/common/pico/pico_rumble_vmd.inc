@@ -5,13 +5,15 @@
  * first:
  *   VIB_ADDR, VIB_PIN          the chip's I2C address and the motor control pin (with the 0x80000000 flag)
  *   VIB_REG_*, VIB_SETTLE      the registers and the wait after the reset write
- *   VIB_DRIVE_BYTES            the nine drive bytes the chip gets after the reset
- *   VIB_LEVEL()                optional: the Settings switch, 0 for the motor off
+ *   VIB_DRIVE_BYTES            the nine drive bytes the chip gets after the reset (register 0x03,
+ *                              the second, sets the strength)
+ *   VIB_LEVEL()                optional: the strength picked, 0 for the motor off; the drive
+ *                              bytes follow it, written again at the next start after a change
  *   VIB_NAME                  the chip and bus for oem rumble, as "vmd501a@6"
  *   vib_i2c(), vib_lock(), vib_unlock()   the bus set up and the lock of a bus shared with the LED
  *
  * The chip answers 0x51 or 0x52 at register 0x00. It is set up once over I2C: 0x5a into register
- * 0x10, then, 10 ms later, the nine drive bytes from register 0x02 on. After that the motor runs
+ * 0x10, then, 10 ms later, the nine drive bytes into registers 0x02 to 0x0a. After that the motor runs
  * while the control pin is high and stops when it is low, so a rumble cartridge's motor bit maps
  * straight onto the pin.
  *
@@ -20,10 +22,11 @@
  * either way. A console without the chip still gets the pin, which is harmless.
  */
 #ifndef VIB_LEVEL
-#define VIB_LEVEL() 1          /* always on */
+#define VIB_LEVEL() 1          /* one strength, always on */
 #endif
 enum { VIB_COLD, VIB_SETTLING, VIB_READY, VIB_ABSENT };
 static int s_state = VIB_COLD;
+static int s_level = -1;       /* the VIB_LEVEL() the drive bytes went out for */
 static unsigned s_t0;
 static int s_on = -1;          /* the pin as last driven, -1 before the first call */
 volatile int g_dbg_vib_id = -1;   /* oem rumble: the chip id read at set up, -1 not read */
@@ -64,6 +67,19 @@ static int vib_read_id(void)
 	return rc < 0 ? -1 : buf[0];
 }
 
+/* the nine drive bytes, one register a write: the chip ignores a write of several (a burst from
+ * 0x02 left them all 0, oem vibreg). They follow the strength picked */
+static void vib_drive(void)
+{
+	const unsigned char *d = VIB_DRIVE_BYTES;
+	unsigned i;
+	s_level = VIB_LEVEL();
+	for (i = 0; i < 9; i++) {
+		unsigned char w[2] = { (unsigned char)(VIB_REG_DRIVE + i), d[i] };
+		vib_write(w, sizeof w);
+	}
+}
+
 /* 0x5a into the reset register; the drive bytes go out VIB_SETTLE later (vib_setup_step) */
 static void vib_reset(void)
 {
@@ -83,10 +99,7 @@ static void vib_setup_step(void)
 		if (g_dbg_vib_id != 0x51 && g_dbg_vib_id != 0x52) { s_state = VIB_ABSENT; return; }
 		vib_reset();
 	} else if (s_state == VIB_SETTLING && (unsigned)(gpt4_get_current_tick() - s_t0) >= VIB_SETTLE) {
-		unsigned char drive[10];
-		drive[0] = VIB_REG_DRIVE;
-		memcpy(drive + 1, VIB_DRIVE_BYTES, 9);
-		vib_write(drive, sizeof drive);
+		vib_drive();
 		s_state = VIB_READY;
 	}
 }
@@ -115,6 +128,7 @@ void ayaneo_rumble_set(int on)
 	s_asked = on;
 	if (on) s_run_writes += writes;
 	if (!VIB_LEVEL()) { on = 0; s_holding = 0; }   /* the motor off (the runs log still shows the game's) */
+	else if (on && s_state == VIB_READY && s_level != VIB_LEVEL()) vib_drive();   /* a new strength */
 	if (on && s_state != VIB_READY && s_state != VIB_ABSENT) vib_setup_step();
 	if (s_state == VIB_COLD) return;   /* never started: the pin is still the boot default (low) */
 	{	/* the shortest run the motor makes: a start holds it on VIB_MIN_ON_MS */
@@ -158,7 +172,7 @@ static void vib_setup_wait(void)
 }
 
 /* oem vibreg: VAL into register REG when REG >= 0 (after the set up, so its drive bytes do not
- * overwrite it; it stays until the console powers off), then registers 0x00..0x2f, 16 a line */
+ * overwrite it; it stays until the strength changes), then registers 0x00..0x2f, 16 a line */
 void ayaneo_rumble_regs(int reg, int val, void (*line)(const char *))
 {
 	char s[64];
