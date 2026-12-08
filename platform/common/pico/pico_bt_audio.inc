@@ -1271,6 +1271,7 @@ static void bta_step(void)
 	}
 	if (s_conn == 2 && GPT_US(now - s_conn_tick) > 10000000u) {
 		bt_log("bta: securing not answered");	/* an event lost on the byte pipe */
+		s_bta_why = "the link could not be secured";
 		bta_drop();
 	}
 	if (s_conn == 4 && GPT_US(now - s_conn_tick) > 3000000u)
