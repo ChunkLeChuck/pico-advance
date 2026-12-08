@@ -3555,10 +3555,18 @@ static void cmd_rumble(const char *arg, void *data, unsigned sz)
 static void cmd_vibreg(const char *arg, void *data, unsigned sz)
 {
 	extern void ayaneo_rumble_regs(int reg, int val, void (*line)(const char *));
+	const char *p;
 	int reg = -1, val = 0;
 	(void)data; (void)sz;
 	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg) { reg = (int)(fb_hex(&arg) & 0xff); val = (int)(fb_hex(&arg) & 0xff); }
+	if (*arg) {	/* a write only from a whole "RR,VV" */
+		p = arg;
+		reg = (int)fb_hex(&arg);
+		if (arg == p || *arg != ',' || reg > 0xff) { fastboot_fail("vibreg:RR,VV in hex"); return; }
+		p = ++arg;
+		val = (int)fb_hex(&arg);
+		if (arg == p || *arg || val > 0xff) { fastboot_fail("vibreg:RR,VV in hex"); return; }
+	}
 	ayaneo_rumble_regs(reg, val, fastboot_info);
 	fastboot_okay("");
 }
