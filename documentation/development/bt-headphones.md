@@ -115,3 +115,12 @@ One request waits at a time: another one fails with "busy" until the service thr
 (after `on`, the radio's firmware loads first). With the service not running, every request
 but `on` fails ("off"), so none is left over for a later start. `off` takes the place of a
 waiting request; `off` over a waiting `on` turns the radio off again when `on` started it. The steps go into `oem btlog`.
+
+## Settings page
+
+Settings > Headphones (emu/gba/pico_net_ui.c, screen NUI_BTA) makes the same requests through
+`pico_bta_ask` (pico_bta.h) and reads `pico_bta_get` each frame. Rows: Headphones On/Off; when on,
+the paired ones (A connects or disconnects, X twice forgets), Find headphones, and the audio
+devices found that are not paired (A pairs). One pair at a time: A on another one while one is
+connected says to disconnect it first. The status line shows the last failure in words. The
+headphones are off at every power on, as Wi-Fi is.

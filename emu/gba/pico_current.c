@@ -34,6 +34,7 @@
 #define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
 #include "pico_net_ui.h"            /* and Wi-Fi: the Network tab */
+#include "../../platform/common/pico/pico_bta.h"   /* Bluetooth headphones: the Settings row's word */
 #else
 #define PICO_LINK 0
 #endif
@@ -669,7 +670,7 @@ enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK
  * Link screen (pico_link_ui), which are worked here. Past every shared setting (PS_N), so
  * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
-       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN };
+       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 #else
 enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
@@ -682,7 +683,7 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 #if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About;
 			     * the rest keep their defaults. No Android row: the boot's key combination stays
 			     * the way there */
-	{ SET_CLOCK, SET_PA_WIFI, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_ABOUT, -1 },
+	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -2882,8 +2883,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					}
 					if (it == SET_BOOT_OS && ea) pico_set_change(it, 0, 1);   /* never returns */
 #if defined(PURE_ADVANCE)
-					if ((it == SET_PA_WIFI || it == SET_PA_RA) && (ea || rt)) {	/* as a page row: A or Right */
-						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : NUI_RA);
+					if ((it == SET_PA_WIFI || it == SET_PA_BTA || it == SET_PA_RA) && (ea || rt)) {	/* as a page row: A or Right */
+						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : it == SET_PA_BTA ? NUI_BTA : NUI_RA);
 						s_pa_net = 1; S.dip = .45f;
 					}
 					if ((it == SET_PA_RUMBLE || it == SET_PA_REWIND || it == SET_PA_FF || it == SET_PA_TURBO) && flip) {
@@ -4334,6 +4335,12 @@ static void pa_settings_paint(void)
 			lab[i] = "Wi-Fi";
 			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(nui_wifi_summary(), 77, cutw, sizeof cutw));	/* 13: "WI-FI" and the ">" keep their room */
 			if (nui_wifi_online()) keep |= 1u << (16 + i);
+		} else if (k == SET_PA_BTA) {	/* Bluetooth headphones: how they stand, in a word */
+			struct pico_bta_info bi;
+			pico_bta_get(&bi);
+			lab[i] = "Headphones";
+			snprintf(vb[i], sizeof vb[i], "%s", bi.state == PBTA_S_STARTING ? "On" : bi.state != PBTA_S_ON ? "Off" :
+				 bi.playing ? "Playing" : bi.conn == 3 ? "Connected" : "On");
 		} else if (k == SET_PA_RA) lab[i] = "Achievements";	/* the account in the note: the label leaves no room */
 		else if (k == SET_PA_RUMBLE) { lab[i] = "Rumble"; snprintf(vb[i], sizeof vb[i], "%s", k_rumble[(unsigned)ayaneo_get_rumble() % 5u]); steps[i] = 1; }
 		else if (k == SET_PA_REWIND) { lab[i] = "Rewind"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_rewind() ? "On" : "Off"); steps[i] = 1; }
@@ -4357,7 +4364,7 @@ static void pa_settings_paint(void)
 		} else set_value(k, vb[i], sizeof vb[i], &num);
 		if (k == SET_ZONE && !strncmp(vb[i], "UTC", 3)) memmove(vb[i], vb[i] + 3, strlen(vb[i] + 3) + 1);   /* "+01:00": it fits */
 		val[i] = vb[i][0] ? vb[i] : 0;
-		if (k == SET_PA_WIFI || k == SET_PA_RA || page_of_row(k) > 0) steps[i] = 2;	/* it opens a page: ">" */
+		if (k == SET_PA_WIFI || k == SET_PA_BTA || k == SET_PA_RA || page_of_row(k) > 0) steps[i] = 2;	/* it opens a page: ">" */
 	}
 	note[0] = 0;
 	if (it == SET_ABOUT) snprintf(note, sizeof note, "Build %s %s", pico_commit(), pico_build_day());
@@ -4365,6 +4372,7 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_RA && pico_ra_waiting())
 		snprintf(note, sizeof note, "%s: %u to send", pico_ra_user(), pico_ra_waiting());
 	else if (it == SET_PA_RA) snprintf(note, sizeof note, "Signed in as %s", pico_ra_user());
+	else if (it == SET_PA_BTA) snprintf(note, sizeof note, "%s", "Bluetooth headphones");
 	else if (it == SET_PA_RUMBLE) snprintf(note, sizeof note, "%s", "For rumble cartridges");
 	else if (it == SET_PA_REWIND) snprintf(note, sizeof note, "%s", "Off: L2 does nothing");
 	else if (it == SET_PA_FF) snprintf(note, sizeof note, "%s", "Off: R2 does nothing");

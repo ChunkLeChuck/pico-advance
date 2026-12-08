@@ -15,6 +15,7 @@
 #include "pico_i18n.h"
 #include "pico_scrape.h"
 #include "../../platform/common/pico/pico_netsvc.h"
+#include "../../platform/common/pico/pico_bta.h"
 #include "pico_ra.h"
 #include "gba_sd_save.h"
 
@@ -120,6 +121,7 @@ void nui_open_at(int screen)
 	s_sel = 0; s_top = 0;
 	s_msg[0] = 0;
 	s_ra_confirm = 0;
+	s_bt_forget = -1;
 }
 
 /* B on a page: back to the Network home, or closed when the page was opened as the first */
@@ -188,6 +190,166 @@ static const char *saved_state(const char *ssid)
 static const char *signal_word(int dbm)
 {
 	return dbm >= -60 ? tr("Strong") : dbm >= -72 ? tr("Good") : tr("Weak");
+}
+
+/* ---- Bluetooth headphones (pico_bta.h): on or off; when on, the paired ones (A connects or
+ * disconnects, X twice forgets), Find headphones, and the headphones found (A pairs) ---- */
+static struct pico_bta_info s_bt;
+static int s_bt_forget = -1;		/* the paired one X was pressed on once: the next X forgets */
+static char s_bt_status[96];
+enum { BT_TOGGLE, BT_PAIRED, BT_FIND, BT_FOUND };
+static int bt_rows(int *kind, int *idx)
+{
+	int n = 0, i, k;
+	kind[n] = BT_TOGGLE; idx[n++] = -1;
+	if (s_bt.state != PBTA_S_ON)
+		return n;
+	for (i = 0; i < s_bt.nkey; i++) { kind[n] = BT_PAIRED; idx[n++] = i; }
+	kind[n] = BT_FIND; idx[n++] = -1;
+	for (i = 0; i < s_bt.ndev; i++) {	/* audio devices only, not those paired */
+		if (!s_bt.dev[i].audio) continue;
+		for (k = 0; k < s_bt.nkey && memcmp(s_bt.key[k].addr, s_bt.dev[i].addr, 6); k++) ;
+		if (k == s_bt.nkey) { kind[n] = BT_FOUND; idx[n++] = i; }
+	}
+	return n;
+}
+
+/* a name to show: the one heard, else the address */
+static const char *bt_name(const char *name, const unsigned char *a, char *buf, unsigned cap)
+{
+	if (name[0]) return name;
+	snprintf(buf, cap, "%02X:%02X:%02X:%02X:%02X:%02X", a[5], a[4], a[3], a[2], a[1], a[0]);
+	return buf;
+}
+
+static int bt_is_peer(const unsigned char *a) { return s_bt.conn && !memcmp(a, s_bt.peer, 6); }
+
+/* the headphones being connected or connected */
+static const char *bt_peer(char *buf, unsigned cap)
+{
+	int i;
+	for (i = 0; i < s_bt.nkey; i++)
+		if (!memcmp(s_bt.key[i].addr, s_bt.peer, 6) && s_bt.key[i].name[0]) return s_bt.key[i].name;
+	for (i = 0; i < s_bt.ndev; i++)
+		if (!memcmp(s_bt.dev[i].addr, s_bt.peer, 6) && s_bt.dev[i].name[0]) return s_bt.dev[i].name;
+	return bt_name("", s_bt.peer, buf, cap);
+}
+
+static void bt_ask(int q, int arg)
+{
+	int r = pico_bta_ask(q, arg);
+	if (r == -2) snprintf(s_msg, sizeof s_msg, "%s", tr("Busy: try again in a moment"));
+	else if (r == -1) snprintf(s_msg, sizeof s_msg, "%s", tr("Bluetooth is off"));
+}
+
+static int bt_input(int e)
+{
+	int kind[NUI_ROWS + MAX_APS], idx[NUI_ROWS + MAX_APS], n, i;
+	char nb[20];
+	pico_bta_get(&s_bt);
+	n = bt_rows(kind, idx);
+	if (e & NUI_B) {
+		if (s_bt_forget >= 0) { s_bt_forget = -1; return NUI_ACT_NONE; }	/* B: keep it after all */
+		return page_back(0);
+	}
+	if (e & (NUI_UP | NUI_DOWN)) s_bt_forget = -1;
+	if (e & NUI_UP) s_sel = s_sel > 0 ? s_sel - 1 : n - 1;
+	if (e & NUI_DOWN) s_sel = s_sel < n - 1 ? s_sel + 1 : 0;
+	if (s_sel >= n) s_sel = n - 1;
+	if (s_sel < s_top) s_top = s_sel;
+	if (s_sel >= s_top + LIST_ROWS) s_top = s_sel - LIST_ROWS + 1;
+	i = idx[s_sel];
+	if ((e & NUI_X) && kind[s_sel] == BT_PAIRED) {
+		if (s_bt_forget != i) { s_bt_forget = i; s_msg[0] = 0; return NUI_ACT_NONE; }
+		s_bt_forget = -1;
+		snprintf(s_msg, sizeof s_msg, tr("%s forgotten"), bt_name(s_bt.key[i].name, s_bt.key[i].addr, nb, sizeof nb));
+		bt_ask(PBTA_FORGET, i);
+		return NUI_ACT_NONE;
+	}
+	if (!(e & NUI_A)) return NUI_ACT_NONE;
+	s_msg[0] = 0;
+	s_bt_forget = -1;
+	switch (kind[s_sel]) {
+	case BT_TOGGLE:
+		if (s_bt.state == PBTA_S_OFF || s_bt.state == PBTA_S_FAILED) bt_ask(PBTA_ON, 0);
+		else if (s_bt.state == PBTA_S_ON) bt_ask(PBTA_OFF, 0);
+		break;
+	case BT_PAIRED:
+		if (bt_is_peer(s_bt.key[i].addr)) bt_ask(PBTA_DROP, 0);
+		else if (s_bt.conn) snprintf(s_msg, sizeof s_msg, tr("Disconnect %s first"), bt_peer(nb, sizeof nb));
+		else bt_ask(PBTA_CONN, i);
+		break;
+	case BT_FIND:
+		if (!s_bt.scanning) bt_ask(PBTA_SCAN, 0);
+		break;
+	case BT_FOUND:
+		if (s_bt.conn) snprintf(s_msg, sizeof s_msg, tr("Disconnect %s first"), bt_peer(nb, sizeof nb));
+		else bt_ask(PBTA_PAIR, i);
+		break;
+	}
+	return NUI_ACT_NONE;
+}
+
+static void bt_view(struct nui_view *v)
+{
+	int kind[NUI_ROWS + MAX_APS], idx[NUI_ROWS + MAX_APS], n, i, found = 0;
+	char nb[20];
+	pico_bta_get(&s_bt);
+	v->title = tr("Bluetooth headphones");
+	n = bt_rows(kind, idx);
+	if (s_sel >= n) s_sel = n - 1;
+	if (s_top > s_sel) s_top = s_sel;
+	for (i = 0; i < n; i++) found += kind[i] == BT_FOUND;
+	for (i = s_top; i < n && v->nrows < LIST_ROWS; i++) {
+		int k = v->nrows, x = idx[i];
+		if (kind[i] == BT_TOGGLE) {
+			v->rows[k] = tr("Headphones");
+			v->values[k] = s_bt.state == PBTA_S_OFF ? tr("Off") : s_bt.state == PBTA_S_STARTING ? tr("Starting...") :
+				       s_bt.state == PBTA_S_STOPPING ? tr("Turning off...") :
+				       s_bt.state == PBTA_S_FAILED ? tr("Not working") : tr("On");
+		} else if (kind[i] == BT_PAIRED) {
+			v->rows[k] = bt_name(s_bt.key[x].name, s_bt.key[x].addr, s_val[k], sizeof s_val[k]);
+			v->as_typed |= 1u << k;
+			v->values[k] = x == s_bt_forget ? tr("Press X again to forget") :
+				       !bt_is_peer(s_bt.key[x].addr) ? tr("Paired") : s_bt.playing ? tr("Playing") :
+				       s_bt.conn == 3 ? tr("Connected") : s_bt.conn == 4 ? tr("Disconnecting...") : tr("Connecting...");
+		} else if (kind[i] == BT_FIND) {
+			v->rows[k] = s_bt.scanning ? tr("Searching...") : tr("Find headphones");
+		} else {
+			v->rows[k] = bt_name(s_bt.dev[x].name, s_bt.dev[x].addr, s_val[k], sizeof s_val[k]);
+			v->as_typed |= 1u << k;
+			v->values[k] = bt_is_peer(s_bt.dev[x].addr) ? tr("Pairing...") :
+				       s_bt.dev[x].rssi ? signal_word(s_bt.dev[x].rssi) : "";
+		}
+		if (i == s_sel) v->sel = k;
+		v->nrows++;
+	}
+	v->more_up = s_top > 0;
+	v->more_down = i < n;
+	v->busy = s_bt.state == PBTA_S_STARTING || s_bt.state == PBTA_S_STOPPING || s_bt.scanning ||
+		  s_bt.conn == 1 || s_bt.conn == 2;
+	s_bt_status[0] = 0;
+	if (s_bt.state == PBTA_S_ON) {
+		if (s_bt.playing)
+			snprintf(s_bt_status, sizeof s_bt_status, tr("The sound goes to %s. The speaker is off."), bt_peer(nb, sizeof nb));
+		else if (s_bt.conn == 1 || s_bt.conn == 2)
+			snprintf(s_bt_status, sizeof s_bt_status, tr("Connecting to %s..."), bt_peer(nb, sizeof nb));
+		else if (s_bt.conn == 3)
+			snprintf(s_bt_status, sizeof s_bt_status, tr("Connected to %s"), bt_peer(nb, sizeof nb));
+		else if (s_bt.why && s_bt.why[0]) {
+			snprintf(s_bt_status, sizeof s_bt_status, "%s", s_bt.why);
+			if (s_bt_status[0] >= 'a' && s_bt_status[0] <= 'z') s_bt_status[0] -= 32;
+		}
+	}
+	v->status = s_msg[0] ? s_msg : s_bt_status[0] ? s_bt_status :
+		    s_bt.state == PBTA_S_OFF ? tr("Off: Bluetooth uses no power until you turn it on here.") :
+		    s_bt.state == PBTA_S_FAILED ? tr("Bluetooth did not start: try again.") :
+		    s_bt.state == PBTA_S_ON && !s_bt.nkey && !found ?
+			    tr("Put your headphones in pairing mode, then pick Find headphones.") : 0;
+	v->nhints = 0;
+	v->hint_code[v->nhints] = "A"; v->hint_label[v->nhints++] = tr("Select");
+	if (s_bt.nkey) { v->hint_code[v->nhints] = "X"; v->hint_label[v->nhints++] = tr("Forget"); }
+	v->hint_code[v->nhints] = "B"; v->hint_label[v->nhints++] = tr("Back");
 }
 
 /* ---- the keyboard ---- */
@@ -362,6 +524,8 @@ int nui_input(int e)
 		return NUI_ACT_NONE;
 	case NUI_KEYBOARD:
 		return kb_input(e);
+	case NUI_BTA:
+		return bt_input(e);
 	case NUI_SAVED:
 		if (e & NUI_B) {
 			if (s_forget_confirm >= 0) { s_forget_confirm = -1; return NUI_ACT_NONE; }	/* B: keep it after all */
@@ -552,6 +716,9 @@ void nui_view(struct nui_view *v)
 		v->hint_code[0] = "A"; v->hint_label[0] = tr("Select");
 		v->hint_code[1] = "X"; v->hint_label[1] = tr("Forget");
 		v->hint_code[2] = "B"; v->hint_label[2] = tr("Back");
+		break;
+	case NUI_BTA:
+		bt_view(v);
 		break;
 	case NUI_SAVED:
 		v->title = tr("Saved networks");

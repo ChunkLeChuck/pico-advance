@@ -11,6 +11,7 @@
  *   media   RTP packets of SBC frames from the console's 48 kHz ring (ayaneo_audio_take)
  */
 #include "pico_sbc.h"
+#include "pico_bta.h"
 #include "../../../emu/gba/fat_wr.h"
 
 extern int ayaneo_audio_take(short *dst, unsigned max);	/* pico_audio_stream.inc */
@@ -27,9 +28,12 @@ int pico_bt_service_start(void);				/* below in pico_bt.inc */
 
 /* ---- what is going on ---- */
 static volatile int s_bta_on;		/* the headphones' side is up (the LE link is off) */
-enum { BQ_NONE, BQ_ON, BQ_OFF, BQ_SCAN, BQ_PAIR, BQ_CONN, BQ_DROP, BQ_FORGET };
-static volatile int s_bq, s_bq_arg;	/* a request from another thread (cmd_bta) */
+enum { BQ_NONE, BQ_ON = PBTA_ON, BQ_OFF = PBTA_OFF, BQ_SCAN = PBTA_SCAN, BQ_PAIR = PBTA_PAIR,
+       BQ_CONN = PBTA_CONN, BQ_DROP = PBTA_DROP, BQ_FORGET = PBTA_FORGET };
+static volatile int s_bq, s_bq_arg;	/* a request from another thread (bta_ask) */
 static volatile int s_bta_own_svc;	/* "on" started the service thread (none ran before) */
+static volatile int s_bta_start_failed;	/* the radio did not start for an "on" */
+static const char *volatile s_bta_why = "";	/* the last failure, for the Settings page */
 static volatile int s_bta_tone;		/* a 1 kHz tone in place of the console's sound */
 static int s_bta_off_at;		/* stopping: the disconnect went out, the thread ends after */
 static unsigned s_bta_off_tick;
@@ -559,6 +563,7 @@ static int av_fits(const unsigned char c[4])
 static void av_fail(const char *why)
 {
 	bt_log("bta: %s", why);
+	s_bta_why = why;
 	av_reset();
 	s_ch[0].st = s_ch[1].st = 0;		/* the link goes: once is enough */
 	bta_drop();
@@ -940,6 +945,8 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 			break;
 		if (s_acl == 0xffff && !s_conn && p[9] == 0x01 && key_find(p) >= 0) {
 			hci_addr(0x0409, p, &stay, 1);
+			memcpy(s_peer, p, 6);
+			s_bta_why = "";
 			s_conn = 1;
 			s_we_paged = 0;
 			s_conn_tick = gpt4_get_current_tick();
@@ -953,6 +960,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 			break;
 		if (p[0]) {
 			bt_log("bta: connection failed %02x", p[0]);
+			s_bta_why = "could not connect: are the headphones on and near?";
 			s_conn = 0;
 			break;
 		}
@@ -1009,6 +1017,8 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 			break;
 		}
 		bt_log("bta: authentication failed %02x", p[0]);
+		s_bta_why = s_used_key && (p[0] == 0x05 || p[0] == 0x06) ?
+			    "the headphones forgot this console: pair again" : "pairing failed";
 		if (s_used_key && (p[0] == 0x05 || p[0] == 0x06))
 			key_forget(key_find(s_peer));	/* their side forgot: pair again */
 		bta_drop();
@@ -1018,6 +1028,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 			break;
 		if (p[0] || !p[3]) {
 			bt_log("bta: encryption failed %02x", p[0]);
+			s_bta_why = "the link could not be secured";
 			bta_drop();
 			break;
 		}
@@ -1029,6 +1040,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 	case 0x05:				/* Disconnection Complete */
 		if (n >= 4 && ((unsigned)(p[1] | p[2] << 8) & 0x0fff) == s_acl) {
 			bt_log("bta: disconnected, reason %02x", p[3]);
+			if (s_conn == 3) s_bta_why = p[3] == 0x08 ? "the headphones went out of range" : "the headphones disconnected";
 			bta_disconnected();
 		}
 		break;
@@ -1106,6 +1118,8 @@ static void bta_connect(const unsigned char *addr, unsigned psrm, unsigned clk)
 		s_inquiry = 0;
 	}
 	hci_addr(0x0405, addr, m, 7);
+	memcpy(s_peer, addr, 6);		/* (the page shows who) */
+	s_bta_why = "";
 	s_conn = 1;
 	s_we_paged = 1;
 	s_conn_tick = gpt4_get_current_tick();
@@ -1133,6 +1147,7 @@ static void bta_on(void)
 	hci(0x0c13, name, 248);				/* Local Name */
 	hci(0x0c1a, &two, 1);				/* Scan Enable: page scan */
 	keys_load();
+	s_bta_why = "";
 	s_bta_on = 1;
 	s_bta_off_at = 0;
 	bt_log("bta: on, %u paired", s_keys.n);
@@ -1215,6 +1230,7 @@ static void bta_step(void)
 		av_fail("channel set-up not answered");
 	if (s_conn == 1 && GPT_US(now - s_conn_tick) > 20000000u) {
 		s_conn = 0;
+		s_bta_why = "headphones not found: are they on and near?";
 		bt_log("bta: connecting given up");
 	}
 	if (s_conn == 4 && GPT_US(now - s_conn_tick) > 3000000u)
@@ -1251,9 +1267,79 @@ static unsigned bta_wait_ms(void)
 	return s_av == AV_STREAMING ? 4u : s_cq_n || s_cmd_op ? 10u : 50u;
 }
 
+/* ---- requests from other threads (cmd_bta, the Settings page) and a look for the page ---- */
+static int bta_ask(int q, int arg)
+{
+	if (q != BQ_ON) {
+		if (!s_svc_thread)			/* nothing would take it: no request left over */
+			return -1;
+		if (s_bq && q != BQ_OFF)
+			return -2;
+	}
+	if (q == BQ_ON) {
+		if (s_svc_thread && s_svc_stop)
+			pico_bt_service_stop();		/* a thread on its way out: let it end first */
+		s_bta_start_failed = 0;
+		s_bq_arg = 0;
+		s_bq = BQ_ON;				/* before the start: a fast failure clears it */
+		if (!s_svc_thread)
+			s_bta_own_svc = 1;		/* "on" started the radio: "off" may stop it */
+		pico_bt_service_start();
+	} else {
+		s_bq_arg = arg;
+		s_bq = q;
+	}
+	if (s_bq && s_svc_thread)
+		event_signal(&s_svc_ev, true);
+	return 0;
+}
+
+int pico_bta_ask(int q, int arg)
+{
+	return q >= BQ_ON && q <= BQ_FORGET ? bta_ask(q, arg) : -2;
+}
+
+typedef char bta_sizes_match[(BTA_DEVS == PBTA_DEVS && BTA_KEYS == PBTA_KEYS) ? 1 : -1];
+void pico_bta_get(struct pico_bta_info *o)
+{
+	int i, n;
+	memset(o, 0, sizeof *o);
+	if (s_bq == BQ_OFF || s_bta_off_at || (s_svc_thread && s_svc_stop))
+		o->state = PBTA_S_STOPPING;
+	else if (s_bta_on)
+		o->state = PBTA_S_ON;
+	else if (s_bq == BQ_ON)
+		o->state = !s_svc_thread && s_svc_state == SVC_FAILED ? PBTA_S_FAILED : PBTA_S_STARTING;
+	else
+		o->state = s_bta_start_failed ? PBTA_S_FAILED : PBTA_S_OFF;
+	if (o->state != PBTA_S_ON)
+		return;
+	o->scanning = s_inquiry || s_rnr >= 0;
+	o->conn = s_conn;
+	o->playing = s_av == AV_STREAMING;
+	memcpy(o->peer, s_peer, 6);
+	o->why = s_bta_why;
+	n = s_ndev < BTA_DEVS ? s_ndev : BTA_DEVS;
+	for (i = 0; i < n; i++) {
+		memcpy(o->dev[i].addr, s_dev[i].addr, 6);
+		o->dev[i].audio = (s_dev[i].cod[1] & 0x1f) == 0x04;
+		o->dev[i].rssi = s_dev[i].rssi;
+		memcpy(o->dev[i].name, s_dev[i].name, sizeof o->dev[i].name - 1);
+	}
+	o->ndev = n;
+	n = s_keys.n < BTA_KEYS ? (int)s_keys.n : BTA_KEYS;
+	for (i = 0; i < n; i++) {
+		memcpy(o->key[i].addr, s_keys.k[i].addr, 6);
+		memcpy(o->key[i].name, s_keys.k[i].name, sizeof o->key[i].name - 1);
+	}
+	o->nkey = n;
+}
+
 /* oem bta:on|off|scan|list|pair:N|conn[:N]|drop|forget:N|tone:1|tone:0|st */
 static void cmd_bta(const char *arg, void *data, unsigned sz)
 {
+	static const char *const err[] = { "", "bta: off (oem bta:on first)",
+					   "bta: busy, the last request waits (the radio starting?)" };
 	static const char *const avs[] = { "idle", "discover", "capabilities", "configuring", "configured",
 					   "opening", "open", "starting", "streaming" };
 	int i, n = -1;
@@ -1265,40 +1351,7 @@ static void cmd_bta(const char *arg, void *data, unsigned sz)
 	if (*a == ':' && a[1] >= '0' && a[1] <= '9')
 		for (n = 0, a++; *a >= '0' && *a <= '9'; a++)
 			n = n * 10 + (*a - '0');
-	if (strncmp(arg, "on", 2) && strncmp(arg, "list", 4) && strncmp(arg, "tone", 4) && strncmp(arg, "st", 2)) {
-		if (!s_svc_thread) {			/* nothing would take it: no request left over */
-			fastboot_fail("bta: off (oem bta:on first)");
-			return;
-		}
-		if (s_bq && strncmp(arg, "off", 3)) {
-			fastboot_fail("bta: busy, the last request waits (the radio starting?)");
-			return;
-		}
-	}
-	if (!strncmp(arg, "on", 2)) {
-		if (s_svc_thread && s_svc_stop)
-			pico_bt_service_stop();		/* a thread on its way out: let it end first */
-		s_bq_arg = 0;
-		s_bq = BQ_ON;				/* before the start: a fast failure clears it */
-		if (!s_svc_thread)
-			s_bta_own_svc = 1;		/* "on" started the radio: "off" may stop it */
-		pico_bt_service_start();
-	} else if (!strncmp(arg, "off", 3)) {
-		s_bq = BQ_OFF;
-	} else if (!strncmp(arg, "scan", 4)) {
-		s_bq = BQ_SCAN;
-	} else if (!strncmp(arg, "pair", 4) && n >= 0) {
-		s_bq_arg = n;
-		s_bq = BQ_PAIR;
-	} else if (!strncmp(arg, "conn", 4)) {
-		s_bq_arg = n < 0 ? 0 : n;
-		s_bq = BQ_CONN;
-	} else if (!strncmp(arg, "drop", 4)) {
-		s_bq = BQ_DROP;
-	} else if (!strncmp(arg, "forget", 6) && n >= 0) {
-		s_bq_arg = n;
-		s_bq = BQ_FORGET;
-	} else if (!strncmp(arg, "tone", 4)) {
+	if (!strncmp(arg, "tone", 4)) {
 		s_bta_tone = n > 0;
 	} else if (!strncmp(arg, "list", 4)) {
 		for (i = 0; i < s_ndev; i++) {
@@ -1315,11 +1368,19 @@ static void cmd_bta(const char *arg, void *data, unsigned sz)
 			fastboot_info(s_line);
 		}
 	} else if (strncmp(arg, "st", 2)) {
-		fastboot_fail("bta:on|off|scan|list|pair:N|conn[:N]|drop|forget:N|tone:1|tone:0|st");
-		return;
+		int q = !strncmp(arg, "on", 2) ? BQ_ON : !strncmp(arg, "off", 3) ? BQ_OFF :
+			!strncmp(arg, "scan", 4) ? BQ_SCAN : !strncmp(arg, "pair", 4) && n >= 0 ? BQ_PAIR :
+			!strncmp(arg, "conn", 4) ? BQ_CONN : !strncmp(arg, "drop", 4) ? BQ_DROP :
+			!strncmp(arg, "forget", 6) && n >= 0 ? BQ_FORGET : BQ_NONE;
+		if (q == BQ_NONE) {
+			fastboot_fail("bta:on|off|scan|list|pair:N|conn[:N]|drop|forget:N|tone:1|tone:0|st");
+			return;
+		}
+		if ((i = bta_ask(q, n < 0 ? 0 : n)) < 0) {
+			fastboot_fail(err[-i]);
+			return;
+		}
 	}
-	if (s_bq && s_svc_thread)
-		event_signal(&s_svc_ev, true);
 	snprintf(s_line, sizeof s_line, "bta %s, service %d, conn %d handle %03x%s, av %s%s",
 		 s_bta_on ? "on" : "off", s_svc_state, s_conn, s_acl, s_inquiry ? ", scanning" : "",
 		 avs[s_av >= 0 && s_av <= AV_STREAMING ? s_av : 0], s_bta_tone ? ", tone" : "");

@@ -1811,6 +1811,7 @@ static int svc_thread(void *arg)
 	if (pico_bt_up() != 0 || link_prepare() != 0) {
 		s_svc_state = SVC_FAILED;
 		s_bta_own_svc = 0;
+		if (s_bq == BQ_ON) s_bta_start_failed = 1;	/* (the Settings page says so) */
 		s_bq = BQ_NONE;			/* no headphones request outlives the thread */
 		if (!pico_wifi_in_use()) pico_bt_off();
 		s_svc_thread = 0;
