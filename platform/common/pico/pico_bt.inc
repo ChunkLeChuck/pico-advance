@@ -8,7 +8,7 @@
  *   PICO_BT_IRQ_ID                its interrupt (GIC numbering, active low); the platform's
  *                                 interrupt dispatch calls pico_bt_irq() for it
  *   PICO_BT_CHIP_ID               the SoC id the firmware is told (0x6785)
- *   PICO_BT_MODEL                 the console model in the advertising (2 Block, 1 KPA)
+ *   PICO_BT_MODEL                 the console model in the advertising (1 KPA)
  *   PICO_BT_FW_RAM_MCU/_BT/_WIFI, PICO_BT_FW_PATCH_MCU   the firmware file names
  *   BT_EMI_PA, BT_EMI_SIZE        the firmware's window of DRAM
  *   int pico_bt_plat_start(void)  supplies, power domain, the window's remap, the CPU out of

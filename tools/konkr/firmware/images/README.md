@@ -5,8 +5,7 @@ after `../gammaos_cpc_patch.py` with its profile, which lets the bootloader powe
 cores (see `../README.md`). It differs from the stock file in one instruction and in the
 certificate that covers it.
 
-This file is the one the release packages carry. It is kept here, and not made again for every
-release, because the tool signs with a random salt: each run gives a file that is as valid but not
-the same bytes, and these are the bytes that were started on the console.
-`tools/release/make_release.sh` checks them against `SHA256SUMS` and against the stock files
-before it packs them.
+It is kept here, and not made again, because the tool signs with a random salt: each run gives a
+file that is as valid but not the same bytes, and these are the bytes that were started on the
+console. `SHA256SUMS` holds its checksum. The Pico Advance flash package does not carry it (it
+writes `lk_a` only).

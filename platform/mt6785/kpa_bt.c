@@ -264,7 +264,7 @@ static void kpa_bt_power_off(void)
 #include <platform/mt_irq.h>
 #include <mt_gic.h>
 #define PICO_BT_CHIP_ID		0x6785
-#define PICO_BT_MODEL		1		/* 2 = the Konkr Pocket Block */
+#define PICO_BT_MODEL		1		/* the Konkr Pocket Advance */
 #define PICO_BT_FW_RAM_MCU	"soc1_0_ram_mcu_2a_1_hdr.bin"
 #define PICO_BT_FW_RAM_BT	"soc1_0_ram_bt_2a_1_hdr.bin"
 #define PICO_BT_FW_RAM_WIFI	"soc1_0_ram_wifi_2a_1_hdr.bin"
