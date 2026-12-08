@@ -81,8 +81,10 @@ Both sides may start the set-up at once: their SET_CONFIGURATION wins, and the a
 console's own commands from then on are ignored. A START before OPEN is refused (bad state).
 
 Time limits: an AVDTP command 3 s, a channel's set-up 5 s (then the link drops), a page 20 s.
-A channel or configuration refused drops the link. A link being dropped opens nothing more,
-and its Disconnect goes again every 3 s until the Disconnection Complete.
+A channel or configuration refused drops the link. A link being dropped opens and accepts no
+channel and ignores late security events; its Disconnect goes again every 3 s until the
+Disconnection Complete, or until the controller answers "unknown connection" (the event was
+lost on the way).
 
 Ending: SUSPEND or CLOSE from the headphones stops the stream (the speaker comes back); a
 Disconnection Complete clears every channel; `oem bta:off` disconnects (reason 0x13), then the
@@ -110,5 +112,6 @@ other CPU core).
 `on`, `off`, `scan`, `list`, `pair:N`, `conn[:N]` (a stored pair, 0 the newest), `drop`,
 `forget:N`, `tone:1` / `tone:0` (a 1 kHz tone in place of the console's sound), `st` (the state).
 One request waits at a time: another one fails with "busy" until the service thread takes it
-(after `on`, the radio's firmware loads first). `on` and `off` take the place of a waiting
-request; `off` over a waiting `on` turns the radio off again (when no console link uses it). The steps go into `oem btlog`.
+(after `on`, the radio's firmware loads first). With the service not running, every request
+but `on` fails ("off"), so none is left over for a later start. `off` takes the place of a
+waiting request; `off` over a waiting `on` turns the radio off again when `on` started it. The steps go into `oem btlog`.

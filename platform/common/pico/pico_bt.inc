@@ -1677,8 +1677,9 @@ static void svc_step(void)
 {
 	int want;
 	if (s_bta_on || s_bq) {
-		bta_step();
-		if (s_bta_on) {			/* the headphones have the radio: no console link */
+		/* the headphones take the radio: no console link. Torn down before bta_step, as these
+		 * read the controller's answers themselves and would take bta's first one */
+		if (s_bta_on || s_bq == BQ_ON) {
 			s_link_want = 0;
 			if (s_link_state != LINK_NONE) {
 				static const unsigned char cancel[] = { 0x01, 0x0e, 0x20, 0x00 };
@@ -1690,8 +1691,10 @@ static void svc_step(void)
 				s_link_state = LINK_NONE;
 				s_link_handle = 0xffff;
 			}
-			return;
 		}
+		bta_step();
+		if (s_bta_on)
+			return;
 	}
 	want = s_link_want;
 	if (want) {
@@ -1837,6 +1840,8 @@ static int svc_thread(void *arg)
 		R32(BTIF_BASE + BTIF_IER) = 0;
 	}
 	mt_irq_mask(PICO_BT_IRQ_ID);
+	s_bta_own_svc = 0;
+	s_bq = BQ_NONE;				/* a request left over has no thread to take it */
 	if (s_bta_on) {				/* stopped from outside (the link screen, oem btsvc) */
 		if (s_acl != 0xffff) {		/* Wi-Fi may keep the radio on: the headphones let go */
 			unsigned char d[] = { 0x01, 0x06, 0x04, 0x03, (unsigned char)s_acl,

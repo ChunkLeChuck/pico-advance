@@ -29,6 +29,7 @@ int pico_bt_service_start(void);				/* below in pico_bt.inc */
 static volatile int s_bta_on;		/* the headphones' side is up (the LE link is off) */
 enum { BQ_NONE, BQ_ON, BQ_OFF, BQ_SCAN, BQ_PAIR, BQ_CONN, BQ_DROP, BQ_FORGET };
 static volatile int s_bq, s_bq_arg;	/* a request from another thread (cmd_bta) */
+static volatile int s_bta_own_svc;	/* "on" started the service thread (none ran before) */
 static volatile int s_bta_tone;		/* a 1 kHz tone in place of the console's sound */
 static int s_bta_off_at;		/* stopping: the disconnect went out, the thread ends after */
 static unsigned s_bta_off_tick;
@@ -380,7 +381,8 @@ static void l2_signal(const unsigned char *p, unsigned n)
 			unsigned psm = len >= 4 ? (unsigned)(d[0] | d[1] << 8) : 0;
 			unsigned scid = len >= 4 ? (unsigned)(d[2] | d[3] << 8) : 0;
 			unsigned char r[8] = { 0, 0, (unsigned char)scid, (unsigned char)(scid >> 8), 0x02, 0, 0, 0 };
-			i = psm != BTA_PSM_AVDTP ? -1 : s_ch[0].st == 0 ? 0 : s_ch[0].st == 3 && s_ch[1].st == 0 ? 1 : -1;
+			i = psm != BTA_PSM_AVDTP || s_conn != 3 ? -1 :	/* not while the link goes */
+			    s_ch[0].st == 0 ? 0 : s_ch[0].st == 3 && s_ch[1].st == 0 ? 1 : -1;
 			if (i < 0) {
 				if (psm == BTA_PSM_AVDTP) r[4] = 0x04;	/* no resources */
 				l2_sig(0x03, id, r, 8);			/* else: PSM not supported */
@@ -893,6 +895,8 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		if (n >= 1 && p[0]) {
 			bt_log("bta: hci %04x refused %02x", op, p[0]);
 			if (op == 0x0405 || op == 0x0409) s_conn = 0;
+			if (op == 0x0406 && p[0] == 0x02 && s_conn == 4)
+				bta_disconnected();	/* the link had gone already: its event was lost */
 			if (op == 0x0401) s_inquiry = 0;
 			if (op == 0x0419) rnr_next();
 		}
@@ -998,7 +1002,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		}
 		break;
 	case 0x06:				/* Authentication Complete */
-		if (n < 3 || ((unsigned)(p[1] | p[2] << 8) & 0x0fff) != s_acl)
+		if (n < 3 || ((unsigned)(p[1] | p[2] << 8) & 0x0fff) != s_acl || s_conn == 4)
 			break;
 		if (!p[0]) {
 			hci_handle(0x0413, s_acl, 1);	/* Set Connection Encryption */
@@ -1010,7 +1014,7 @@ static void bta_event(const unsigned char *p, unsigned code, unsigned n)
 		bta_drop();
 		break;
 	case 0x08:				/* Encryption Change */
-		if (n < 4 || ((unsigned)(p[1] | p[2] << 8) & 0x0fff) != s_acl)
+		if (n < 4 || ((unsigned)(p[1] | p[2] << 8) & 0x0fff) != s_acl || s_conn == 4)
 			break;
 		if (p[0] || !p[3]) {
 			bt_log("bta: encryption failed %02x", p[0]);
@@ -1143,8 +1147,10 @@ static void bta_request(int q, int arg)
 		return;
 	}
 	if (!s_bta_on) {
-		if (q == BQ_OFF && s_link_state == LINK_NONE)
+		if (q == BQ_OFF && s_bta_own_svc) {
 			s_svc_stop = 1;			/* "off" over a waiting "on": the radio off */
+			s_bta_own_svc = 0;
+		}
 		return;
 	}
 	switch (q) {
@@ -1258,12 +1264,19 @@ static void cmd_bta(const char *arg, void *data, unsigned sz)
 	if (*a == ':' && a[1] >= '0' && a[1] <= '9')
 		for (n = 0, a++; *a >= '0' && *a <= '9'; a++)
 			n = n * 10 + (*a - '0');
-	if (s_bq && strncmp(arg, "on", 2) && strncmp(arg, "off", 3) && strncmp(arg, "list", 4) &&
-	    strncmp(arg, "tone", 4) && strncmp(arg, "st", 2)) {
-		fastboot_fail("bta: busy, the last request waits (the radio starting?)");
-		return;
+	if (strncmp(arg, "on", 2) && strncmp(arg, "list", 4) && strncmp(arg, "tone", 4) && strncmp(arg, "st", 2)) {
+		if (!s_svc_thread) {			/* nothing would take it: no request left over */
+			fastboot_fail("bta: off (oem bta:on first)");
+			return;
+		}
+		if (s_bq && strncmp(arg, "off", 3)) {
+			fastboot_fail("bta: busy, the last request waits (the radio starting?)");
+			return;
+		}
 	}
 	if (!strncmp(arg, "on", 2)) {
+		if (!s_svc_thread)
+			s_bta_own_svc = 1;		/* "on" started the radio: "off" may stop it */
 		pico_bt_service_start();
 		s_bq_arg = 0;
 		s_bq = BQ_ON;
