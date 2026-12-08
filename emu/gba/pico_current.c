@@ -663,11 +663,13 @@ enum { SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_BIOS, SET_RES
        SET_LANGUAGE, SET_CLOCK, SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12,
        SET_ABOUT, SET_N };
 #if defined(PURE_ADVANCE)
-enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_N };
+enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK, SPAGE_N };
 /* pure-advance's own rows: Wi-Fi and RetroAchievements open a page of pico_net_ui, Controls its page
- * of the rumble's strength, rewind, fast forward and turbo, which are worked here. Past every shared
- * setting (PS_N), so pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
-enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO };
+ * of the rumble's strength, rewind, fast forward and turbo, Link its page of the switch and the
+ * Link screen (pico_link_ui), which are worked here. Past every shared setting (PS_N), so
+ * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
+enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
+       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 #else
 enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
@@ -680,7 +682,7 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 #if defined(PURE_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About;
 			     * the rest keep their defaults. No Android row: the boot's key combination stays
 			     * the way there */
-	{ SET_CLOCK, SET_PA_WIFI, SET_PA_RA, SET_PA_CTRL, SET_ABOUT, -1 },
+	{ SET_CLOCK, SET_PA_WIFI, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -690,12 +692,13 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 	{ SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12, -1 },
 #if defined(PURE_ADVANCE)
 	{ SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO, -1 },
+	{ SET_PA_LINK, SET_PA_LOPEN, -1 },
 #endif
 };
 /* the row of the main list that opens a page, and the page a row opens (or -1) */
 #if defined(PURE_ADVANCE)
-static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls" };
-static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL };
+static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link" };
+static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL, SET_PA_LINKS };
 #else
 static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time" };
 static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK };
@@ -1680,6 +1683,7 @@ static int s_pa_wood;                 /* the table, the slot's back on it, is in
 static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
 static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
 static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico_net_ui) is open over Settings */
+static int s_pa_link;                 /* the Link screen (pico_link_ui) is open over Settings */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
  * buffer after the table, a few at a time: the visible ones are at most five */
 #define PA_SPR_MAX 8
@@ -2595,6 +2599,10 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	lui_set_painter(link_paint);   /* the start of a session, drawn in this theme's look */
 	nui_set_roms(gba_sd_menu_vol(), s_roms, s_nrom);   /* the Network tab: the card, its games */
 #endif
+#if defined(PURE_ADVANCE)
+	s_pa_link = 0; S.pick = 0;   /* the menu opens on the shelf: no Link screen left open behind it */
+	if (lui_open()) lui_close();
+#endif
 
 	if (do_reverse) {	/* back from a game: it crossfades into the backdrop, the menu zooming in */
 		S.dip = 0;
@@ -2739,9 +2747,17 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #if defined(PURE_ADVANCE)
 				(void)link_busy;
 				int etop = pa_top_edge(), emenu = pa_menu_edge();   /* every frame, whatever the tab */
-				if (S.tab == TAB_GAMES) { if (pa_keys(&in, etop, emenu, dt)) dirty = 1; }
-				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && !s_pa_net && eb))) {
+				if (S.tab == TAB_GAMES) {
+					if (S.pick && emenu && P.phase == PA_SHELF) { S.pick = 0; s_pa_link = 0; lui_picked(-1); }   /* no game picked: the host is told */
+					if (pa_keys(&in, etop, emenu, dt)) dirty = 1;
+				}
+				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && !s_pa_net && !s_pa_link && eb))) {
 					if (s_pa_net) { nui_close(); s_pa_net = 0; }
+					if (s_pa_link) {	/* as B first: games a Receive took are listed */
+						s_pa_link = 0;
+						if (lui_input(LUI_B) == LUI_ACT_RELIST) { S.tab = TAB_GAMES; ayaneo_set_cpu_mhz(saved_mhz); return -4; }
+						if (lui_open()) lui_close();
+					}
 					S.tab = TAB_GAMES; S.dip = .45f; dirty = 1;   /* back to the shelf */
 					keys_hold(); pa_keys_wait();
 				} else if (S.tab == TAB_SETTINGS && s_pa_net) {	/* Wi-Fi or RetroAchievements: its flow */
@@ -2750,6 +2766,24 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 							 (ex ? NUI_X : 0) | (ey ? NUI_Y : 0);
 					if (nui_input(e) == NUI_ACT_CLOSE) { s_pa_net = 0; S.dip = .45f; }
 					dirty = 1;	/* what it shows moves on by itself (searching, joining, signing in) */
+				} else if (S.tab == TAB_SETTINGS && s_pa_link) {	/* the Link screen: its flow */
+					unsigned int e = (up ? LUI_UP : 0) | (dn ? LUI_DOWN : 0) | (lf ? LUI_LEFT : 0) |
+							 (rt ? LUI_RIGHT : 0) | (ea ? LUI_A : 0) | (eb ? LUI_B : 0);
+					int act = lui_input(e);
+					if (act == LUI_ACT_LAUNCH) rom = launch_check(lui_action_rom());
+					if (act == LUI_ACT_RELIST) {	/* games arrived: the card listed again */
+						s_pa_link = 0;
+						ayaneo_set_cpu_mhz(saved_mhz);
+						return -4;
+					}
+					if (act == LUI_ACT_PICK && lui_action_system() == GBA_CONSOLE_GBA) {	/* the guest's own game: a cart put in from the shelf */
+						S.tab = TAB_GAMES; S.pick = 1; S.dip = .45f;
+						keys_hold(); pa_keys_wait();
+					} else {
+						if (act == LUI_ACT_PICK) lui_picked(-1);	/* a Game Boy host: no game of it here */
+						if (!lui_open()) { s_pa_link = 0; S.dip = .45f; }
+					}
+					dirty = 1;	/* what it shows moves on by itself (waiting, the consoles heard) */
 				} else
 #else
 				if (lb && S.tab > 0 && !link_busy) { S.tab--; S.dip = .45f; }
@@ -2862,6 +2896,15 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						else ayaneo_set_turbo(!ayaneo_get_turbo());
 						ayaneo_menu_settings_persist();
 					}
+					{
+						extern int ayaneo_get_link(void);
+						extern void ayaneo_set_link(int v);
+						if (it == SET_PA_LINK && flip) { ayaneo_set_link(!ayaneo_get_link()); ayaneo_menu_settings_persist(); }
+						if (it == SET_PA_LOPEN && (ea || rt) && ayaneo_get_link()) {	/* Play together, Send: the shelf's cart */
+							lui_open_home_game(s_roms, s_nrom, pa_rom(P.goal));
+							s_pa_link = 1; S.dip = .45f;
+						}
+					}
 #endif
 				}
 			}
@@ -2869,6 +2912,12 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #if defined(PURE_ADVANCE)
 		{	/* the shelf rolls, a cart goes in or comes out; in: its game starts */
 			int r = pa_tick(dt);
+			if (r >= 0 && S.pick) {	/* the guest's game for the Link screen: it launches it, armed */
+				S.pick = 0; s_pa_link = 0;
+				lui_picked(r);
+				r = lui_action_rom();
+				if (r < 0) { P.phase = PA_EJECT; P.t = 0; P.sounded = 0; }	/* the link is gone: the cart comes out */
+			}
 			if (r >= 0 && rom < 0) rom = r;
 		}
 #endif
@@ -4182,8 +4231,96 @@ static void pa_net_paint(void)
 	pg_panel(v.title ? v.title : "", n, lab, val, steps, v.sel, pg_blink(), v.status);
 	s_pg_wide = 0; s_pg_keep = 0; s_pg_more = 0;
 }
+/* the Link screen (pico_link_ui) over Settings, on the wide label: the game or the console first,
+ * the status cut at spaces into lines (its dots moving while it waits), five blocks for how far,
+ * the rows; the buttons in the note */
+static void pa_link_paint(void)
+{
+	struct lui_view v;
+	static char line[7][40];
+	const char *lab[9], *val[9], *s;
+	unsigned char steps[9] = { 0 };
+	char note[64], pct[8];
+	int i, n = 0, nl = 0, sel, room, w = 0;
+	lui_view(&v);
+	if (v.subtitle && v.subtitle[0]) { lab[n] = v.subtitle; val[n++] = 0; }
+	s = v.screen == LUI_HOME ? 0 : v.status;	/* (Home's line is about the other menus' X key) */
+	room = 9 - n - (v.nrows < 9 ? v.nrows : 9) - (v.total ? 1 : 0);
+	while (s && *s && nl < room && nl < 7) {	/* 33 letters fill the wide label */
+		int c = (int)strlen(s);
+		if (c > 33) { c = 33; while (c > 10 && s[c] != ' ') c--; if (s[c] != ' ') c = 33; }
+		snprintf(line[nl], sizeof line[nl], "%.*s", c, s);
+		s += c;
+		while (*s == ' ') s++;
+		lab[n] = line[nl++]; val[n++] = 0;
+	}
+	if (nl && v.busy) {	/* waiting: its "..." count up */
+		int len = (int)strlen(line[nl - 1]);
+		if (len >= 3 && !strcmp(line[nl - 1] + len - 3, "..."))
+			line[nl - 1][len - 2 + (int)((gpt4_get_current_tick() / 6500000u) % 3u)] = 0;
+	}
+	if (v.total && n < 9) {
+		snprintf(pct, sizeof pct, "%u%%", (unsigned)((unsigned long long)(v.done < v.total ? v.done : v.total) * 100u / v.total));
+		lab[n] = ""; val[n++] = pct;
+	}
+	sel = v.nrows ? v.sel + n : -1;
+	for (i = 0; i < v.nrows && n < 9; i++, n++) {
+		lab[n] = v.rows[i];
+		val[n] = v.values[i] && v.values[i][0] ? v.values[i] : 0;
+	}
+	note[0] = 0;
+	for (i = 0; i < v.nhints && i < 4 && w < (int)sizeof note - 1; i++)
+		w += snprintf(note + w, sizeof note - (unsigned)w, "%s%s: %s", i ? "  " : "", v.hint_code[i], v.hint_label[i]);
+	s_pg_wide = 1;
+	pg_panel(v.title ? v.title : "Link", n, lab, val, steps, sel, pg_blink(), note);
+	s_pg_wide = 0;
+}
+/* the start of a session, lui_set_painter: the menu is gone,
+ * the game is loading. On the canvas, black, the cart label: the games, the other console, the step
+ * with five blocks for how far; B cancels (1). Only the built-in font: no pack needed. */
+static void prog_bytes(char *d, unsigned int cap, unsigned int b);
+static int pa_link_progress(const struct lui_progress *p)
+{
+	const char *lab[5], *val[5];
+	unsigned char steps[5] = { 0 };
+	char with[64], pct[8], a[16], b[16], note[64];
+	unsigned int pitch, W, H, *fb;
+	snes_input in;
+	static int prev_b = 1;
+	int cancel = 0, n = 0;
+	const char *hint = p->hint_en ? p->hint_en : p->hint ? p->hint : "Cancel";
+	memset(&in, 0, sizeof in);
+	gba_menu_read_input(&in);
+	if (in.b && !prev_b) cancel = 1;	/* B pressed now (not still held from before) */
+	prev_b = in.b;
+	fb = ayaneo_canvas_back(&pitch, &W, &H);
+	if (!fb) return cancel;
+	g_fb = fb; g_W = (int)pitch; g_H = (int)H; g_track = 0;
+	pg_place((int)W, (int)H);
+	fill(0, 0, (int)W, (int)H, 0, 256);
+	if (p->mine) { lab[n] = p->mine; val[n++] = 0; }
+	if (p->theirs) { lab[n] = p->theirs; val[n++] = 0; }
+	if (p->other) { snprintf(with, sizeof with, "With %s", p->other); lab[n] = with; val[n++] = 0; }
+	lab[n] = p->step_en ? p->step_en : p->step ? p->step : "";
+	val[n] = 0;
+	note[0] = 0;
+	if (p->total) {
+		snprintf(pct, sizeof pct, "%u%%", (unsigned)((unsigned long long)(p->done < p->total ? p->done : p->total) * 100u / p->total));
+		val[n] = pct;
+		if (p->items) { snprintf(a, sizeof a, "%u", p->done); snprintf(b, sizeof b, "%u", p->total); }
+		else { prog_bytes(a, sizeof a, p->done); prog_bytes(b, sizeof b, p->total); }
+		snprintf(note, sizeof note, "%s of %s  B: %s", a, b, hint);
+	} else snprintf(note, sizeof note, "B: %s", hint);
+	n++;
+	s_pg_wide = 1;
+	pg_panel(p->title_en ? p->title_en : p->title ? p->title : "Link", n, lab, val, steps, -1, 0, note);
+	s_pg_wide = 0;
+	ayaneo_canvas_present();
+	return cancel;
+}
 static void pa_settings_paint(void)
 {
+	extern int ayaneo_get_link(void);
 	static char vb[SET_ROWS][64];
 	const char *lab[SET_ROWS], *val[SET_ROWS];
 	unsigned char steps[SET_ROWS];
@@ -4194,6 +4331,7 @@ static void pa_settings_paint(void)
 	pg_place(g_W, g_H);
 	fill(0, 0, g_W, g_H, 0, 128);
 	if (s_pa_net) { pa_net_paint(); return; }
+	if (s_pa_link) { pa_link_paint(); return; }
 	for (i = 0; i < n; i++) {
 		int k = k_set_page[S.set_page][i];
 		extern int ayaneo_get_rumble(void), ayaneo_get_rewind(void), ayaneo_get_ff_on(void), ayaneo_get_turbo(void);
@@ -4212,6 +4350,15 @@ static void pa_settings_paint(void)
 		else if (k == SET_PA_FF) { lab[i] = "Fast forward"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_ff_on() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_TURBO) { lab[i] = "Turbo"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_turbo() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_CTRL) lab[i] = "Controls";
+		else if (k == SET_PA_LINKS || k == SET_PA_LINK) {	/* the page's row shows the switch too */
+			lab[i] = "Link";
+			snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_link() ? "On" : "Off");
+			steps[i] = 1;
+		} else if (k == SET_PA_LOPEN) { lab[i] = "Play and share"; steps[i] = 2; }
+		else if (k == SET_RESUME_OPEN) {	/* the shared setting, under a shorter name */
+			lab[i] = "Auto resume";
+			set_value(k, vb[i], sizeof vb[i], &num);
+		}
 		else if (k == SET_CLOCK) {	/* "12:05PM": the label and the ">" keep their room */
 			char *sp;
 			pico_clock_time_text(pico_clock_local(), vb[i], sizeof vb[i]);
@@ -4232,6 +4379,9 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_REWIND) snprintf(note, sizeof note, "%s", "Off: L2 does nothing");
 	else if (it == SET_PA_FF) snprintf(note, sizeof note, "%s", "Off: R2 does nothing");
 	else if (it == SET_PA_TURBO) snprintf(note, sizeof note, "%s", "On: X fires A, Y fires B");
+	else if (it == SET_PA_LINK) snprintf(note, sizeof note, "%s", "Off: Bluetooth stays off");
+	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "Off: games start from their own save");
+	else if (it == SET_PA_LOPEN) snprintf(note, sizeof note, "%s", ayaneo_get_link() ? "With the cart on the shelf" : "Turn Link on first");
 	s_pg_keep = keep;
 	pg_panel(S.set_page ? k_set_page_name[S.set_page] : "Settings", n, lab, val, steps, S.set_sel, pg_blink(), note);
 	s_pg_keep = 0;
@@ -4428,6 +4578,10 @@ static int link_paint(const struct lui_progress *p)
 	int cancel = 0;
 	char t[160], a[24], b[24];
 	float x = s_p, top = 720 * .34f;
+#if defined(PURE_ADVANCE)
+	(void)pitch; (void)W; (void)H; (void)y; (void)fb; (void)prev_b; (void)cancel; (void)t; (void)a; (void)b; (void)x; (void)top; (void)in;
+	return pa_link_progress(p);	/* the cart label */
+#endif
 	memset(&in, 0, sizeof in);
 	gba_menu_read_input(&in);
 	if (in.b && !prev_b) cancel = 1;	/* B pressed now (not still held from before) */

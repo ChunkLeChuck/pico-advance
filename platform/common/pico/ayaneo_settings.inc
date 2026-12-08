@@ -147,6 +147,11 @@ void ayaneo_step_rumble(int dir)  { s_rumble = (s_rumble + (dir < 0 ? RUMBLE_LEV
 static int  s_turbo;
 int  ayaneo_get_turbo(void)  { return s_turbo; }
 void ayaneo_set_turbo(int v) { s_turbo = v ? 1 : 0; }
+/* Link (pure-advance's Settings), Off by default: Off, its screens do not open and Bluetooth stays
+ * off. b[195] bit 5 set = On. */
+static int  s_link;
+int  ayaneo_get_link(void)  { return s_link; }
+void ayaneo_set_link(int v) { s_link = v ? 1 : 0; }
 static char s_resume_name[100];
 static int  s_resume_set;
 #define AYANEO_RESUME_MAGIC 0x52455355u   /* "RESU" */
@@ -298,7 +303,7 @@ static void resume_fields_write(unsigned char *b)
 	b[192] = (unsigned char)(0x80u | (s_bigcore_mask & 0x1Fu));   /* bit 7: written */
 	b[193] = s_bigcore_mhz10;
 	b[194] = (unsigned char)(0x80u | (s_ghosting ? 1u : 0u));   /* bit 7: written */
-	b[195] = (unsigned char)(0x80u | ((unsigned)s_rumble & 7u) | (s_ff_on ? 0u : 8u) | (s_turbo ? 16u : 0u));   /* bit 7: written */
+	b[195] = (unsigned char)(0x80u | ((unsigned)s_rumble & 7u) | (s_ff_on ? 0u : 8u) | (s_turbo ? 16u : 0u) | (s_link ? 32u : 0u));   /* bit 7: written */
 	for (i = 0; i < 5u; i++) {   /* bit 7 of the first byte: written */
 		b[196 + i * 4] = (unsigned char)(0x80u | (s_scale[i].ratio & 15u));
 		b[197 + i * 4] = (unsigned char)((s_scale[i].whole & 3u) | (s_scale[i].onscreen ? 4u : 0u));
@@ -340,7 +345,7 @@ static void resume_fields_read(const unsigned char *b, int len)
 	if (len >= 195 && (b[194] & 0x80u)) s_ghosting = b[194] & 1u;
 	if (len >= 196 && (b[195] & 0x80u)) {
 		s_rumble = (b[195] & 7u) < RUMBLE_LEVELS ? (b[195] & 7u) : 3;
-		s_ff_on = !(b[195] & 8u); s_turbo = (b[195] >> 4) & 1u;
+		s_ff_on = !(b[195] & 8u); s_turbo = (b[195] >> 4) & 1u; s_link = (b[195] >> 5) & 1u;
 	}
 	if (len >= 216) {
 		int k;

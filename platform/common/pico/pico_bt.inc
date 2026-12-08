@@ -1937,10 +1937,8 @@ static void pico_bt_register_cmds(void)
 	fastboot_register("oem btadv", cmd_btadv, 1, 0);
 	fastboot_register("oem btlink", cmd_btlink, 1, 0);
 	fastboot_register("oem btsvc", cmd_btsvc, 1, 0);
-#if !defined(PURE_ADVANCE)	/* pure-advance builds neither: no link play */
 	{ extern void pico_xfer_register_cmds(void); pico_xfer_register_cmds(); }	/* pico_xfer.c */
 	{ extern void pico_np_register_cmds(void); pico_np_register_cmds(); }		/* pico_netplay.c */
-#endif
 	fastboot_register("oem btwmt:", cmd_btwmt, 1, 0);
 	fastboot_register("oem btup", cmd_btup, 1, 0);
 	fastboot_register("oem btlog", cmd_btlog, 1, 0);

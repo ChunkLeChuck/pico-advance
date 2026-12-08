@@ -2157,7 +2157,6 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 		g_dbg_savestate_ms[2]++;
 		if (!ok) mi_puts(status, "Save failed"); } changed = 0; break;
 	case MI_RESET:
-#if !defined(PURE_ADVANCE)
 			  if (act && s_gba_np) {	/* the host's, on both consoles at the same frame */
 				extern int pico_np_is_host(void);
 				extern void pico_np_ask_reset(void);
@@ -2165,7 +2164,6 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 				pico_np_ask_reset();
 				return 1;
 			  }
-#endif
 			  if (act) { s_reset_req = 1; return 1; } changed = 0; break;
 	case MI_CLOSE:    if (act) { s_close_req = 1; return 1; } changed = 0; break;
 	default: changed = 0; break;
@@ -2741,7 +2739,7 @@ static unsigned char *gba_core_for_launch(void)
 	if (!s_corecfg_loaded) corecfg_load();
 	if (s_sdcore_present < 0) { fat_file f; s_sdcore_present = (fat_open(&s_sd_vol, SDCORE_PATH, &f) == 0) ? 1 : 0; }
 	want_armgba = gba_want_armgba();
-#if (defined(KONKR_BLOCK) || defined(KONKR_KPA)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
 	{	/* A netplay launch starts from a core loaded afresh: armGBA keeps some state of its own
 		 * across games (its globals), and a session before left it a little different on the
 		 * two consoles, which then parted from the second session on (11-17). Loaded again,
@@ -3364,7 +3362,7 @@ int gba_motion_info(int out[6])
 	return g_core->motion_wanted ? g_core->motion_wanted() : 0;
 }
 
-#if (defined(KONKR_BLOCK) || defined(KONKR_KPA)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
 extern unsigned int pico_np_crc(const void *p, unsigned int n);
 /* the other console's game from this card: the same name in the game list (a GBA game, or for
  * gb a Game Boy or Game Boy Color one), the same size and CRC-32 (0 found, in dst) */
@@ -3450,7 +3448,6 @@ static void gba_ra_core_ready(unsigned int romsz)
 	if (s_gba_np) lui_game_armed_session();
 }
 
-#if !defined(PURE_ADVANCE)
 /* the cheats the player has on, back in force (a session runs without them) */
 static void gba_cheats_again(void)
 {
@@ -3458,14 +3455,13 @@ static void gba_cheats_again(void)
 	if (g_core && g_core->version >= GBA_CORE_ABI_V7) { cc.reset = g_core->cheat_reset; cc.add = g_core->cheat_add; }
 	pico_cheats_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, gba_core_rom_ptr(), s_cur_romsz, &cc);
 }
-#endif
 
 static int s_np_in_game;		/* the start comes from the Netplay page: a failed one plays on */
 static unsigned int s_np_req_tick;	/* when the page asked for it (oem npstat's time before) */
 static volatile int s_gba_np_dropped;	/* the other console left: the Netplay page is told */
 static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 {
-#if (defined(KONKR_BLOCK) || defined(KONKR_KPA)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
 	extern int pico_np_armed(unsigned int *delay);
 	extern void pico_np_stop(void);
 	extern volatile int g_np_begin_rc;
@@ -3536,9 +3532,6 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 }
 
 static void gba_np_end(void);
-#if defined(PURE_ADVANCE)
-static void gba_np_page(unsigned char *scratch) { (void)scratch; }	/* no link play */
-#else
 /* why a start in a game did not come about, for the Netplay page (English: the menu translates) */
 static const char *gba_np_why(void)
 {
@@ -3640,13 +3633,12 @@ static void gba_np_page(unsigned char *scratch)
 		lui_game_session(0, "The other console left.");
 	}
 }
-#endif
 
 /* The session ends: the other console is told, this console's machine plays on alone. Only where
  * the CPU thread is parked (between frames). */
 static void gba_np_end(void)
 {
-#if (defined(KONKR_BLOCK) || defined(KONKR_KPA)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
 	extern void pico_np_stop(void);
 	if (!s_gba_np)
 		return;
@@ -3662,7 +3654,7 @@ static void gba_np_end(void)
  * compared with the other console. The other console gone: the game plays on alone. */
 static void gba_np_frame(void)
 {
-#if (defined(KONKR_BLOCK) || defined(KONKR_KPA)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
 	extern int pico_np_frame(unsigned int local, unsigned int *p1, unsigned int *p2);
 	extern unsigned int pico_np_frame_no(void);
 	extern void pico_np_hash(unsigned int frame, unsigned int crc);

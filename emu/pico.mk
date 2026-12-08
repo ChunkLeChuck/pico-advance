@@ -74,8 +74,8 @@ endif
 $(BUILDDIR)/emu/gba/pico_cheats.o:      CFLAGS += -Os
 # playing together over Bluetooth, the flow every theme shares (the consoles with the link)
 ifneq ($(filter yes,$(KONKR_KPA) $(KONKR_BLOCK)),)
-ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_link_ui.o
+ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_scrape.o	# box art from ScreenScraper
 endif
 $(BUILDDIR)/emu/gba/pico_link_ui.o:     CFLAGS += -Os

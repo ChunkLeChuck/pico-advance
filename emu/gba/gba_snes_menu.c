@@ -607,7 +607,7 @@ int gba_launch_state(char *ext)
 	memcpy(ext, s_launch_ext[0] ? s_launch_ext : "sus", 4);
 	s_launch_resumes = 0;
 	s_launch_ext[0] = 0;
-#if PICO_LINK && !defined(PURE_ADVANCE)
+#if PICO_LINK
 	{	/* a game played together starts from the game itself (its battery save), not from where
 		 * either player last left it */
 		extern int pico_np_is_armed(void);

@@ -2041,12 +2041,7 @@ static void cmd_gbakey(const char *arg, void *data, unsigned sz)
 
 static void cmd_stage_crc(const char *arg, void *data, unsigned sz)
 {
-#if defined(PURE_ADVANCE)   /* no netplay: zlib's CRC-32, the same sum */
-	extern unsigned int crc32(unsigned int crc, const unsigned char *p, unsigned int len);
-#define pico_np_crc(p, n) crc32(0, (const unsigned char *)(p), (n))
-#else
 	extern unsigned int pico_np_crc(const void *p, unsigned int n);
-#endif
 	unsigned chunk = stage_hexarg(&arg), off, k = 0, len;
 	char *p = lbuf;
 	(void)data; (void)sz;
