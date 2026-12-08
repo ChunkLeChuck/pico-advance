@@ -1,9 +1,8 @@
 GammaOS Pico: the microSD card, release @VERSION@ (lk-mt6785 @COMMIT@)
 
-The same card works in the Konkr Pocket Advance and the Konkr Pocket Block: it carries the menus for
-both screens. Copy everything in this folder to the root of a microSD card formatted FAT32 or
-exFAT, put the card in the console and power it on. The console needs the GammaOS Pico LK first
-(its flash package).
+The card is for the Konkr Pocket Advance. Copy everything in this folder to the root of a microSD
+card formatted FAT32 or exFAT, put the card in the console and power it on. The console needs the
+GammaOS Pico LK first (its flash package).
 
   gammaos/boot.cfg     boot=sd starts GammaOS Pico; boot=android starts Android (the menu's Boot to
                        Android sets it; hold SELECT at power on to come back)
@@ -29,15 +28,13 @@ exFAT, put the card in the console and power it on. The console needs the GammaO
   licences/            the demo games', the cores' and the cheat database's licences and credits
 
 Buttons
-  At power on: hold SELECT for GammaOS Pico, SELECT + START for Android, SELECT + START + R (R1 on
-  the Konkr Pocket Block) for the bootloader (fastboot). With nothing held the card decides
-  (gammaos/boot.cfg).
-  In a game: Menu opens the in-game menu (hold it 1.5 s for the menu; on the Konkr Pocket Block
-  the Menu button is the side key), R2 fast forward on/off, L2 rewind on/off, SELECT + START + L +
-  R held restarts the game, X and Y are autofire buttons, and holding Power for 1.2 s saves your
-  place and switches off. On the Konkr Pocket Advance the volume wheel sets the volume (with
-  SELECT held, the brightness); on the Konkr Pocket Block the in-game menu's Sound and Display
-  pages do. A Disk System game's disk side is changed from the in-game menu (Swap Disk Side).
+  At power on: hold SELECT for GammaOS Pico, SELECT + START for Android, SELECT + START + R for the
+  bootloader (fastboot). With nothing held the card decides (gammaos/boot.cfg).
+  In a game: Menu opens the in-game menu (hold it 1.5 s for the menu), R2 fast forward on/off, L2
+  rewind on/off, SELECT + START + L + R held restarts the game, X and Y are autofire buttons, and
+  holding Power for 1.2 s saves your place and switches off. The volume wheel sets the volume
+  (with SELECT held, the brightness). A Disk System game's disk side is changed from the in-game
+  menu (Swap Disk Side).
   In the menu: L / R switch between Games, Resume and Settings, the D-pad moves, A picks, B goes
   back, Y searches. Settings holds the language, the date and time, and the themes.
 

@@ -1,18 +1,15 @@
 #!/bin/bash
-# Build the GammaOS Pico release for the Konkr Pocket Advance and the Konkr Pocket Block from a clone
-# of this repository.
+# Build the GammaOS Pico release for the Konkr Pocket Advance from a clone of this repository.
 #
 #   tools/release/make_release.sh [version]        (default version: the VERSION file)
-#   CONSOLES="kpa" tools/release/make_release.sh   (one console only; default "kpa block")
 #
-# Output in out/release/, for each console (kpa, block):
-#   gammaos-pico-<console>-<version>-flash.zip    the LK: SP Flash Tool packages (GammaOS Pico and back
+# Output in out/release/:
+#   gammaos-pico-kpa-<version>-flash.zip          the LK: SP Flash Tool packages (GammaOS Pico and back
 #                                                 to stock), mtkclient scripts and fastboot scripts
-#   gammaos-pico-<console>-<version>-sdcard.zip   the microSD card: menu, the emulator cores, freely
+#   gammaos-pico-kpa-<version>-sdcard.zip         the microSD card: menu, the emulator cores, freely
 #                                                 licensed demo games with box art, licences and
-#                                                 credits (the same card for both consoles: it holds
-#                                                 every screen size's packs)
-#   gammaos-pico-<console>-windows-tools.zip      with MTK_DRIVER set: SP Flash Tool v5.1924 and
+#                                                 credits
+#   gammaos-pico-kpa-windows-tools.zip            with MTK_DRIVER set: SP Flash Tool v5.1924 and
 #                                                 MediaTek's USB driver (make_windows_tools.sh)
 # and one SHA256SUMS and RELEASE_NOTES.md for all of them.
 #
@@ -28,17 +25,15 @@ cd "$ROOT"
 # the version is the VERSION file's (the one the LK shows in Settings > About); an argument overrides it
 VER="${1:-$(head -1 VERSION 2>/dev/null)}"
 [ -n "$VER" ] || { echo "!! no version: VERSION is missing and none was given" >&2; exit 1; }
-CONSOLES="${CONSOLES:-kpa block}"
+CONSOLES=kpa
 R=out/release
 FILES=$R/files
 
-# Each console: its name, the signed LK the build writes, the stock files (lk.img, tee.img, the
+# The console: its name, the signed LK the build writes, the stock files (lk.img, tee.img, the
 # preloader and the scatter, from its own firmware package), the LK partitions GammaOS Pico writes,
-# the secure firmware (tee) partitions it writes, where the tee's one changed instruction is, and
-# the shoulder button of the bootloader combo. The tee GammaOS Pico installs is the stock one with
-# the multi-core patch (tools/konkr/firmware). Both consoles get both copies of both: the Advance
-# runs either slot, and the Block, whose factory leaves its _b copies empty and whose preloader
-# starts lk_a, gets them too so that either slot holds the same pair.
+# the secure firmware (tee) partitions it writes, and where the tee's one changed instruction is.
+# The tee GammaOS Pico installs is the stock one with the multi-core patch (tools/konkr/firmware).
+# Both copies of both are written: the Advance runs either slot.
 console_vars() {
 	case "$1" in
 	kpa)
@@ -46,12 +41,7 @@ console_vars() {
 		PRELOADER=preloader_k85v1_64.bin; SCATTER=MT6785_Android_scatter.txt; PARTS="lk_a lk_b"
 		TEEPARTS="tee_a tee_b"; TEE_SITE=0x4588; TEE_BASE=0x440
 		STOCK_FW="BW03" ;;
-	block)
-		NAME="Konkr Pocket Block"; LK=out/lk_a_block_signed.img; STOCK=tools/block/stock
-		PRELOADER=preloader_m8695_bw01.bin; SCATTER=MT6768_Android_scatter.txt; PARTS="lk_a lk_b"
-		TEEPARTS="tee_a tee_b"; TEE_SITE=0x95e4; TEE_BASE=0x440
-		STOCK_FW="V02" ;;
-	*) echo "!! unknown console $1 (kpa or block)" >&2; exit 1 ;;
+	*) echo "!! unknown console $1 (kpa only)" >&2; exit 1 ;;
 	esac
 }
 
@@ -82,13 +72,9 @@ if [ -e .git ] && ! git diff --quiet HEAD -- && [ -z "$RELEASE_DIRTY" ]; then
 	echo "!! the tree has changes that are not committed: commit them first (RELEASE_DIRTY=1 to go on)" >&2
 	exit 1
 fi
-# the Advance's build also makes the card template, which both consoles share
+# the build also makes the card template
 ./build_konkr_kpa.sh
 [ -f out/lk_a_kpa_signed.img ] && [ -d out/sdcard/cores ] || { echo "!! the LK build did not produce the image and the card template" >&2; exit 1; }
-case " $CONSOLES " in *" block "*)
-	./build_konkr_block.sh
-	[ -f out/lk_a_block_signed.img ] || { echo "!! the Block's LK build did not produce its image" >&2; exit 1; } ;;
-esac
 for c in armgba-pico gpsp-pico gambatte-pico snes9x-pico armsnes-pico genesis-plus-gx-pico armnes-pico ra-pico; do
 	[ -f out/sdcard/cores/$c.blob ] || { echo "!! the card template has no $c core" >&2; exit 1; }
 done
@@ -147,19 +133,12 @@ for c in $CONSOLES; do
 		tname=tee_${c}_$which.img
 		allparts="$PARTS $TEEPARTS"
 		# SP Flash Tool v5: the text scatter with only the LK and tee partitions ticked (V6 does not
-		# take these packages), and a Checksum.ini with the 16-bit byte sums SP Flash Tool checks
+		# take these packages)
 		cp "$img" "$F/spflash/$which/$name"
 		cp "$tee" "$F/spflash/$which/$tname"
 		cp "$STOCK/$PRELOADER" "$F/spflash/$which/"
 		python3 tools/release/lk_scatter.py "$STOCK/$SCATTER" "$F/spflash/$which/$SCATTER" $name $PARTS \
 			$(for p in $TEEPARTS; do printf '%s=%s ' $p $tname; done)
-		if [ $c = block ]; then
-			sum16() { python3 -c "import sys; print('0x%04X' % (sum(open(sys.argv[1],'rb').read()) & 0xffff))" "$1"; }
-			printf '[VERSION]\r\nVERSION=V1\r\nTOOL=v5.1820.00\r\n[IsEnableChecksum]\r\nCHECKSUM_SWITCH=1\r\n[CheckSum]\r\npreloader=%s\r\n' \
-				"$(sum16 "$F/spflash/$which/$PRELOADER")" > "$F/spflash/$which/Checksum.ini"
-			for p in $PARTS; do printf '%s=%s\r\n' $p "$(sum16 "$F/spflash/$which/$name")" >> "$F/spflash/$which/Checksum.ini"; done
-			for p in $TEEPARTS; do printf '%s=%s\r\n' $p "$(sum16 "$F/spflash/$which/$tname")" >> "$F/spflash/$which/Checksum.ini"; done
-		fi
 		cp "$img" "$F/mtkclient/$name"
 		cp "$img" "$F/fastboot/$name"
 		cp "$tee" "$F/mtkclient/$tname"

@@ -1,4 +1,4 @@
-GammaOS Pico for the **Konkr Pocket Advance** and the **Konkr Pocket Block**, release @VERSION@
+GammaOS Pico for the **Konkr Pocket Advance**, release @VERSION@
 (lk-mt6785 `@COMMIT@`).
 
 GammaOS Pico replaces only the console's bootloader (LK). With the GammaOS Pico microSD card in the slot the
@@ -10,21 +10,20 @@ Without the card, or after Boot to Android in the menu, Android starts exactly a
 
 ## What's new in 1.2.0
 
-- **Big Core.** Both consoles have big CPU cores the bootloader never used. Every system's in-game
+- **Big Core.** The console has big CPU cores the bootloader never used. Every system's in-game
   menu gets two rows on its Gameplay page: **Big Core** runs the game's emulation on one big core
   while the picture, the sound and the menus stay where they were, and **Big Core Clock** sets that
-  core's clock (the console's own stock levels, up to 2050 MHz on the Pocket Advance and 2000 MHz
-  on the Pocket Block). The emulation itself then takes a half to a third of the time. Off by
+  core's clock (the console's own stock levels, up to 2050 MHz). The emulation itself then takes a
+  half to a third of the time. Off by
   default, kept per system. A game that stalls on the big core closes back to the menu, and
   netplay and link sessions stay on the usual core.
 - **The release now installs the console's secure firmware too.** Powering the other cores needs a
   one instruction change to the console's secure firmware (tee), so from 1.2.0 the flash packages
   and GammaOS Pico Tool write it beside the bootloader: the console's own stock tee with that
   change, in tee_a and tee_b. Android starts with it as before, and the packages that go back to
-  stock put the stock tee back. It is made from one stock firmware version per console (BW03 on the
-  Pocket Advance, V02 on the Pocket Block): read the flash package's README before installing on a
-  console with another version. A console still on the stock tee runs 1.2.0 as before, with the
-  Big Core rows reading "Not available".
+  stock put the stock tee back. It is made from one stock firmware version (BW03): read the flash
+  package's README before installing on a console with another version. A console still on the
+  stock tee runs 1.2.0 as before, with the Big Core rows reading "Not available".
 - **More aspect ratios, and your own.** The Aspect Ratio row of every system goes on past its own
   choices to 4:3, 3:2, 16:9, 16:10, 5:4, 8:7, 10:9, 1:1 and **Custom**, whose two numbers are the
   **Custom Width** and **Custom Height** rows under it.
@@ -127,20 +126,18 @@ button maps). Your games, saves, states, settings, cheat files and button maps s
   and the hotkeys: fast forward and rewind (toggled or held), save state, load state, reset game,
   open the menu, and the disk side for Famicom Disk System games. Press A on a row, then the button
   you want; a hotkey takes up to three buttons pressed together. Every button of the console can
-  be used, the ones no game used before included (the Konkr Pocket Block's MODE key, second side
-  key and back key, the Konkr Pocket Advance's spare buttons). The buttons can be the same for
-  all of a system's games or the game's own, and stay across restarts (`gammaos/controls/`). The
-  Menu button, Power and SELECT + START + L + R always keep their jobs, so the menu can never be
-  locked out.
+  be used, the ones no game used before included (the Konkr Pocket Advance's spare buttons). The
+  buttons can be the same for all of a system's games or the game's own, and stay across restarts
+  (`gammaos/controls/`). The Menu button, Power and SELECT + START + L + R always keep their jobs,
+  so the menu can never be locked out.
 - **Newer emulator cores**: armGBA 1.8.1, armNES 1.4, and the latest fixes of Genesis Plus GX and
   snes9x.
 - **Games with big achievement sets start much faster.** A set of a few hundred achievements over
-  pointer chains held the game's start for seconds while it loaded (Pokemon LeafGreen on the Konkr
-  Pocket Block: 6.4 s to start, now 2.0 s); the set is the same.
+  pointer chains held the game's start for seconds while it loaded; the set is the same.
 
 ## What's new in 1.1
 
-- **Wi-Fi.** Both consoles join Wi-Fi networks from the bootloader: a new **Network** tab in the
+- **Wi-Fi.** The console joins Wi-Fi networks from the bootloader: a new **Network** tab in the
   Pico menu (System > Network in the Classic themes) turns Wi-Fi on and off, lists the networks
   around you strongest first with their security and signal, joins them with a password typed on
   the on-screen keyboard, and remembers them. Saved networks join by themselves when they are in
@@ -172,7 +169,6 @@ button maps). Your games, saves, states, settings, cheat files and button maps s
   The Classic menubar starts with **Link** and has the Current theme's settings (Display, Settings,
   System with Date & Time, Network and About), and **Down** on the home opens the **Suspend Point
   List**: the focused game's save states, each with its picture and when it was made.
-- **Konkr Pocket Block: tilt, gyro and rumble** for the cartridges that have them, as on the Pocket Advance.
 - Faster and safer under the hood: the clock is set from the network, HTTPS connections are
   checked against trusted roots, and keys come from the chip's hardware random generator.
 
@@ -240,7 +236,7 @@ bootloader, before any operating system, and owns the hardware outright.
   in step with the screen's refresh, so moving pictures stay crisp the way they did on a CRT
   instead of smearing. 25 %, 50 % or 75 % dark (Settings > Black Frame Insertion, or per game in
   the in-game menu's Display page); the screen looks dimmer the higher it is set.
-- **Tilt, gyro and rumble** (both consoles). The console's own motion sensor and vibration
+- **Tilt, gyro and rumble.** The console's own motion sensor and vibration
   motor stand in for the cartridges': Yoshi Topsy-Turvy and Kirby Tilt 'n' Tumble tilt (a flick of the console makes
   Kirby jump), WarioWare: Twisted! turns and rumbles, as do Drill Dozer and the Game Boy Color's
   rumble cartridges.
@@ -302,7 +298,7 @@ At power on:
 | nothing | whatever the card is set to (GammaOS Pico, or Android after Boot to Android) |
 | SELECT | GammaOS Pico (the way back after Boot to Android) |
 | SELECT + START | Android |
-| SELECT + START + R (R1 on the Konkr Pocket Block) | the bootloader (fastboot), for updates |
+| SELECT + START + R | the bootloader (fastboot), for updates |
 
 No card, or a card without GammaOS Pico on it, always starts Android.
 
@@ -310,16 +306,16 @@ In a game:
 
 | Button | Does |
 |---|---|
-| Menu (the side key on the Konkr Pocket Block) | the Pico menu (save and load states, filters, settings); hold 1.5 s to go back to the game list |
+| Menu | the Pico menu (save and load states, filters, settings); hold 1.5 s to go back to the game list |
 | R2 | fast forward on / off (its top speed: Fast Forward Speed in the in-game menu) |
 | L2 (hold) | rewind |
 | SELECT + START + L + R (hold) | restart the game |
-| Volume wheel (Konkr Pocket Advance) | volume; with SELECT held, brightness. On the Konkr Pocket Block both are in the in-game menu |
+| Volume wheel | volume; with SELECT held, brightness |
 | X / Y | autofire |
 | Power (hold 1.2 s) | save and switch off |
 
 In the game list, START plays, SELECT sorts and X switches between systems. During the boot logo,
-hold B to skip it; on the Konkr Pocket Advance the volume wheel works there too.
+hold B to skip it; the volume wheel works there too.
 
 ## The menus
 
@@ -392,18 +388,15 @@ them. X shows one system at a time; in a long carousel L / R jump from letter to
 
 ## Downloads
 
-Each console has its own packages. The two card packages hold the same card.
-
-| | Konkr Pocket Advance | Konkr Pocket Block |
-|---|---|---|
-| The LK (flash package) | **gammaos-pico-kpa-@VERSION@-flash.zip** | **gammaos-pico-block-@VERSION@-flash.zip** |
-| The microSD card | **gammaos-pico-kpa-@VERSION@-sdcard.zip** | **gammaos-pico-block-@VERSION@-sdcard.zip** |
-| The Windows install's tools | **gammaos-pico-kpa-windows-tools.zip** | **gammaos-pico-block-windows-tools.zip** |
+| | Konkr Pocket Advance |
+|---|---|
+| The LK (flash package) | **gammaos-pico-kpa-@VERSION@-flash.zip** |
+| The microSD card | **gammaos-pico-kpa-@VERSION@-sdcard.zip** |
+| The Windows install's tools | **gammaos-pico-kpa-windows-tools.zip** |
 
 - **The flash package**: the LK, to install GammaOS Pico and to go back to stock: SP Flash Tool v5
   packages (Windows) and mtkclient scripts (Linux), both of which work on a stock console with a
-  locked bootloader, plus fastboot scripts for updates. On the Konkr Pocket Advance it writes
-  `lk_a` and `lk_b`, on the Konkr Pocket Block `lk_a` (the slot its preloader starts). Read its
+  locked bootloader, plus fastboot scripts for updates. It writes `lk_a` and `lk_b`. Read its
   README.txt.
 - **The Windows tools**: what the Windows install needs: SP Flash Tool v5.1924 and MediaTek's USB
   driver installer (MediaTek SP Driver 5.23.07.02), as MediaTek ships them. SP Flash Tool V6 does
@@ -412,15 +405,14 @@ Each console has its own packages. The two card packages hold the same card.
   the seven emulator cores and the demo games below.
 - **[GammaOS Pico Tool](https://github.com/TheGammaSqueeze/GammaOSPico-Tool/releases)** (Windows,
   macOS, Linux) sets up and updates the card, adds box art, and backs up, updates and restores
-  the bootloader of a console already running GammaOS Pico, on both consoles.
+  the bootloader of a console already running GammaOS Pico.
 
 ## Install
 
 1. Flash the GammaOS Pico LK from your console's flash package: on Windows `spflash/gammaos/` with
    SP Flash Tool v5 from the windows-tools package (install its USB driver first; the `.txt`
-   scatter, mode Download Only, only `lk_a` and `lk_b` ticked on the Konkr Pocket Advance, only
-   `lk_a` on the Konkr Pocket Block); on Linux `mtkclient/flash_gammaos.sh` with
-   [mtkclient](https://github.com/bkerler/mtkclient).
+   scatter, mode Download Only, only `lk_a` and `lk_b` ticked); on Linux
+   `mtkclient/flash_gammaos.sh` with [mtkclient](https://github.com/bkerler/mtkclient).
 2. Copy the sdcard package's contents to a microSD card, put it in and power on.
 3. Put your own Game Boy Advance BIOS on the card as `bios/gba_bios.bin` (16 KB). GBA games then
    run on Nintendo's own BIOS, with the original boot logo; without it armGBA falls back to its
@@ -429,22 +421,15 @@ Each console has its own packages. The two card packages hold the same card.
 
 To go back, flash `spflash/stock/` or run `mtkclient/flash_stock.sh` the same way.
 
-On the Konkr Pocket Block, an Android update (OTA) installs into the console's second slot and
-switches to it, which starts that slot's stock LK: install the GammaOS Pico LK again after one.
-
 ### What has been tested on a console
 
-| Method | Konkr Pocket Advance | Konkr Pocket Block |
-|---|---|---|
-| SP Flash Tool v5.1924 with the `.txt` scatter | tested | tested (the first install, bootloader locked) |
-| fastboot scripts (updates) | tested: both slots written, the console starts GammaOS Pico | tested: `lk_a` written, the console starts GammaOS Pico |
-| GammaOS Pico Tool (Console page) | tested | tested |
-| mtkclient on Linux | **untested** on a console | **untested** on a console |
-| SP Flash Tool V6 | does not work with these packages | not tried |
-
-On the Konkr Pocket Block, Android starting from the GammaOS Pico LK has been tested on a console
-whose bootloader was unlocked; the LK hands Android the console's real lock state, so a locked
-console is expected to start it the same way.
+| Method | Konkr Pocket Advance |
+|---|---|
+| SP Flash Tool v5.1924 with the `.txt` scatter | tested |
+| fastboot scripts (updates) | tested: both slots written, the console starts GammaOS Pico |
+| GammaOS Pico Tool (Console page) | tested |
+| mtkclient on Linux | **untested** on a console |
+| SP Flash Tool V6 | does not work with these packages |
 
 ## Demo games
 

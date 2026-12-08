@@ -49,11 +49,7 @@ extern void pico_np_arm(int host, unsigned int delay);
 extern unsigned int gpt4_get_current_tick(void);
 
 #define LUI_DELAY	2		/* the session's input delay, frames */
-#if defined(KONKR_KPA)
 #define PICO_BT_MODEL_NO	1	/* this console, as the others name it (lui_model_name) */
-#else
-#define PICO_BT_MODEL_NO	2
-#endif
 
 static const gba_rom_entry *s_roms;
 static int s_nrom;
@@ -81,7 +77,7 @@ static uint32_t s_my_usize, s_my_crc, s_host_usize, s_host_crc;
 
 const char *lui_model_name(int model)
 {
-	return model == 1 ? "Konkr Pocket Advance" : model == 2 ? "Konkr Pocket Block" : "GammaOS Pico";
+	return model == 1 ? "Konkr Pocket Advance" : "GammaOS Pico";
 }
 
 const char *lui_system_name(int type)

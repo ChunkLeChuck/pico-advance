@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Write an SP Flash Tool scatter for the Konkr Pocket Advance or Block that downloads only the
-partitions GammaOS Pico writes.
+"""Write an SP Flash Tool scatter for the Konkr Pocket Advance that downloads only the partitions
+GammaOS Pico writes.
 
     lk_scatter.py <stock scatter.txt|.xml> <out scatter> <lk image file name> [partition[=file] ...]
 
@@ -9,7 +9,7 @@ partitions (default lk_a and lk_b), which are ticked and get the LK file, or the
 given as partition=file (tee_a=tee_kpa_gammaos.img). The preloader keeps its
 file name, unticked: SP Flash Tool reads its memory setup to connect, it is not written. The text
 scatter (for SP Flash Tool v5) also has a V2.2.0 config version, which v5 refuses, lowered to
-V2.1.0 (an older version, as the Konkr Block's V1.1.8, is kept); the .xml scatter (for SP Flash
+V2.1.0 (an older version is kept); the .xml scatter (for SP Flash
 Tool V6) keeps the stock version.
 """
 import re, sys

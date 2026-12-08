@@ -118,7 +118,7 @@ void mrdump_append_cmdline(void *fdt)
 {
 	int res;
 
-	res  =mrdump_ddr_reserved_mode_control();
+	res  = mrdump_ddr_reserved_mode_control();
 	if (!res)
 		dprintf(CRITICAL, "MT-RAMDUMP: DDR reserve mode not ready, skipped (0x%x)\n", g_boot_arg->ddr_reserve_ready);
 

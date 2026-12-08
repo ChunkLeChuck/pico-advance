@@ -2698,7 +2698,7 @@ static void lcd_filter_prescale(unsigned int *vbuf, unsigned fbpitch, const unsi
 		const unsigned short *srow = pix + y * spitch_px;
 		for (j = 0; j < pv; j++) {
 			unsigned int *drow = vbuf + (y * pv + j) * fbpitch;
-			const unsigned char (*mj)[3] = s_lcd_m[j < 8u ? j : 7u];
+			unsigned char (*mj)[3] = s_lcd_m[j < 8u ? j : 7u];
 			for (x = 0; x < sw; x++) {
 				unsigned int v = srow[x];
 				unsigned r, g, b;
@@ -2784,7 +2784,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 			continue;
 		}
 		for (j = 0; j < pv; j++) {
-			const unsigned short (*mj)[3] = s_pa_m[j];
+			unsigned short (*mj)[3] = s_pa_m[j];
 			unsigned int *o = drow + j * fbpitch;
 			for (x = 0; x < sw; x++) {
 				unsigned int v = s_pa_row[x], r = (v >> 16) & 0xffu, g = (v >> 8) & 0xffu, b = v & 0xffu;

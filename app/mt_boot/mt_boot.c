@@ -50,9 +50,6 @@
 #include <boot_opt.h>
 #include <bootimg.h>
 #include <boot_info.h>
-#ifdef VENDOR_BOOT_SUPPORT
-#include <bootimg_v3.h>
-#endif
 #ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
 #else
@@ -724,13 +721,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	char tmpbuf[TMPBUF_SIZE];
 	dt_dram_info mem_reg_property[128];
 
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_save_now(const char *milestone);
-		boot_trace_save_now("images loaded");
-	}
-#endif
-
 #ifdef AYANEO_RAINBOW_BOOT
 	/*
 	 * Stop the boot-logo rainbow animation thread before we start building the
@@ -1243,8 +1233,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			return FALSE;
 		} else
 			pal_log_err("create masp atag OK\n");
-	}
-	else
+	} else
 		pal_log_err("masp atag not support in this platform\n");
 
 	/*
@@ -1449,62 +1438,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	/* send kernel the dtbo_idx upon overlay success */
 	snprintf(tmpbuf, TMPBUF_SIZE, "androidboot.dtb_idx=0 androidboot.dtbo_idx=%d", get_dtbo_index());
 	cmdline_append(tmpbuf);
-#ifdef BOOT_TRACE
-	{	/* the arguments an oem tryboot:... attempt asked for */
-		extern const char *boot_trace_extra_args(void);
-		const char *extra = boot_trace_extra_args();
-		if (extra[0]) {
-			pal_log_err("[TRACE] extra kernel arguments: %s\n", extra);
-			cmdline_append(extra);
-		}
-	}
-#endif
-
-#ifdef VENDOR_BOOT_SUPPORT
-	if (get_header_version() >= 3) {
-		/* androidboot.* settings go to the kernel as the bootconfig block at the end of the
-		 * initrd; the command line keeps the rest and gains "bootconfig" */
-		static char bc_cmdline[CMDLINE_LEN];
-		int bc_len, chosen;
-
-		strncpy(bc_cmdline, cmdline_get(), CMDLINE_LEN - 1);
-		bc_cmdline[CMDLINE_LEN - 1] = '\0';
-		bc_len = bootconfig_attach(bc_cmdline, CMDLINE_LEN, (uint8_t *)ramdisk + ramdisk_sz,
-					   BOOTCONFIG_ROOM);
-		if (bc_len < 0)
-			panic("bootconfig does not fit\n");
-		cmdline_replace(bc_cmdline);
-		ramdisk_sz += bc_len;
-		chosen = fdt_path_offset(fdt, "/chosen");
-		ret = fdt_setprop_cell(fdt, chosen, "linux,initrd-end",
-				       (unsigned int)ramdisk + ramdisk_sz);
-		if (ret) {
-			assert(0);
-			return FALSE;
-		}
-		offset = chosen;
-		pal_log_err("bootconfig: %d bytes after the ramdisks\n", bc_len);
-#ifdef BOOT_TRACE
-		{	/* the block as the kernel gets it (text, then a 12-byte trailer) */
-			const char *bc = (const char *)ramdisk + ramdisk_sz - bc_len;
-			char line[160];
-			int i, n = 0;
-
-			for (i = 0; i < bc_len - 12; i++) {
-				if (bc[i] == '\n' || bc[i] == '\0' || n == (int)sizeof(line) - 1) {
-					line[n] = '\0';
-					if (n)
-						pal_log_err("[TRACE] bootconfig: %s\n", line);
-					n = 0;
-					if (bc[i] == '\n' || bc[i] == '\0')
-						continue;
-				}
-				line[n++] = bc[i];
-			}
-		}
-#endif
-	}
-#endif
 
 	ret = fdt_setprop_string(fdt, offset, "bootargs", (char *)cmdline_get());
 	if (ret) {
@@ -1540,45 +1473,11 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		assert(0);
 		return FALSE;
 	}
-#ifdef VENDOR_BOOT_SUPPORT
-	{	/* Android 12 kernels: /debug-kinfo on the preloader's reserved block */
-		extern int fdt_debug_kinfo_append(void *fdt);
-		ret = fdt_debug_kinfo_append(fdt);
-		if (ret)
-			pal_log_err("debug-kinfo node: %d\n", ret);
-	}
-#endif
 #endif
 #endif
 
 	ccci_create_MD_attr_dt_node(fdt);
 
-#ifdef BOOT_TRACE
-	{	/* oem tryboot:lk.dtoff=<node path>[,<node path>...]: those nodes are handed to the
-		 * kernel disabled, to take one device out of a boot attempt */
-		extern const char *boot_trace_extra_args(void);
-		const char *a = strstr(boot_trace_extra_args(), "lk.dtoff=");
-
-		if (a) {
-			char path[96];
-			unsigned int n;
-
-			a += 9;
-			while (*a && *a != ' ') {
-				for (n = 0; *a && *a != ' ' && *a != ',' && n < sizeof(path) - 1; a++)
-					path[n++] = *a;
-				path[n] = '\0';
-				if (*a == ',')
-					a++;
-				offset = fdt_path_offset(fdt, path);
-				if (offset >= 0 && fdt_setprop_string(fdt, offset, "status", "disabled") == 0)
-					pal_log_err("[TRACE] %s disabled for this boot\n", path);
-				else
-					pal_log_err("[TRACE] %s: no such node\n", path);
-			}
-		}
-	}
-#endif
 	ret = fdt_pack(fdt);
 	if (ret) {
 		assert(0);
@@ -1619,66 +1518,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		}
 	}
 
-#ifdef BOOT_TRACE
-	{	/* oem tryboot:lk.nodisp - the display engine stopped before the kernel takes over */
-		extern const char *boot_trace_extra_args(void);
-		extern void mt_disp_power(BOOL on);
-		if (strstr(boot_trace_extra_args(), "lk.nodisp")) {
-			pal_log_err("[TRACE] display powered off before the kernel\n");
-			mt_disp_power(FALSE);
-		}
-	}
-	{	/* a hang from here to the kernel's own watchdog driver ends in a warm reset, which keeps
-		 * this log in DRAM for oem trace */
-		extern void mtk_wdt_arm(unsigned int seconds);
-		extern void boot_trace_save_now(const char *milestone);
-		{	/* the interrupt polarity inversion the kernel inherits (MCUCFG 0xA650, one bit per
-			 * SPI) and the I2C0 controller's interrupt state: I2C0 (SPI 105, register 3 bit 9)
-			 * storms CPU 0 as soon as the kernel enables it */
-			unsigned int r;
-			for (r = 0; r < 7; r++)
-				dprintf(CRITICAL, "[TRACE] INT_POL_CTL%u = 0x%08x\n", r,
-					*(volatile unsigned int *)(0x0C53A650u + r * 4));
-			{	/* every I2C controller (one shared clock), and the infracfg clock gates */
-				static const unsigned int base[9] = { 0x11007000, 0x11008000, 0x11009100,
-					0x1100F100, 0x11011100, 0x11016000, 0x1100D000, 0x11004000, 0x11005000 };
-				static const unsigned int cg[4] = { 0x10001090, 0x10001094, 0x100010AC, 0x100010C8 };
-				unsigned int k;
-				for (k = 0; k < 9; k++)
-					dprintf(CRITICAL, "[TRACE] I2C%u INTR_MASK 0x%x INTR_STAT 0x%x CONTROL 0x%x\n", k,
-						*(volatile unsigned int *)(base[k] + 0x08),
-						*(volatile unsigned int *)(base[k] + 0x0C),
-						*(volatile unsigned int *)(base[k] + 0x10));
-				static const unsigned int dma[9] = { 0x11000080, 0x11000100, 0x11000180,
-					0x11000300, 0x11000400, 0x11000580, 0x11000600, 0x11000680, 0x11000800 };
-				for (k = 0; k < 4; k++)
-					dprintf(CRITICAL, "[TRACE] infracfg CG status 0x%08x = 0x%08x\n", cg[k],
-						*(volatile unsigned int *)cg[k]);
-				for (k = 0; k < 9; k++)
-					dprintf(CRITICAL, "[TRACE] I2C%u DMA INT_FLAG 0x%x INT_EN 0x%x EN 0x%x CON 0x%x\n", k,
-						*(volatile unsigned int *)(dma[k] + 0x00),
-						*(volatile unsigned int *)(dma[k] + 0x04),
-						*(volatile unsigned int *)(dma[k] + 0x08),
-						*(volatile unsigned int *)(dma[k] + 0x18));
-			}
-		}
-		{
-			extern void mt_i2c_release_all(void);
-			mt_i2c_release_all();	/* here too, so its log is in the copy below */
-		}
-		boot_trace_save_now("hand-off");
-		{
-			extern void boot_trace_save_fdt(const void *fdt, unsigned int size);
-			boot_trace_save_fdt(fdt, fdt_totalsize(fdt));
-		}
-		{	/* the boot state records the kernel now: from here on there is no eMMC access */
-			extern void boot_trace_mark(unsigned int flag);
-			boot_trace_mark(0x8u);
-		}
-		mtk_wdt_arm(30);
-		pal_log_err("[TRACE] watchdog armed for the hand-off to the kernel\n");
-	}
-#endif
 	enter_critical_section();
 	/* do any platform specific cleanup before kernel entry */
 	platform_uninit();
@@ -1743,14 +1582,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	if (Debug_log_EMI_MPU)
 		Debug_log_EMI_MPU();
 
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_mark(unsigned int flag);
-		extern void boot_trace_guard_stop(void);
-		boot_trace_guard_stop();
-		boot_trace_mark(0x8u);
-	}
-#endif
 	if (g_is_64bit_kernel) {
 		lk_jump64((u32)entry, (u32)tags, 0, KERNEL_64BITS);
 	} else {
@@ -1954,22 +1785,6 @@ int boot_linux_from_storage(void)
 	}
 	else
 #endif /* MTK_RECOVERY_RAMDISK_SPLIT */
-#ifdef VENDOR_BOOT_SUPPORT
-	if (get_header_version() >= 3) {
-		/* the vendor ramdisk first, then the generic one from boot, as one initrd */
-		uint32_t vendor_sz = 0;
-		const void *vendor_rd = vendor_boot_ramdisk(&vendor_sz);
-
-		if (vendor_rd == NULL || vendor_sz == 0)
-			panic("vendor_boot has no ramdisk\n");
-		if ((uint64_t)vendor_sz + ramdisk_real_sz + BOOTCONFIG_ROOM > LK_RAMDISK_MAX_SIZE)
-			panic("ramdisks too large: 0x%x + 0x%x\n", vendor_sz, ramdisk_real_sz);
-		memcpy((void *)ramdisk_target_addr, vendor_rd, vendor_sz);
-		memcpy((void *)(ramdisk_target_addr + vendor_sz), (void *)ramdisk_addr,
-			(size_t)ramdisk_real_sz);
-		ramdisk_real_sz += vendor_sz;
-	} else
-#endif
 	/* relocate rootfs */
 	memcpy((void *)ramdisk_target_addr,
 		(void *)ramdisk_addr,
@@ -2205,61 +2020,6 @@ set_serialno:
 	surf_udc_device.serialno = sn_buf;
 }
 
-#ifdef BOOT_TRACE
-/* The preloader takes a try off the active slot on every boot Android has not marked successful,
- * and a trace build mostly stops in fastboot, so without this the bring-up cycles alone use up
- * slot a and the preloader moves to slot b, which the factory never writes (no lk_b): the board
- * then reboots in the preloader for good. Every boot that stays in the LK gives the try back. */
-static void boot_trace_keep_try(void)
-{
-#ifdef MTK_AB_OTA_UPDATER
-	if (increase_tries_remaining() != 0)
-		dprintf(CRITICAL, "[TRACE] giving the slot its try back failed\n");
-#endif
-}
-
-/* The boot before stopped before fastboot or the kernel (boot_trace.c): bring fastboot up here,
- * early in platform_init, and wait, so `fastboot oem trace` can read why. Never returns;
- * `fastboot reboot` starts a normal boot again. */
-void boot_trace_rescue_fastboot(void)
-{
-	extern void boot_trace_mark(unsigned int flag);
-
-	extern void boot_trace_guard_stop(void);
-
-	extern int boot_trace_save_last(void);
-
-	boot_trace_guard_stop();
-	mtk_wdt_disable();
-	{
-		extern BOOT_ARGUMENT *g_boot_arg;
-		dprintf(CRITICAL, "[TRACE] the boot before stopped short: rescue fastboot (boot reason %u, "
-			"reset status 0x%x)\n", g_boot_arg ? g_boot_arg->boot_reason : 0xffffffffu,
-			*(volatile unsigned int *)0x1000700Cu);
-	}
-	/* rescue fastboot comes up from early in platform_init: the environment the fastboot
-	 * variables read (off-mode-charge) is not loaded yet */
-	env_init();
-	boot_trace_keep_try();
-	boot_trace_save_last();
-	set_serial_num();
-	{	/* the charger's watchdog off, as the normal fastboot has it (mtk_charger_start): left on,
-		 * the charger's resets cut the USB link in a long download */
-		extern int rt9467_wdt_off_early(void) __attribute__((weak));
-		if (rt9467_wdt_off_early)
-			rt9467_wdt_off_early();
-	}
-	target_fastboot_init();
-	udc_init(&surf_udc_device);
-	fastboot_init(target_get_scratch_address(), target_get_max_flash_size());
-	boot_trace_mark(0x4u);
-	dprintf(CRITICAL, "[TRACE] rescue fastboot starting USB\n");
-	udc_start();	/* serves USB from here on (on MUSB it does not return) */
-	for (;;)
-		thread_sleep(1000);
-}
-#endif
-
 void mt_boot_init(const struct app_descriptor *app)
 {
 	unsigned usb_init = 0;
@@ -2276,21 +2036,6 @@ void mt_boot_init(const struct app_descriptor *app)
 	goto lk_debug;
 #endif
 
-#ifdef BOOT_TRACE
-	{	/* A trace build boots as the stock LK does: the power key starts Android, a charger
-		 * plugged into a powered off board starts the charging mode, and fastboot comes up
-		 * only when it was asked for (reboot bootloader, the key). An oem tryboot attempt is
-		 * the same boot with its extra kernel arguments and the milestone log copies. */
-		extern int boot_trace_is_try(void);
-		if (boot_trace_is_try()) {
-			dprintf(CRITICAL, "[TRACE] boot attempt\n");
-		} else {
-			dprintf(CRITICAL, "[TRACE] boot mode %d\n", g_boot_mode);
-		}
-		if (g_boot_mode == FASTBOOT)
-			boot_trace_keep_try();
-	}
-#endif
 	if (g_boot_mode == FASTBOOT)
 		goto fastboot;
 
@@ -2306,12 +2051,6 @@ void mt_boot_init(const struct app_descriptor *app)
 #endif
 #endif
 
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_save_now(const char *milestone);
-		boot_trace_save_now("mt_boot");
-	}
-#endif
 	/* Will not return */
 	boot_linux_from_storage();
 
@@ -2323,17 +2062,6 @@ fastboot:
 	mt_part_dump();
 	sz = target_get_max_flash_size();
 	fastboot_init(target_get_scratch_address(), sz);
-#ifdef BOOT_TRACE
-	{	/* fastboot is coming up: no more watchdog or guard, they would reset an idle fastboot.
-		 * Before udc_start, which on MUSB serves USB from then on and does not return. */
-		extern void boot_trace_mark(unsigned int flag);
-		extern void boot_trace_guard_stop(void);
-		boot_trace_guard_stop();
-		boot_trace_mark(0x4u);
-		mtk_wdt_disable();
-		dprintf(CRITICAL, "[TRACE] fastboot starting, watchdog off\n");
-	}
-#endif
 	udc_start();
 
 #ifdef MTK_DEBUG_SHELL
