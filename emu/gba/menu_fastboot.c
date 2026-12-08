@@ -3538,14 +3538,21 @@ static void cmd_motion(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem rumble[:MS] - the vibration motor's chip and state; with MS, runs it that long (up to 3 s) */
+/* oem rumble[:MS[:DUTY[:KICK]]] - the vibration motor's chip and state; with MS, runs it that long
+ * (up to 3 s), at DUTY percent (else the strength picked) with a KICK ms full-power start (else 30) */
 static void cmd_rumble(const char *arg, void *data, unsigned sz)
 {
 	extern void ayaneo_rumble_report(void (*line)(const char *));
-	extern void ayaneo_rumble_pulse(unsigned ms);
+	extern void ayaneo_rumble_pulse(unsigned ms, int duty, int kick);
 	(void)data; (void)sz;
 	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg >= '0' && *arg <= '9') ayaneo_rumble_pulse(fb_dec(&arg));
+	if (*arg >= '0' && *arg <= '9') {
+		unsigned ms = fb_dec(&arg);
+		int duty = -1, kick = -1;
+		if (*arg == ':') { arg++; duty = (int)fb_dec(&arg); }
+		if (*arg == ':') { arg++; kick = (int)fb_dec(&arg); }
+		ayaneo_rumble_pulse(ms, duty, kick);
+	}
 	ayaneo_rumble_report(fastboot_info);
 	fastboot_okay("");
 }
