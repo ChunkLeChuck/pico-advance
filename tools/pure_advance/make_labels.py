@@ -6,7 +6,8 @@
 
 slot's art server (art.slot-cfw.fyi, the index slot itself reads) keeps a scan of each cart's label,
 found by the ROM's CRC32, so a game's file name does not matter. A patched ROM (a fan translation)
-has a CRC of its own: --base gives the CRC of the cart it was made from. Each scan is fitted as slot
+has a CRC of its own: slot lists some by theirs; the others get the label of the cart with their
+game code (SERIALS_URL); --base gives the CRC of the cart it was made from. Each scan is fitted as slot
 fits it (it covers the label, centred, over black), dithered to RGB565 and written beside the games,
 to <folder>/boxart/<game name>.ART, 352 x 181, named as the console names the game: a .gba file by
 its name, a .zip or .7z with one ROM by the archive's name, one with several by each ROM's name.
@@ -19,12 +20,16 @@ unless --force. The downloads stay in the cache dir; the index is fetched again 
 one when the server does not answer). Each label also names the game's cart shell (cart_shells.py, by
 the ROM's game code), a kept one too when its game can be read. Pillow only: labels_app.py is this with a window.
 """
-import argparse, io, json, os, shutil, struct, subprocess, sys, tarfile, tempfile, unicodedata, urllib.request, zipfile, zlib
+import argparse, io, json, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, unicodedata, urllib.request, zipfile, zlib
 from PIL import Image
 
 import cart_shells
 
 ART_BASE = "https://art.slot-cfw.fyi/"
+# each GBA cart's game code and CRC (libretro-database, CC-BY-SA 4.0): a patched game (a fan
+# translation) keeps the code of its original cart, whose label it then gets
+SERIALS_URL = ("https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/serial/"
+               "Nintendo%20-%20Game%20Boy%20Advance.dat")
 MAGIC = b"GART"     # the .ART header (tools/ayaneo/gba/gen_boxart.py, emu/gba/gba_boxart.c)
 LW, LH = 352, 181   # the label on a full-size cart (pa_shelf.h's fractions of 480 x 283)
 BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
@@ -38,6 +43,24 @@ def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "pico-advance-labels"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
+
+
+def is_serials(data):
+    return data[:200].lstrip().startswith(b"clrmamepro")
+
+
+def serial_crcs(text):
+    """{game code: [the CRCs of its carts]} from libretro's GBA list (SERIALS_URL)"""
+    out = {}
+    for code, c in re.findall(r'serial "[A-Z]+-([0-9A-Z]{4})-[^"]*"\s*rom \(\s*crc ([0-9A-Fa-f]{8})', text):
+        out.setdefault(code, []).append(c.upper())
+    return out
+
+
+def gba_scan(entry):
+    """the path of an index entry's GBA label scan, None without one"""
+    p = entry.get("support-texture") if isinstance(entry, dict) else None
+    return p if isinstance(p, str) and p.startswith("GBA/") and p.endswith(".png") else None
 
 
 def is_image(data):
@@ -381,6 +404,13 @@ def jobs_here(paths):
     return list(out.items())
 
 
+def patched_crcs(index):
+    """slot's hacks and fan translations: entries by name, each with the CRCs of its patched ROMs.
+    {crc: entry}"""
+    return {c: e for e in index.values() if isinstance(e, dict) and isinstance(e.get("crcs"), list)
+            for c in e["crcs"] if isinstance(c, str)}
+
+
 def run(jobs, cache, force=False, base=None, say=print):
     """labels for the games of jobs [(folder, [(name, crc)])], in each folder's boxart; say gets each
     line to show. (made, kept, missed)"""
@@ -392,6 +422,8 @@ def run(jobs, cache, force=False, base=None, say=print):
         say("No connection to the art server, and no saved copy of its list. Check the internet connection.")
         return 0, 0, []
     index = json.loads(index)
+    patched = patched_crcs(index)
+    serials = None   # libretro's list, read at the first game it is needed for
     made, kept, missed = 0, 0, []
     for folder, found in jobs:
         say("%s: %d games" % (os.path.normpath(folder), len(found)))
@@ -412,9 +444,16 @@ def run(jobs, cache, force=False, base=None, say=print):
                 missed.append("%s: %s" % (name, crc))
                 continue
             crc = base.get(name) or crc()
-            entry = index.get(crc)
-            path = entry.get("support-texture") if isinstance(entry, dict) else None
-            if not isinstance(path, str) or not path.startswith("GBA/") or not path.endswith(".png"):
+            path = gba_scan(index.get(crc)) or gba_scan(patched.get(crc))
+            if not path and code:   # a translation or hack: the original cart's label, by the game code
+                if serials is None:
+                    s = cached(cache, "gba-serial.dat", [SERIALS_URL], is_serials)
+                    serials = serial_crcs(s.decode("utf-8", "replace")) if s else {}
+                for c in serials.get(code, []):
+                    if gba_scan(index.get(c)):
+                        crc, path = c, gba_scan(index.get(c))
+                        break
+            if not path:
                 missed.append("%s: no label scan for CRC %s (a patched or rare game?)" % (name, crc))
                 continue
             scan = cached(cache, crc + ".scan", [ART_BASE + path[:-4] + ".webp", ART_BASE + path], is_image)

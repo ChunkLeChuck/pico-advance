@@ -69,6 +69,8 @@ pass python3 tools/pure_advance/test_labels.py
 control env PA_BREAK=1 python3 tools/pure_advance/test_labels.py
 control env PA_BREAK=copy python3 tools/pure_advance/test_labels.py
 control env PA_BREAK=shell python3 tools/pure_advance/test_labels.py
+control env PA_BREAK=patched python3 tools/pure_advance/test_labels.py
+control env PA_BREAK=serial python3 tools/pure_advance/test_labels.py
 
 echo ">> 9. a label's cart shell (emu/gba/gba_boxart.c)"
 if gcc -O2 -Wall -Wextra -Iemu/gba -o "$T/art" emu/gba/gba_boxart_test.c emu/gba/gba_boxart.c; then

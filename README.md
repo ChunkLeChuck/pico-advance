@@ -233,8 +233,13 @@ python3 tools/pure_advance/make_labels.py <games folder or game> <a cache folder
 
 Each label also names the colour of the game's cart, from the game code in the ROM. A label
 already there is kept but gets that colour too, so run the program again over a card with older
-labels. Labels already there are kept; `--force` (the program's **Make labels again**) makes them again. A patched game (a fan translation,
-for example) has a CRC of its own, so give the CRC of the original cart with `--base`:
+labels. Labels already there are kept; `--force` (the program's **Make labels again**) makes them again.
+
+A patched game (a fan translation, for example) has a CRC of its own. slot lists some of them by
+theirs. The others get the label of the original cart, found by the game code in the ROM (a
+translation keeps its cart's code) in [libretro-database](https://github.com/libretro/libretro-database)'s
+list of GBA carts, which the program reads when it needs it. A patch that changed the code needs
+the CRC of the original cart with `--base`:
 
 ```sh
 python3 tools/pure_advance/make_labels.py <card>/roms/gba <cache> --base "Mother 3 (English).gba=42AC9CB9"
@@ -274,4 +279,6 @@ licence in `licences/slot/`.
 - [slot](https://github.com/slot-cfw/slot): the shelf's design and art (by Markus), its cart
   sounds and the label scans.
 - Pokefan531: the GBA SP and GBA colour tables.
+- [libretro-database](https://github.com/libretro/libretro-database): the GBA carts' game codes and
+  CRCs (CC-BY-SA 4.0), read by the label program.
 - [svoboda18/lk](https://github.com/svoboda18/lk): the MediaTek LK.

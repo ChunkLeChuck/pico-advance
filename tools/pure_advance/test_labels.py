@@ -6,7 +6,8 @@ several by each ROM's, "Game.gba.zip" as "Game") with the CRC of the ROM inside;
 games on a card (a .rar unpacked, the BIOS to bios/) as the console then reads them. A .7z and a
 .rar need a bsdtar (Linux: libarchive-tools). PA_BREAK=1 tests a broken copy (no dither, one name
 wrong), PA_BREAK=copy one broken only in the copy (CRCs of a .rar and a .7z, the BIOS), PA_BREAK=shell
-the labels' cart shells one off; each must fail."""
+the labels' cart shells one off, PA_BREAK=patched slot's hacks and translations not read, PA_BREAK=serial the game codes' list not
+read; each must fail."""
 import io, json, os, random, shutil, struct, subprocess, sys, tempfile, types, zipfile, zlib
 import numpy as np
 from PIL import Image
@@ -18,6 +19,10 @@ import make_labels as ml
 if os.environ.get("PA_BREAK") == "copy":   # the copy only: a .rar's and a .7z's CRCs wrong, no BIOS found
     ml.hexcrc = lambda data: (lambda: "00000000")
     ml.bios = lambda p: None
+elif os.environ.get("PA_BREAK") == "patched":   # slot's named entries not read
+    ml.patched_crcs = lambda index: {}
+elif os.environ.get("PA_BREAK") == "serial":     # libretro's list read as empty
+    ml.serial_crcs = lambda text: {}
 elif os.environ.get("PA_BREAK") == "shell":   # the labels' shells one off
     ml.cart_shells = types.SimpleNamespace(**vars(ml.cart_shells))
     ml.cart_shells.shell_of = lambda code, real=ml.cart_shells.shell_of: real(code) + 1
@@ -267,6 +272,62 @@ with tempfile.TemporaryDirectory() as d:
        cs.with_shell(old + cs.label_trailer(9), 2) != old + cs.label_trailer(2):
         print("!! shell_in / with_shell")
         ok = False
+
+# a fan translation: not under its own CRC in slot's list, but in a named entry's "crcs"
+with tempfile.TemporaryDirectory() as d:
+    gba = os.path.join(d, "roms", "gba")
+    os.makedirs(gba)
+    mom = bytes(0xAC) + b"A3UJ" + bytes(0x100)
+    open(os.path.join(gba, "Mom.gba"), "wb").write(mom)
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 40), (30, 30, 200)).save(buf, "PNG")
+    scan = buf.getvalue()
+    index = json.dumps({"mother-3-english": {"crcs": ["00000000", "%08X" % zlib.crc32(mom)], "name": "Mother 3",
+                                             "support-texture": "GBA/support-texture/mother-3-english.png"}}).encode()
+    real_cached = ml.cached
+    ml.cached = lambda cache, name, *a, **k: index if name == "index.json" else scan   # no network
+    try:
+        said = []
+        ml.run(ml.jobs_here([d]), os.path.join(d, "cache"), say=said.append)
+        out = os.path.join(gba, "boxart", "Mom.ART")
+        if not os.path.exists(out) or open(out, "rb").read() != ml.label(scan) + cs.label_trailer(0):
+            print("!! a translation in slot's named entries got no label: %s" % said)
+            ok = False
+    finally:
+        ml.cached = real_cached
+
+# a fan translation slot does not list: the label of the cart with its game code (libretro's list);
+# a game whose code has no cart there gets none
+with tempfile.TemporaryDirectory() as d:
+    gba = os.path.join(d, "roms", "gba")
+    os.makedirs(gba)
+    open(os.path.join(gba, "Saiban.gba"), "wb").write(bytes(0xAC) + b"ASBJ" + bytes(0x100) + b"patched")
+    open(os.path.join(gba, "Other.gba"), "wb").write(bytes(0xAC) + b"ZZZJ" + bytes(0x100))
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 40), (30, 200, 30)).save(buf, "PNG")
+    scan = buf.getvalue()
+    index = json.dumps({"A0F4801F": {"support-texture": "GBA/support-texture/A0F4801F.png"}}).encode()
+    serials = (b'clrmamepro (\n\tname "Nintendo - Game Boy Advance"\n)\n\n'
+               b'game (\n\tcomment "Gyakuten Saiban (Japan)"\n\tserial "AGB-ASBJ-JPN"\n\trom (\n\t\tcrc C88F0952\n\t)\n)\n\n'
+               b'game (\n\tcomment "Gyakuten Saiban (Japan) (Rev 1)"\n\tserial "AGB-ASBJ-JPN"\n\trom (\n\t\tcrc a0f4801f\n\t)\n)\n')
+    asked = []
+    real_cached = ml.cached
+
+    def fake(cache, name, *a, **k):   # no network
+        asked.append(name)
+        return index if name == "index.json" else serials if name == "gba-serial.dat" else scan
+    ml.cached = fake
+    try:
+        said = []
+        ml.run(ml.jobs_here([d]), os.path.join(d, "cache"), say=said.append)
+        out = os.path.join(gba, "boxart", "Saiban.ART")
+        if not os.path.exists(out) or open(out, "rb").read() != ml.label(scan) + cs.label_trailer(0) or \
+           os.path.exists(os.path.join(gba, "boxart", "Other.ART")) or "A0F4801F.scan" not in asked or \
+           asked.count("gba-serial.dat") != 1 or "Labels: 1 made, 0 kept, 1 without" not in said:
+            print("!! a translation by its game code: %s %s" % (asked, said))
+            ok = False
+    finally:
+        ml.cached = real_cached
 
 print("labels: ok" if ok else "labels: FAILED")
 sys.exit(0 if ok else 1)
