@@ -60,9 +60,9 @@ static int s_pwm_inited;
 static volatile unsigned s_pwm_on, s_pwm_t, s_kick;   /* ms high a cycle (0: the timer off), ms into it, kick ms left */
 static int s_test_duty = -1, s_test_kick = -1;        /* oem rumble:MS:DUTY:KICK, for one test pulse */
 
-static enum handler_return vib_pwm_tick(void *arg)
+static enum handler_return vib_pwm_tick(struct timer *tm, time_t now, void *arg)
 {
-	(void)arg;
+	(void)tm; (void)now; (void)arg;
 	if (s_kick) { s_kick--; return INT_NO_RESCHEDULE; }   /* the pin stays high */
 	if (s_pwm_t == 0) mt_set_gpio_out(VIB_PIN, 1);
 	else if (s_pwm_t == s_pwm_on) mt_set_gpio_out(VIB_PIN, 0);
@@ -72,18 +72,27 @@ static enum handler_return vib_pwm_tick(void *arg)
 
 static int vib_duty(void) { return s_test_duty >= 0 ? s_test_duty : VIB_DUTY(); }
 
-/* the pin on (at the strength picked) or off; called on a change only */
+/* the pin on (at the strength picked) or off, when it is not so already. In a critical section:
+ * a game's frame loop and a fastboot test pulse (another thread) may both call it */
 static void vib_pin(int on)
 {
 	unsigned ms = on ? ((unsigned)vib_duty() * VIB_PWM_MS + 50u) / 100u : 0u;
-	if (s_pwm_on) { timer_cancel(&s_pwm); s_pwm_on = 0; }
-	mt_set_gpio_out(VIB_PIN, (u32)(ms > 0));
-	if (ms == 0 || ms >= VIB_PWM_MS) return;
-	if (!s_pwm_inited) { timer_initialize(&s_pwm); s_pwm_inited = 1; }
-	s_kick = s_test_kick >= 0 ? (unsigned)s_test_kick : VIB_KICK_MS;
-	s_pwm_t = 0;
-	s_pwm_on = ms;
-	timer_set_periodic(&s_pwm, 1, vib_pwm_tick, NULL);
+	enter_critical_section();
+	if (on != s_on) {
+		if (!s_pwm_inited) { timer_initialize(&s_pwm); s_pwm_inited = 1; }
+		timer_cancel(&s_pwm);
+		s_pwm_on = 0;
+		mt_set_gpio_out(VIB_PIN, (u32)(ms > 0));
+		if (ms > 0 && ms < VIB_PWM_MS) {
+			s_kick = s_test_kick >= 0 ? (unsigned)s_test_kick : VIB_KICK_MS;
+			s_pwm_t = 0;
+			s_pwm_on = ms;
+			timer_set_periodic(&s_pwm, 1, vib_pwm_tick, NULL);
+		}
+		if (on) g_dbg_vib_ons++;
+		s_on = on;
+	}
+	exit_critical_section();
 }
 
 static int vib_write(const unsigned char *buf, unsigned n)
@@ -170,10 +179,7 @@ void ayaneo_rumble_set(int on)
 		else if (!on && s_holding && (int)(s_hold_until - now) > 0) on = 1;
 		else if (!on) s_holding = 0;
 	}
-	if (on == s_on) return;
 	vib_pin(on);
-	if (on) g_dbg_vib_ons++;
-	s_on = on;
 }
 
 void ayaneo_rumble_stop(void) { s_holding = 0; ayaneo_rumble_set(0); }   /* at once, no hold */

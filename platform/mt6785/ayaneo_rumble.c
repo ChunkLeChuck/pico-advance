@@ -50,7 +50,7 @@ static void vib_i2c(mt_i2c *i2c)
 static void vib_lock(void) { ayaneo_i2c6_lock(); }
 static void vib_unlock(void) { ayaneo_i2c6_unlock(); }
 #define VIB_DRIVE_BYTES s_drive
-#define VIB_LEVEL() ayaneo_get_rumble()
+#define VIB_LEVEL() (ayaneo_get_rumble() != 0)   /* on or off only: the drive bytes are the same at every strength */
 #define VIB_DUTY() vib_duty_picked()
 #define VIB_NAME "vmd501a@6"
 
