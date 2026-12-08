@@ -8,8 +8,6 @@
  *   VIB_DRIVE_BYTES            the nine drive bytes the chip gets after the reset
  *   VIB_LEVEL()                optional: the strength picked, 0 for the motor off; the drive bytes
  *                              follow it, and a new one sets the chip up again at the next start
- *   VIB_DUTY()                 optional: the strength as the pin's duty, 0..100 percent (below:
- *                              the drive bytes do not change the strength); 100 when not given
  *   VIB_NAME                  the chip and bus for oem rumble, as "vmd501a@6"
  *   vib_i2c(), vib_lock(), vib_unlock()   the bus set up and the lock of a bus shared with the LED
  *
@@ -22,12 +20,8 @@
  * drive bytes go out on the first call after the 10 ms. The pin is driven from the first call
  * either way. A console without the chip still gets the pin, which is harmless.
  */
-#include <kernel/timer.h>
 #ifndef VIB_LEVEL
 #define VIB_LEVEL() 1          /* one strength, always on */
-#endif
-#ifndef VIB_DUTY
-#define VIB_DUTY() 100         /* the pin held high */
 #endif
 enum { VIB_COLD, VIB_SETTLING, VIB_READY, VIB_ABSENT };
 static int s_state = VIB_COLD;
@@ -48,52 +42,6 @@ static unsigned s_run_i, s_run_len, s_run_writes;
 static unsigned s_hold_until;          /* gpt4 ticks (13 MHz): the motor stays on until then */
 static int s_asked = -1;               /* what the game asked for last (the runs log follows it, not the pin) */
 static int s_holding;
-
-/* The strength. The drive bytes do not change it (the KPA's four rows all felt the same), so a
- * strength below full switches the pin from a timer on the kernel's tick (1 ms where the cores
- * run, KONKR_KPA): high for the duty's share of each VIB_PWM_MS cycle, after a full-power kick
- * that gets the rotor turning from rest. The timer runs only while the motor is on. */
-#define VIB_PWM_MS  10u        /* 100 Hz */
-#define VIB_KICK_MS 30u
-static timer_t s_pwm;
-static int s_pwm_inited;
-static volatile unsigned s_pwm_on, s_pwm_t, s_kick;   /* ms high a cycle (0: the timer off), ms into it, kick ms left */
-static int s_test_duty = -1, s_test_kick = -1;        /* oem rumble:MS:DUTY:KICK, for one test pulse */
-
-static enum handler_return vib_pwm_tick(struct timer *tm, time_t now, void *arg)
-{
-	(void)tm; (void)now; (void)arg;
-	if (s_kick) { s_kick--; return INT_NO_RESCHEDULE; }   /* the pin stays high */
-	if (s_pwm_t == 0) mt_set_gpio_out(VIB_PIN, 1);
-	else if (s_pwm_t == s_pwm_on) mt_set_gpio_out(VIB_PIN, 0);
-	s_pwm_t = (s_pwm_t + 1) % VIB_PWM_MS;
-	return INT_NO_RESCHEDULE;
-}
-
-static int vib_duty(void) { return s_test_duty >= 0 ? s_test_duty : VIB_DUTY(); }
-
-/* the pin on (at the strength picked) or off, when it is not so already. In a critical section:
- * a game's frame loop and a fastboot test pulse (another thread) may both call it */
-static void vib_pin(int on)
-{
-	unsigned ms = on ? ((unsigned)vib_duty() * VIB_PWM_MS + 50u) / 100u : 0u;
-	enter_critical_section();
-	if (on != s_on) {
-		if (!s_pwm_inited) { timer_initialize(&s_pwm); s_pwm_inited = 1; }
-		timer_cancel(&s_pwm);
-		s_pwm_on = 0;
-		mt_set_gpio_out(VIB_PIN, (u32)(ms > 0));
-		if (ms > 0 && ms < VIB_PWM_MS) {
-			s_kick = s_test_kick >= 0 ? (unsigned)s_test_kick : VIB_KICK_MS;
-			s_pwm_t = 0;
-			s_pwm_on = ms;
-			timer_set_periodic(&s_pwm, 1, vib_pwm_tick, NULL);
-		}
-		if (on) g_dbg_vib_ons++;
-		s_on = on;
-	}
-	exit_critical_section();
-}
 
 static int vib_write(const unsigned char *buf, unsigned n)
 {
@@ -169,7 +117,7 @@ void ayaneo_rumble_set(int on)
 	}
 	s_asked = on;
 	if (on) s_run_writes += writes;
-	if (!VIB_LEVEL() && s_test_duty < 0) { on = 0; s_holding = 0; }   /* the motor off (the runs log still shows the game's) */
+	if (!VIB_LEVEL()) { on = 0; s_holding = 0; }   /* the motor off (the runs log still shows the game's) */
 	else if (on && s_state == VIB_READY && s_level != VIB_LEVEL()) vib_reset();   /* a new strength: its drive bytes after the reset */
 	if (on && s_state != VIB_READY && s_state != VIB_ABSENT) vib_setup_step();
 	if (s_state == VIB_COLD) return;   /* never started: the pin is still the boot default (low) */
@@ -179,7 +127,10 @@ void ayaneo_rumble_set(int on)
 		else if (!on && s_holding && (int)(s_hold_until - now) > 0) on = 1;
 		else if (!on) s_holding = 0;
 	}
-	vib_pin(on);
+	if (on == s_on) return;
+	mt_set_gpio_out(VIB_PIN, (u32)on);
+	if (on) g_dbg_vib_ons++;
+	s_on = on;
 }
 
 void ayaneo_rumble_stop(void) { s_holding = 0; ayaneo_rumble_set(0); }   /* at once, no hold */
@@ -190,8 +141,8 @@ void ayaneo_rumble_report(void (*line)(const char *))
 	char s[96];
 	static const char *const st[] = { "not set up", "settling", "ready", "absent" };
 	unsigned i, n = 0;
-	snprintf(s, sizeof s, "rumble " VIB_NAME "-%02x id=%d state=%s on=%d starts=%u duty=%d%%", VIB_ADDR,
-		 g_dbg_vib_id, st[s_state], s_on, g_dbg_vib_ons, VIB_DUTY());
+	snprintf(s, sizeof s, "rumble " VIB_NAME "-%02x id=%d state=%s on=%d starts=%u", VIB_ADDR, g_dbg_vib_id,
+		 st[s_state], s_on, g_dbg_vib_ons);
 	line(s);
 	n = snprintf(s, sizeof s, "runs on/off frames,writes:");
 	for (i = 0; i < 6 && n < sizeof s - 16; i++) {
@@ -201,20 +152,50 @@ void ayaneo_rumble_report(void (*line)(const char *))
 	line(s);
 }
 
-/* oem rumble:MS[:DUTY[:KICK]] - run the motor for MS milliseconds (a test from the bootloader
- * channel), at DUTY percent with a KICK ms full-power start when given (-1: the strength picked) */
-void ayaneo_rumble_pulse(unsigned ms, int duty, int kick)
+/* the set up now, for a test from the bootloader channel */
+static void vib_setup_wait(void)
 {
-	unsigned t;
 	while (s_state == VIB_COLD || s_state == VIB_SETTLING) {
 		vib_setup_step();
 		if (s_state == VIB_SETTLING) thread_sleep(2);
 	}
-	s_test_duty = duty > 100 ? 100 : duty;
-	s_test_kick = kick > 500 ? 500 : kick;
+}
+
+/* oem vibreg: VAL into register REG when REG >= 0 (after the set up, so its drive bytes do not
+ * overwrite it; Rumble switched Off and On in Settings does), then registers 0x00..0x2f, 16 a line */
+void ayaneo_rumble_regs(int reg, int val, void (*line)(const char *))
+{
+	char s[64];
+	unsigned r, k, n;
+	vib_setup_wait();
+	if (reg >= 0) {
+		unsigned char w[2] = { (unsigned char)reg, (unsigned char)val };
+		snprintf(s, sizeof s, "wrote %02x into %02x rc=%d", w[1], w[0], vib_write(w, sizeof w));
+		line(s);
+	}
+	for (r = 0; r < 0x30; r += 16) {
+		n = snprintf(s, sizeof s, "%02x:", r);
+		for (k = 0; k < 16; k++) {
+			mt_i2c i2c;
+			unsigned char b[1] = { (unsigned char)(r + k) };
+			int rc;
+			vib_i2c(&i2c);
+			vib_lock();
+			rc = i2c_write_read(&i2c, b, 1, 1);
+			vib_unlock();
+			n += snprintf(s + n, sizeof s - n, rc < 0 ? " --" : " %02x", b[0]);
+		}
+		line(s);
+	}
+}
+
+/* oem rumble:MS - run the motor for MS milliseconds (a test from the bootloader channel) */
+void ayaneo_rumble_pulse(unsigned ms)
+{
+	unsigned t;
+	vib_setup_wait();
 	ayaneo_rumble_set(1);
 	t = ms > 3000 ? 3000 : ms;
 	thread_sleep(t);
 	ayaneo_rumble_stop();		/* (the test's own length, not the game's shortest run) */
-	s_test_duty = s_test_kick = -1;
 }

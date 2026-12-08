@@ -4335,7 +4335,6 @@ static void pa_settings_paint(void)
 	for (i = 0; i < n; i++) {
 		int k = k_set_page[S.set_page][i];
 		extern int ayaneo_get_rumble(void), ayaneo_get_rewind(void), ayaneo_get_ff_on(void), ayaneo_get_turbo(void);
-		static const char *const k_rumble[5] = { "Off", "Very weak", "Weak", "Medium", "Strong" };
 		lab[i] = pico_set_name(k);
 		vb[i][0] = 0;
 		steps[i] = pico_set_kind(k) == PSK_STEP || pico_set_kind(k) == PSK_SWITCH;
@@ -4345,7 +4344,7 @@ static void pa_settings_paint(void)
 			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(nui_wifi_summary(), 77, cutw, sizeof cutw));	/* 13: "WI-FI" and the ">" keep their room */
 			if (nui_wifi_online()) keep |= 1u << (16 + i);
 		} else if (k == SET_PA_RA) lab[i] = "Achievements";	/* the account in the note: the label leaves no room */
-		else if (k == SET_PA_RUMBLE) { lab[i] = "Rumble"; snprintf(vb[i], sizeof vb[i], "%s", k_rumble[(unsigned)ayaneo_get_rumble() % 5u]); steps[i] = 1; }
+		else if (k == SET_PA_RUMBLE) { lab[i] = "Rumble"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_rumble() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_REWIND) { lab[i] = "Rewind"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_rewind() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_FF) { lab[i] = "Fast forward"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_ff_on() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_TURBO) { lab[i] = "Turbo"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_turbo() ? "On" : "Off"); steps[i] = 1; }

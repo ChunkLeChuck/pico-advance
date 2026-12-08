@@ -3538,22 +3538,28 @@ static void cmd_motion(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem rumble[:MS[:DUTY[:KICK]]] - the vibration motor's chip and state; with MS, runs it that long
- * (up to 3 s), at DUTY percent (else the strength picked) with a KICK ms full-power start (else 30) */
+/* oem rumble[:MS] - the vibration motor's chip and state; with MS, runs it that long (up to 3 s) */
 static void cmd_rumble(const char *arg, void *data, unsigned sz)
 {
 	extern void ayaneo_rumble_report(void (*line)(const char *));
-	extern void ayaneo_rumble_pulse(unsigned ms, int duty, int kick);
+	extern void ayaneo_rumble_pulse(unsigned ms);
 	(void)data; (void)sz;
 	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg >= '0' && *arg <= '9') {
-		unsigned ms = fb_dec(&arg);
-		int duty = -1, kick = -1;
-		if (*arg == ':') { arg++; duty = (int)fb_dec(&arg); }
-		if (*arg == ':') { arg++; kick = (int)fb_dec(&arg); }
-		ayaneo_rumble_pulse(ms, duty, kick);
-	}
+	if (*arg >= '0' && *arg <= '9') ayaneo_rumble_pulse(fb_dec(&arg));
 	ayaneo_rumble_report(fastboot_info);
+	fastboot_okay("");
+}
+
+/* oem vibreg[:RR,VV] - the motor chip's registers 0x00..0x2f, hex, after VV is written into RR when
+ * given (a search for a strength register: no register map of the chip is published) */
+static void cmd_vibreg(const char *arg, void *data, unsigned sz)
+{
+	extern void ayaneo_rumble_regs(int reg, int val, void (*line)(const char *));
+	int reg = -1, val = 0;
+	(void)data; (void)sz;
+	while (*arg == ' ' || *arg == ':') arg++;
+	if (*arg) { reg = (int)(fb_hex(&arg) & 0xff); val = (int)(fb_hex(&arg) & 0xff); }
+	ayaneo_rumble_regs(reg, val, fastboot_info);
 	fastboot_okay("");
 }
 
@@ -3657,6 +3663,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem gbapeek", cmd_gbapeek, 1, 0);
 	fastboot_register("oem accelf", cmd_accelf, 1, 0);
 	fastboot_register("oem rumble", cmd_rumble, 1, 0);
+	fastboot_register("oem vibreg", cmd_vibreg, 1, 0);
 	fastboot_register("oem sd-rm:", cmd_sd_rm, 1, 0);
 	fastboot_register("oem sd-rmn", cmd_sd_rmn, 1, 0);
 #if defined(KONKR_KPA) || defined(KONKR_BLOCK)

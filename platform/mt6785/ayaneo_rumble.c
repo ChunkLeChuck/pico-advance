@@ -5,7 +5,7 @@
  * The motor is a small rotor driven by a VCARE VMD501A on i2c6 at 0x58 (the base device tree's
  * vmd501a@58, motor-ctrl-gpios GPIO127, motor type "rotor"). The driver is shared with the
  * Konkr Pocket Block (platform/common/pico/pico_rumble_vmd.inc); this file gives it the bus, the
- * pin, Android's drive bytes and the strength as the pin's duty.
+ * pin, Android's drive bytes and the Settings switch.
  */
 #include <platform/mt_typedefs.h>
 #include <platform/mt_i2c.h>
@@ -24,18 +24,11 @@ extern void ayaneo_i2c6_lock(void), ayaneo_i2c6_unlock(void);   /* mt_leds.c: th
 #define VIB_REG_DRIVE 0x02    /* nine bytes */
 #define VIB_SETTLE    (13000u * 10u)   /* 10 ms in GPT ticks */
 
-/* the drive bytes Android sets (registers 0x02..0x0a). Other values of bytes 1 and 2 (Android's
- * other rows) gave the same strength: the strength is the pin's duty (pico_rumble_vmd.inc) */
+/* the drive bytes Android sets (registers 0x02..0x0a). The motor has one strength: Android's other
+ * rows (other bytes 1 and 2) felt the same, and switching the pin at 100 Hz (30 to 70 percent on)
+ * felt harsher, not weaker */
 static const unsigned char s_drive[9] = { 0x40, 0x30, 0x6e, 0x86, 0x7d, 0x12, 0x00, 0x00, 0x04 };
-/* the strength picked (ayaneo_settings.inc): 0 off, 1 very weak, 2 weak, 3 medium (the default),
- * 4 strong; as the pin's duty in percent */
-extern int ayaneo_get_rumble(void);
-static const unsigned char s_duty[5] = { 0, 30, 50, 70, 100 };
-static int vib_duty_picked(void)
-{
-	int l = ayaneo_get_rumble();
-	return s_duty[l >= 0 && l <= 4 ? l : 3];
-}
+extern int ayaneo_get_rumble(void);   /* Settings: 0 off, 1 on (ayaneo_settings.inc) */
 
 static void vib_i2c(mt_i2c *i2c)
 {
@@ -50,8 +43,7 @@ static void vib_i2c(mt_i2c *i2c)
 static void vib_lock(void) { ayaneo_i2c6_lock(); }
 static void vib_unlock(void) { ayaneo_i2c6_unlock(); }
 #define VIB_DRIVE_BYTES s_drive
-#define VIB_LEVEL() (ayaneo_get_rumble() != 0)   /* on or off only: the drive bytes are the same at every strength */
-#define VIB_DUTY() vib_duty_picked()
+#define VIB_LEVEL() ayaneo_get_rumble()
 #define VIB_NAME "vmd501a@6"
 
 #include "../common/pico/pico_rumble_vmd.inc"

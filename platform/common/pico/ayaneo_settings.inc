@@ -135,13 +135,12 @@ int  ayaneo_ff_cap_frames(void) { return s_ff_cap ? s_ff_cap : 121; }
 static int  s_ff_on = 1;
 int  ayaneo_get_ff_on(void)  { return s_ff_on; }
 void ayaneo_set_ff_on(int v) { s_ff_on = v ? 1 : 0; }
-/* the rumble motor's strength (pure-advance's Settings): 0 Off, 1 Very weak, 2 Weak, 3 Medium
- * (Android's, the default), 4 Strong; the drive bytes per strength are the board's (ayaneo_rumble.c).
- * b[195] bits 0-2. */
-#define RUMBLE_LEVELS 5
-static int  s_rumble = 3;
+/* the rumble motor (pure-advance's Settings): 0 Off, 1 On (the default). The motor has one strength:
+ * neither its chip's drive bytes nor the pin's duty made it weaker (ayaneo_rumble.c).
+ * b[195] bits 0-2: a card from the five-strength builds (1 to 4) reads as On. */
+static int  s_rumble = 1;
 int  ayaneo_get_rumble(void)      { return s_rumble; }
-void ayaneo_step_rumble(int dir)  { s_rumble = (s_rumble + (dir < 0 ? RUMBLE_LEVELS - 1 : 1)) % RUMBLE_LEVELS; }   /* round */
+void ayaneo_step_rumble(int dir)  { (void)dir; s_rumble = !s_rumble; }
 /* Turbo (pure-advance's Settings), Off by default: On, X fires A and Y fires B (pico_input.c).
  * b[195] bit 4 set = On. */
 static int  s_turbo;
@@ -344,7 +343,7 @@ static void resume_fields_read(const unsigned char *b, int len)
 	if (len >= 194 && (b[192] & 0x80u)) { s_bigcore_mask = b[192] & 0x1Fu; s_bigcore_mhz10 = b[193]; }
 	if (len >= 195 && (b[194] & 0x80u)) s_ghosting = b[194] & 1u;
 	if (len >= 196 && (b[195] & 0x80u)) {
-		s_rumble = (b[195] & 7u) < RUMBLE_LEVELS ? (b[195] & 7u) : 3;
+		s_rumble = (b[195] & 7u) != 0;
 		s_ff_on = !(b[195] & 8u); s_turbo = (b[195] >> 4) & 1u; s_link = (b[195] >> 5) & 1u;
 	}
 	if (len >= 216) {
