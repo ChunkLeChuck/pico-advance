@@ -168,10 +168,12 @@ def unpack(path):
             except OSError:
                 continue
             if r.returncode:
-                why = why or r.stderr.decode("utf-8", "replace").strip()[-160:]
+                if t != "tar" or sys.platform == "darwin":   # (Linux's and Git's tar is GNU tar: no @archive)
+                    why = why or (r.stderr.decode("utf-8", "replace").strip().splitlines() or [""])[0][:160]
                 continue
             with tarfile.open(os.path.join(d, "out.tar")) as tf:
-                ms = sorted((m for m in tf.getmembers() if m.isfile() and m.name.lower().endswith(".gba")),
+                ms = sorted((m for m in tf.getmembers()   # (a link: WinRAR's identical files kept once)
+                             if (m.isfile() or m.islnk()) and m.name.lower().endswith(".gba")),
                             key=lambda m: m.name)
                 return [(unicodedata.normalize("NFC", m.name), tf.extractfile(m).read()) for m in ms]   # (macOS: NFD)
     raise OSError("cannot be opened here" + (" (install bsdtar: libarchive-tools)" if sys.platform.startswith("linux") else
