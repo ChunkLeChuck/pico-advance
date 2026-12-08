@@ -245,7 +245,7 @@ licence in `licences/slot/`.
 - [GammaOS Pico](https://github.com/TheGammaSqueeze/GammaOSPico) by TheGammaSqueeze: the
   bootloader OS Pico Advance is built on.
 - [armGBA](https://github.com/TheGammaSqueeze/armGBA-pico) and gpSP: the emulators.
-- [slot](https://github.com/slot-cfw/slot): the shelf's art (by Markus), its cart sounds and
-  the label scans.
+- [slot](https://github.com/slot-cfw/slot): the shelf's design and art (by Markus), its cart
+  sounds and the label scans.
 - Pokefan531: the GBA SP and GBA colour tables.
 - [svoboda18/lk](https://github.com/svoboda18/lk): the MediaTek LK.
