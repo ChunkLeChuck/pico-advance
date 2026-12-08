@@ -309,7 +309,7 @@ with tempfile.TemporaryDirectory() as d:
     index = json.dumps({"A0F4801F": {"support-texture": "GBA/support-texture/A0F4801F.png"}}).encode()
     serials = (b'clrmamepro (\n\tname "Nintendo - Game Boy Advance"\n)\n\n'
                b'game (\n\tcomment "Gyakuten Saiban (Japan)"\n\tserial "AGB-ASBJ-JPN"\n\trom (\n\t\tcrc C88F0952\n\t)\n)\n\n'
-               b'game (\n\tcomment "Gyakuten Saiban (Japan) (Rev 1)"\n\tserial "AGB-ASBJ-JPN"\n\trom (\n\t\tcrc a0f4801f\n\t)\n)\n')
+               b'game (\n\tcomment "Gyakuten Saiban (Japan) (Rev 1)"\n\tserial "AGB-P-ASBJ"\n\trom (\n\t\tcrc a0f4801f\n\t)\n)\n')
     asked = []
     real_cached = ml.cached
 
@@ -328,6 +328,13 @@ with tempfile.TemporaryDirectory() as d:
             ok = False
     finally:
         ml.cached = real_cached
+
+# the list's other serial forms: no region, and a board name after the code
+forms = ml.serial_crcs('serial "AGB-BDYP"\n\trom (\n\t\tcrc 0000000a\n\t)\n'
+                       'serial "AGB-P-BR4J (RK3xx-J1)"\n\trom (\n\t\tcrc 0000000B\n\t)\n')
+if forms != {"BDYP": ["0000000A"], "BR4J": ["0000000B"]}:
+    print("!! serial forms: %s" % forms)
+    ok = False
 
 print("labels: ok" if ok else "labels: FAILED")
 sys.exit(0 if ok else 1)

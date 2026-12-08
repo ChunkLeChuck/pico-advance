@@ -52,7 +52,7 @@ def is_serials(data):
 def serial_crcs(text):
     """{game code: [the CRCs of its carts]} from libretro's GBA list (SERIALS_URL)"""
     out = {}
-    for code, c in re.findall(r'serial "[A-Z]+-([0-9A-Z]{4})-[^"]*"\s*rom \(\s*crc ([0-9A-Fa-f]{8})', text):
+    for code, c in re.findall(r'serial "[A-Z]+-(?:P-)?([0-9A-Z]{4})(?=[-" ])[^"]*"\s*rom \(\s*crc ([0-9A-Fa-f]{8})', text):
         out.setdefault(code, []).append(c.upper())
     return out
 
@@ -447,7 +447,7 @@ def run(jobs, cache, force=False, base=None, say=print):
             path = gba_scan(index.get(crc)) or gba_scan(patched.get(crc))
             if not path and code:   # a translation or hack: the original cart's label, by the game code
                 if serials is None:
-                    s = cached(cache, "gba-serial.dat", [SERIALS_URL], is_serials)
+                    s = cached(cache, "gba-serial.dat", [SERIALS_URL], is_serials, fresh=True)
                     serials = serial_crcs(s.decode("utf-8", "replace")) if s else {}
                 for c in serials.get(code, []):
                     if gba_scan(index.get(c)):
