@@ -36,7 +36,6 @@ extern void fastboot_info(const char *reason);
 #include "pico_rec.h"     /* oem rec (PICO_REC builds) */
 #include "pico_i18n.h"     /* LANG_N (oem showlang) */
 #include <string.h>
-#include <stdlib.h>       /* strtoul */
 #include <arch/ops.h>     /* arch_clean_cache_range */
 /* the Classic in-game sheet's last full paint, the worst, its dim, sheet and hash parts, the last
  * partial paint, us (pico_classic_igm.c; read by oem diag) */
@@ -44,6 +43,7 @@ volatile unsigned int g_dbg_cigm_us[6];
 extern void fastboot_okay(const char *info);
 extern void fastboot_fail(const char *reason);
 extern int  snprintf(char *str, unsigned long size, const char *fmt, ...);
+extern unsigned long strtoul(const char *nptr, char **endptr, int base);	/* as stdlib.h */
 extern void thread_sleep(unsigned ms);
 
 /* live panel + metrics + input injection (display driver + gba_snes_menu.c) */
