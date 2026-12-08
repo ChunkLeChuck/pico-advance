@@ -1147,6 +1147,8 @@ static void bta_on(void)
 	hci(0x0c13, name, 248);				/* Local Name */
 	hci(0x0c1a, &two, 1);				/* Scan Enable: page scan */
 	keys_load();
+	s_inquiry = 0;					/* a search cut short by the last off */
+	s_rnr = -1;
 	s_bta_why = "";
 	s_bta_on = 1;
 	s_bta_off_at = 0;

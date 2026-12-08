@@ -54,6 +54,7 @@ static struct {
 } K;
 static char s_ra_name[64], s_ra_pass[64];	/* typed for signing in (the password only until then) */
 static int s_ra_confirm;			/* Sign out pressed once: the next A signs out */
+static int s_bt_forget = -1;		/* the paired headphones X was pressed on once: the next X forgets */
 enum { RA_ROW_ACCOUNT, RA_ROW_POINTS, RA_ROW_WAITING, RA_ROW_CARDS, RA_ROW_SIGN_OUT = RA_ROW_CARDS + 3, RA_IN_ROWS };
 static const char *const k_ra_cards[3][2] = {	/* the cards' switches (pico_ra_card_pref): the row, its note */
 	{ "Unlock pop-up", "Off only hides the pop-up: achievements still unlock" },
@@ -195,7 +196,6 @@ static const char *signal_word(int dbm)
 /* ---- Bluetooth headphones (pico_bta.h): on or off; when on, the paired ones (A connects or
  * disconnects, X twice forgets), Find headphones, and the headphones found (A pairs) ---- */
 static struct pico_bta_info s_bt;
-static int s_bt_forget = -1;		/* the paired one X was pressed on once: the next X forgets */
 static char s_bt_status[96];
 enum { BT_TOGGLE, BT_PAIRED, BT_FIND, BT_FOUND };
 static int bt_rows(int *kind, int *idx)
