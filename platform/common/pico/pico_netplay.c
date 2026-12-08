@@ -42,7 +42,7 @@ extern unsigned int gpt4_get_current_tick(void);
 extern int pico_link_send(const void *p, unsigned int n);
 extern int pico_link_recv(void *buf, unsigned int cap);
 extern unsigned int pico_link_rx_tick(void);
-extern void pico_cpu_netplay(int on);		/* the platform's CPU clock (pll.c, block_pico.c) */
+extern void pico_cpu_netplay(int on);		/* the platform's CPU clock (pll.c) */
 extern int pico_link_state(void);
 extern void fastboot_info(const char *reason);
 extern void fastboot_okay(const char *info);

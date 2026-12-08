@@ -48,24 +48,6 @@ extern unsigned int ayaneo_get_cpu_mhz(void);
 /* pad GPIOs (match gba_driver.c / gbc_sd_run.c). Active-low. */
 #define GP(n)          ((n) | 0x80000000u)
 #define PRESSED(g)     (mt_get_gpio_in(GP(g)) == 0)
-#if defined(KONKR_BLOCK)
-/* Konkr Pocket Block: every button is a GPIO, active low (the board's gamepad and gpio-keys
- * nodes): A 4, B 5, X 3, Y 6, L1 14, R1 10, L2 15, R2 9, START 7, SELECT 24, the d-pad 25/27/28/26
- * (up/down/left/right), MODE 17; the menu key is the side key on GPIO 22 (the gpio-keys node's aya_a_key) */
-#define GPIO_AYA       22      /* return to the selector */
-#define GPIO_LB        14
-#define GPIO_RB        10
-#define GPIO_SELECT    24
-#define GPIO_START     7
-#define GPIO_B         5       /* held at launch = start fresh (skip resume) */
-#define GPIO_A         4
-#define GPIO_X         3
-#define GPIO_Y         6
-#define GPIO_UP        25
-#define GPIO_DOWN      27
-#define GPIO_LEFT      28
-#define GPIO_RIGHT     26
-#else
 #define GPIO_AYA       86      /* return to the selector */
 #define GPIO_LB        92
 #define GPIO_RB        81
@@ -89,7 +71,6 @@ extern unsigned int ayaneo_get_cpu_mhz(void);
 #define GPIO_DOWN      79
 #define GPIO_LEFT      78
 #define GPIO_RIGHT     80
-#endif
 
 /* retro joypad bit positions (RETRO_DEVICE_ID_JOYPAD_*) */
 #define RJ_B 0
@@ -528,11 +509,11 @@ static const struct igm_row k_gen_igm_rows[] = {
 	{ IGM_PLAY, IGM_TOP, IGM_LINK }, { IGM_SYSTEM, IGM_TOP, IGM_LINK },
 	{ GM_RESET, IGM_TOP, IGM_ACTION }, { GM_EXIT, IGM_TOP, IGM_ACTION },
 	{ GM_BRIGHT, IGM_DISPLAY, IGM_VALUE }, { GM_ASPECT, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ GM_SCALE0, IGM_DISPLAY, IGM_VALUE }, { GM_SCALE2, IGM_DISPLAY, IGM_VALUE }, { GM_SCALE3, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ GM_FILTER, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ GM_SCALE1, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ GM_STROBE, IGM_DISPLAY, IGM_VALUE },
@@ -540,7 +521,7 @@ static const struct igm_row k_gen_igm_rows[] = {
 	{ GM_VOLUME, IGM_SOUND, IGM_VALUE },
 	{ GM_CPU, IGM_PLAY, IGM_VALUE }, { GM_RUNAHEAD, IGM_PLAY, IGM_VALUE }, { GM_REWIND, IGM_PLAY, IGM_VALUE },
 	{ GM_FFCAP, IGM_PLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ GM_BIGCORE, IGM_PLAY, IGM_VALUE }, { GM_BIGMHZ, IGM_PLAY, IGM_VALUE },
 #endif
 	{ GM_REGION, IGM_PLAY, IGM_VALUE }, { GM_REFRESH, IGM_PLAY, IGM_INFO }, { IGM_CORE, IGM_PLAY, IGM_LINK },
@@ -1017,11 +998,6 @@ static void genesis_session_body(fat_vol *vol, const gba_rom_entry *rom)
 				 * do), so the next committed frame's audio is continuous. Without this the look-ahead
 				 * frames leave the blip pf frames ahead and every committed frame audibly steps =
 				 * the run-ahead crackle. Scoped to THIS pair only (the sound buffer is a single latch). */
-#if defined(KONKR_BLOCK)
-				extern unsigned int gpt4_get_current_tick(void);
-				extern void block_ra_note(int core, unsigned int frames, unsigned int t0_tick);
-				unsigned int ra_t0 = gpt4_get_current_tick();
-#endif
 				if (c->set_ra_fast) c->set_ra_fast(1);
 				if (c->state_save((void *)GEN_AHEAD_BUF, rw_payload) == 0) {
 					did_ra = 1;
@@ -1030,9 +1006,6 @@ static void genesis_session_body(fat_vol *vol, const gba_rom_entry *rom)
 						gen_run(c, &fr);
 					}
 					if (c->set_av_skip) c->set_av_skip(0, 0);
-#if defined(KONKR_BLOCK)
-					block_ra_note(3, (unsigned int)pf, ra_t0);
-#endif
 				}
 			}
 			/* present the future (or committed) frame. (Were the run-ahead save ever to fail with the

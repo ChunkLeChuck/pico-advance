@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (c) 2026 TheGammaSqueeze
-# ra-pico: build the RetroAchievements blob for the GammaOS LK (Konkr Pocket Block and Advance).
+# ra-pico: build the RetroAchievements blob for the GammaOS LK (Konkr Pocket Advance).
 #
 #   ./build.sh            -> out/ra-pico.blob (copy it to the SD card as /cores/ra-pico.blob)
 #   ./build.sh clean
@@ -13,7 +13,7 @@
 # rcheevos is compiled from a copy with patches/ applied (sources.sh); the release in rcheevos/ is
 # left as it is.
 #
-# Target: the LK calls the blob in 32 bit ARM state on a Cortex-A55 (MT6768 and MT6785): ARMv8-A,
+# Target: the LK calls the blob in 32 bit ARM state on a Cortex-A55 (MT6785): ARMv8-A,
 # hardware floating point with the softfp calling convention, as the core blobs. -Os: the
 # achievements are checked once a frame and cost little; the size matters more.
 set -euo pipefail

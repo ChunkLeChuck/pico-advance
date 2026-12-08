@@ -30,7 +30,7 @@
 #include "gba_sd_save.h"           /* gba_sd_legacy_own */
 #include "pico_fold.h"             /* names' letters without their accents */
 #include "sd_fat.h"                 /* gba_rom_entry, GBA_CONSOLE_* */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 #define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
 #include "pico_net_ui.h"            /* and Wi-Fi: the Network tab */
@@ -50,7 +50,7 @@
 #include "pico_libmem.h"        /* the library's tables: thousands of games */
 #include "rom_archive.h"        /* why a game did not start */
 #include "pico_version.h"       /* the About row */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 #include "pico_ra.h"            /* RetroAchievements: the cards, the Achievements page's detail */
 #include "pico_cheats.h"        /* the Cheats page */
 #endif
@@ -3017,7 +3017,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
  * enough for its sound to stutter); on the pairmini that memory is the opening's, so each game
  * reads it at its first opening. */
 #include "pico_igm.h"
-#if (defined(KONKR_KPA) || defined(KONKR_BLOCK)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_KPA) && !defined(PURE_ADVANCE)
 /* the Classic themes have an in-game menu of their own on these consoles: the calls below hand
  * over to it while one is in use (pico_classic_igm.c) */
 #include "pico_classic_igm.h"
@@ -3047,16 +3047,6 @@ unsigned g_perf_xf[2];
 #define IGM_PACK_MAX 0x000A8000u      /* 0.6 MB at 960 x 640 */
 #define IGM_BG_PA    0x54300000u      /* the panel's background, drawn at each opening */
 #define IGM_BG_MAX   0x00140000u      /* up to the live layer's second buffer (0x54440000) */
-#define IGM_KEEP     1
-#elif defined(KONKR_BLOCK)
-/* Konkr Pocket Block (960 x 720): the opening's snapshot and the live layer's first buffer take
- * 0x54000000 with a frame 0x2A3000 long, so the pack and the background go to the memory between
- * the game's first buffer (0x55000000, ending 0x552A3000) and the frozen frame (0x55800000), which
- * neither a game nor an opening writes: kept from one game to the next as on the KPA. */
-#define IGM_PACK_PA  0x552B0000u
-#define IGM_PACK_MAX 0x00100000u      /* the 960 x 720 pack unpacks to 0.75 MB; ends 0x553B0000 */
-#define IGM_BG_PA    0x553C0000u
-#define IGM_BG_MAX   0x00200000u      /* ends 0x555C0000 */
 #define IGM_KEEP     1
 #else
 #define IGM_PACK_PA  0x54000000u
@@ -3209,14 +3199,14 @@ int pico_igm_on(void)
 {
 	unsigned int W, H;
 	if (gba_menu_theme() != snes_hash("current")) {
-#if (defined(KONKR_KPA) || defined(KONKR_BLOCK)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_KPA) && !defined(PURE_ADVANCE)
 		s_igm_classic = pico_classic_igm_on();
 		return s_igm_classic;
 #else
 		return 0;
 #endif
 	}
-#if (defined(KONKR_KPA) || defined(KONKR_BLOCK)) && !defined(PURE_ADVANCE)
+#if defined(KONKR_KPA) && !defined(PURE_ADVANCE)
 	s_igm_classic = 0;
 #endif
 	if (!igm_valid() && (G.failed || igm_read() != 0)) return 0;
@@ -3326,7 +3316,7 @@ static unsigned s_dt_tick;
 static int igm_detail_w(int ext, int W);
 static void igm_detail_paint(void);
 static int igm_detail_keys(int up, int dn, int a, int b);
-#if !defined(KONKR_KPA) && !defined(KONKR_BLOCK)
+#if !defined(KONKR_KPA)
 static int igm_detail_w(int ext, int W) { (void)W; return ext; }
 static void igm_detail_paint(void) {}
 static int igm_detail_keys(int up, int dn, int a, int b) { (void)up; (void)dn; (void)a; (void)b; return 0; }
@@ -3559,7 +3549,7 @@ int pico_igm_frame(unsigned int keys)
 		const struct igm_core *c = G.c;
 		int dir = lt ? -1 : rt ? 1 : 0;
 		if (G.page == IGM_ACH) {	/* the settings' switches flip; an achievement opens its detail */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 			struct pico_ra_detail dd;
 			if (a && pico_ra_detail(l->item, &dd) == 0) { s_dt_on = 1; s_dt_row = l->item; s_dt_tick = gpt4_get_current_tick(); G.dirty = 1; return -1; }
 #endif
@@ -4687,7 +4677,7 @@ static void igm_start_paint(int op)
 }
 #endif
 
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 /* ---- RetroAchievements' cards over the game, in the theme's own look -------------------------------
  * While the in-game menu is shut, a card (an unlock, mastery, the game's start, a note) goes on the
  * menu's live layer, drawn by the theme in use: here the Current theme's dark rounded panel, its
@@ -5640,7 +5630,7 @@ int pico_igm_card_wanted(void)
 
 void pico_igm_overlay(int open)
 {
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	if (open && s_cd_up) {		/* the menu comes over a card: the layer down first, then the menu's */
 		s_cd_up = 0;
 		g_ra_card_on_layer = 0;

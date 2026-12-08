@@ -49,24 +49,6 @@ extern unsigned int ayaneo_get_cpu_mhz(void);
 /* pad GPIOs (match gba_driver.c / gbc_sd_run.c). Active-low. */
 #define GP(n)          ((n) | 0x80000000u)
 #define PRESSED(g)     (mt_get_gpio_in(GP(g)) == 0)
-#if defined(KONKR_BLOCK)
-/* Konkr Pocket Block: every button is a GPIO, active low (the board's gamepad and gpio-keys
- * nodes): A 4, B 5, X 3, Y 6, L1 14, R1 10, L2 15, R2 9, START 7, SELECT 24, the d-pad 25/27/28/26
- * (up/down/left/right), MODE 17; the menu key is the side key on GPIO 22 (the gpio-keys node's aya_a_key) */
-#define GPIO_AYA       22      /* return to the selector */
-#define GPIO_LB        14
-#define GPIO_RB        10
-#define GPIO_SELECT    24
-#define GPIO_START     7
-#define GPIO_B         5       /* held at launch = start fresh (skip resume) */
-#define GPIO_A         4
-#define GPIO_X         3
-#define GPIO_Y         6
-#define GPIO_UP        25
-#define GPIO_DOWN      27
-#define GPIO_LEFT      28
-#define GPIO_RIGHT     26
-#else
 #define GPIO_AYA       86      /* return to the selector */
 #define GPIO_LB        92
 #define GPIO_RB        81
@@ -90,7 +72,6 @@ extern unsigned int ayaneo_get_cpu_mhz(void);
 #define GPIO_DOWN      79
 #define GPIO_LEFT      78
 #define GPIO_RIGHT     80
-#endif
 
 /* retro joypad bit positions (RETRO_DEVICE_ID_JOYPAD_*) */
 #define RJ_B 0
@@ -545,11 +526,11 @@ static const struct igm_row k_nes_igm_rows[] = {
 	{ IGM_PLAY, IGM_TOP, IGM_LINK }, { IGM_SYSTEM, IGM_TOP, IGM_LINK },
 	{ GM_RESET, IGM_TOP, IGM_ACTION }, { GM_EXIT, IGM_TOP, IGM_ACTION },
 	{ GM_BRIGHT, IGM_DISPLAY, IGM_VALUE }, { GM_ASPECT, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ GM_SCALE0, IGM_DISPLAY, IGM_VALUE }, { GM_SCALE2, IGM_DISPLAY, IGM_VALUE }, { GM_SCALE3, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ GM_FILTER, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ GM_SCALE1, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ GM_STROBE, IGM_DISPLAY, IGM_VALUE },
@@ -557,7 +538,7 @@ static const struct igm_row k_nes_igm_rows[] = {
 	{ GM_VOLUME, IGM_SOUND, IGM_VALUE },
 	{ GM_CPU, IGM_PLAY, IGM_VALUE }, { GM_RUNAHEAD, IGM_PLAY, IGM_VALUE }, { GM_REWIND, IGM_PLAY, IGM_VALUE },
 	{ GM_FFCAP, IGM_PLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ GM_BIGCORE, IGM_PLAY, IGM_VALUE }, { GM_BIGMHZ, IGM_PLAY, IGM_VALUE },
 #endif
 	{ GM_REGION, IGM_PLAY, IGM_VALUE }, { GM_REFRESH, IGM_PLAY, IGM_INFO }, { IGM_CORE, IGM_PLAY, IGM_LINK },
@@ -1042,11 +1023,6 @@ static void nes_session_body(fat_vol *vol, const gba_rom_entry *rom)
 			if (pf > 0) {
 				/* The look-ahead frames make no sound (set_av_skip), and the load that undoes them
 				 * puts the sound chip back too, so the committed frames' sound runs on unbroken. */
-#if defined(KONKR_BLOCK)
-				extern unsigned int gpt4_get_current_tick(void);
-				extern void block_ra_note(int core, unsigned int frames, unsigned int t0_tick);
-				unsigned int ra_t0 = gpt4_get_current_tick();
-#endif
 				if (c->state_save((void *)NES_AHEAD_BUF, rw_payload) == 0) {
 					did_ra = 1;
 					for (i = 0; i < pf; i++) {
@@ -1054,9 +1030,6 @@ static void nes_session_body(fat_vol *vol, const gba_rom_entry *rom)
 						nes_run(c, &fr);
 					}
 					if (c->set_av_skip) c->set_av_skip(0, 0);
-#if defined(KONKR_BLOCK)
-					block_ra_note(4, (unsigned int)pf, ra_t0);
-#endif
 				}
 			}
 			/* present the future (or committed) frame. (Were the run-ahead save ever to fail with the
@@ -1070,7 +1043,7 @@ static void nes_session_body(fat_vol *vol, const gba_rom_entry *rom)
 			show_ticks = gpt4_get_current_tick() - show_ticks;
 			if (did_ra) c->state_load((const void *)NES_AHEAD_BUF, rw_payload);   /* rewind to committed */
 			/* the look-ahead's own work: the present is left out, since on a board where it waits for
-			 * the refresh that wait would count as run ahead's (the Block's cap then never rose) */
+			 * the refresh that wait would count as run ahead's (the cap then never rose) */
 			if (!ff && !g_nes_menu_open)
 				nes_pf_adapt(fe, (gpt4_get_current_tick() - ra0 - show_ticks) / 13u);
 		}

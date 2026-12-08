@@ -10,7 +10,7 @@
 #ifndef PICO_BT_H
 #define PICO_BT_H
 
-#define BT_EMI_PA	0xBE000000u	/* the same place as on the Konkr Pocket Block */
+#define BT_EMI_PA	0xBE000000u
 #define BT_EMI_SIZE	0x00400000u
 /* the Wi-Fi block's DMA memory (its rings and buffers, pico_wifi.inc): right after the firmware
  * window, and left out of the rewind arena with it */

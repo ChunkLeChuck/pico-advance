@@ -206,7 +206,7 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 				     g_dbg_dt_us[2], g_dbg_dt_us[3]); }
 			  g_dbg_igm_paint_us[1] = 0;
 			  fastboot_info(lbuf);
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 			  { extern volatile int g_dbg_dt[5];
 			    snprintf(lbuf, sizeof lbuf, "igm detail: stage %d w %d title %d open %d paints %d", g_dbg_dt[0], g_dbg_dt[1],
 				     g_dbg_dt[2], g_dbg_dt[3], g_dbg_dt[4]);
@@ -281,7 +281,7 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 	{
 		/* frame drops: menu loop periods over 20 ms since the last peak reset (oem nav), and
 		 * whether the overlay really showed the buffer presented one frame earlier. */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 		extern volatile unsigned int g_dbg_menu_frames, g_dbg_menu_long, g_dbg_latch_hit, g_dbg_latch_miss;
 		snprintf(lbuf, sizeof lbuf, "drops: frames=%u long=%u latch hit=%u miss=%u",
 			 g_dbg_menu_frames, g_dbg_menu_long, g_dbg_latch_hit, g_dbg_latch_miss);
@@ -1468,294 +1468,6 @@ static void cmd_gpio(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 #endif
-#if defined(KONKR_BLOCK)
-/* `oem gpio:N` on the Konkr Pocket Block: one pin's mode, direction, pull and level, read without
- * changing it (pins 81..84 and 89/90 are I2C pads here, the display bias and the touch panel's) */
-static void cmd_gpio(const char *arg, void *data, unsigned sz)
-{
-	extern int mt_get_gpio_in(unsigned pin);
-	extern int mt_get_gpio_mode(unsigned pin);
-	extern int mt_get_gpio_dir(unsigned pin);
-	extern int mt_get_gpio_pull_enable(unsigned pin);
-	extern int mt_get_gpio_pull_select(unsigned pin);
-	unsigned n;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	n = fb_dec(&arg);
-	snprintf(lbuf, sizeof lbuf, "gpio%u=%d mode=%d dir=%d pull=%d/%d", n,
-		 mt_get_gpio_in(n | 0x80000000u), mt_get_gpio_mode(n | 0x80000000u),
-		 mt_get_gpio_dir(n | 0x80000000u), mt_get_gpio_pull_enable(n | 0x80000000u),
-		 mt_get_gpio_pull_select(n | 0x80000000u));
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem rd:ADDR[,N]` on the Konkr Pocket Block: N (1..16) 32 bit words read from a register
- * block, nothing written. Only 0x10000000..0x14FFFFFF (infra, the PMIC wrapper, the display
- * system) and the LK's own RAM (its page tables); the caller names the block, and a clock gated
- * one is the caller's to avoid. */
-static void cmd_rd(const char *arg, void *data, unsigned sz)
-{
-	unsigned a, n, i, len;
-	(void)data; (void)sz;
-	a = fb_hex(&arg) & ~3u;
-	n = fb_dec(&arg);
-	if (n < 1u) n = 1u;
-	if (n > 16u) n = 16u;
-	if ((a < 0x10000000u || a + n * 4u > 0x15000000u) && (a < 0x4C400000u || a + n * 4u > 0x4CD00000u)) {
-		fastboot_fail("rd: 0x10000000..0x14FFFFFF or the LK's RAM only");
-		return;
-	}
-	for (i = 0; i < n; i += 4u) {
-		unsigned k;
-		len = (unsigned)snprintf(lbuf, sizeof lbuf, "%08x:", a + i * 4u);
-		for (k = i; k < n && k < i + 4u; k++)
-			len += (unsigned)snprintf(lbuf + len, sizeof lbuf - len, " %08x",
-						  *(volatile unsigned *)(a + k * 4u));
-		fastboot_info(lbuf);
-	}
-	fastboot_okay("");
-}
-/* `oem memfill:ADDR,LEN` on the Konkr Pocket Block (both hex): writes a pattern word by word over a
- * DRAM range in the emulator scratch (0x4E000000..0x7F800000) and reads it back, to find memory
- * the AP may not write (a range that hangs the board is found by halving). The range is the
- * caller's to choose: anything in it is overwritten. */
-static void cmd_memfill(const char *arg, void *data, unsigned sz)
-{
-	volatile unsigned *p;
-	unsigned a, len, i, bad = 0, first = 0;
-	(void)data; (void)sz;
-	a = fb_hex(&arg) & ~3u;
-	len = fb_hex(&arg) & ~3u;
-	if (a < 0x4E000000u || len == 0u || a + len > 0x7F800000u || a + len < a) {
-		fastboot_fail("memfill: 0x4E000000..0x7F800000 only");
-		return;
-	}
-	p = (volatile unsigned *)a;
-	for (i = 0; i < len / 4u; i++)
-		p[i] = (a + i * 4u) ^ 0xA5A55A5Au;
-	__asm__ volatile("dsb sy" : : : "memory");
-	for (i = 0; i < len / 4u; i++)
-		if (p[i] != ((a + i * 4u) ^ 0xA5A55A5Au)) { if (!bad) first = a + i * 4u; bad++; }
-	snprintf(lbuf, sizeof lbuf, "memfill: %08x..%08x written, %u words wrong (first %08x)", a, a + len, bad, first);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem nulltest` on the Konkr Pocket Block: a read of address 0x10, in the unmapped first megabyte
- * (NULL_PAGE_GUARD), to check that a data abort reaches the fault records */
-static void cmd_nulltest(const char *arg, void *data, unsigned sz)
-{
-	volatile unsigned int *null_page = (volatile unsigned int *)0x10u;
-	(void)arg; (void)data; (void)sz;
-	fastboot_info("nulltest: reading address 0x10 now");
-	(void)*null_page;
-	fastboot_okay("");
-}
-
-/* `oem vrate[:LINE]` on the Konkr Pocket Block: one second of tight polling of RDMA0's interrupt
- * flags, counting their rising edges without clearing any (the presenter clears them too), with
- * the target line set to LINE first when given */
-static void cmd_vrate(const char *arg, void *data, unsigned sz)
-{
-	extern unsigned int gpt4_get_current_tick(void);
-	volatile unsigned int *st = (volatile unsigned int *)(0x1400D000u + 0x004u);	/* RDMA0 INT_STATUS */
-	volatile unsigned int *tl = (volatile unsigned int *)(0x1400D000u + 0x01Cu);	/* RDMA0 TARGET_LINE */
-	unsigned int t0, f, prev, rise[7] = { 0 }, k, line;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg >= '0' && *arg <= '9') {
-		line = fb_dec(&arg);
-		*tl = line;
-	}
-	prev = *st & 0x7Fu;
-	t0 = gpt4_get_current_tick();
-	while ((gpt4_get_current_tick() - t0) < 13000000u) {
-		f = *st & 0x7Fu;
-		for (k = 0; k < 7u; k++)
-			if ((f & ~prev) & (1u << k)) rise[k]++;
-		prev = f;
-	}
-	/* RDMA0 INT_STATUS rising edges (others clear the flags: nothing is cleared here): 0 reg
-	 * update, 1 frame start, 2 frame end, 3 eof abnormal, 4 underflow, 5 target line, 6 empty */
-	snprintf(lbuf, sizeof lbuf, "vrate/s: start %u end %u line %u (at %u)", rise[1], rise[2], rise[5], *tl);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "vrate/s: upd %u abn %u underflow %u empty %u", rise[0], rise[3], rise[4], rise[6]);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem pr:REG[,N]` on the Konkr Pocket Block: N (1..8) 16 bit PMIC registers from REG (hex, step
- * 2), read through the PMIC wrapper, nothing written */
-static void cmd_pr(const char *arg, void *data, unsigned sz)
-{
-	extern signed int pwrap_read(unsigned int adr, unsigned int *rdata);
-	unsigned int reg, n, i, v, len;
-	(void)data; (void)sz;
-	reg = fb_hex(&arg) & ~1u;
-	n = fb_dec(&arg);
-	if (n < 1u) n = 1u;
-	if (n > 8u) n = 8u;
-	len = (unsigned int)snprintf(lbuf, sizeof lbuf, "pr %04x:", reg);
-	for (i = 0; i < n; i++) {
-		v = 0;
-		pwrap_read(reg + 2u * i, &v);
-		len += (unsigned int)snprintf(lbuf + len, sizeof lbuf - len, " %04x", v & 0xffffu);
-	}
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem hz` on the Konkr Pocket Block: the panel's real refresh, from RDMA0's frame start flag
- * (INT_STATUS bit 1, which nothing else clears), every edge timed for 5 s at the top priority on the
- * 13 MHz clock and fitted by least squares (a missed edge counted from the gap), next to what the
- * line constant says for the live porch and rate */
-/* `oem ra` on the Konkr Pocket Block: run-ahead as it runs in each core since the last read
- * (GBC, SNES, Genesis; block_ra_note), then cleared */
-/* `oem pwmscope[:ms]` on the Konkr Pocket Block: the backlight PWM's period and duty, read off its
- * pad (block_pwm_scope) */
-static void cmd_pwmscope(const char *arg, void *data, unsigned sz)
-{
-	extern int block_pwm_scope(unsigned int ms, unsigned int *rises, unsigned int *period_ns,
-				   unsigned int *high_permille, unsigned int *samples, int irqs_on);
-	extern volatile unsigned int g_dbg_scope_min_ns, g_dbg_scope_max_ns;
-	unsigned int ms, rises, pns, hpm, n;
-	int irqs_on;
-	(void)data; (void)sz;
-	ms = fb_dec(&arg);
-	if (!ms) ms = 100u;
-	irqs_on = (*arg == ':' && arg[1] == 'i');   /* :i keeps interrupts on: the pacer's restarts run */
-	block_pwm_scope(ms, &rises, &pns, &hpm, &n, irqs_on);
-	snprintf(lbuf, sizeof lbuf, "pwm: %u rises in %u ms, period %u ns (%u.%03u Hz)", rises, ms, pns,
-		 pns ? 1000000000u / pns : 0u, pns ? (unsigned int)((1000000000000ull / pns) % 1000ull) : 0u);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "pwm: high %u.%u %%, %u samples", hpm / 10u, hpm % 10u, n);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "pwm: rise to rise %u..%u ns", g_dbg_scope_min_ns, g_dbg_scope_max_ns);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem bfilevel:N` on the Konkr Pocket Block: the Strobe (BFI) setting as the menu sets it (0 off,
- * 1..3 = 25/50/75 % dark), for testing over USB */
-static void cmd_bfilevel(const char *arg, void *data, unsigned sz)
-{
-	extern void ayaneo_set_strobe(int v);
-	extern int ayaneo_get_strobe(void);
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg >= '0' && *arg <= '3') ayaneo_set_strobe(*arg - '0');
-	snprintf(lbuf, sizeof lbuf, "bfi level %d", ayaneo_get_strobe());
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem odg:N` on the Konkr Pocket Block: green's rising overdrive cap in 6 bit levels (odg:x = twice
- * the 5 bit cap again) */
-static void cmd_odg(const char *arg, void *data, unsigned sz)
-{
-	extern void ayaneo_set_overdrive_capup_g(int g);
-	extern int ayaneo_get_overdrive_capup_g(void);
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg == 'x') ayaneo_set_overdrive_capup_g(-1);
-	else if (*arg >= '0' && *arg <= '9') ayaneo_set_overdrive_capup_g((int)fb_dec(&arg));
-	snprintf(lbuf, sizeof lbuf, "odg: green rising cap %d", ayaneo_get_overdrive_capup_g());
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem oddark:CAP,LVL,GCAP` on the Konkr Pocket Block: the rising overdrive cap for dark origins
- * (5 bit levels; oddark:x = off), the darkest origin level it covers, and green's own (6 bit levels,
- * omitted = twice CAP) */
-static void cmd_oddark(const char *arg, void *data, unsigned sz)
-{
-	extern void ayaneo_set_overdrive_dark(int cap, int lvl, int gcap);
-	extern void ayaneo_get_overdrive_dark(int *cap, int *lvl, int *gcap);
-	int cap, lvl, gcap;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	ayaneo_get_overdrive_dark(&cap, &lvl, &gcap);
-	if (*arg == 'x') ayaneo_set_overdrive_dark(-1, lvl, -1);
-	else if (*arg >= '0' && *arg <= '9') {
-		cap = (int)fb_dec(&arg);
-		if (*arg == ',') lvl = (int)fb_dec(&arg);
-		gcap = -1;
-		if (*arg == ',') gcap = (int)fb_dec(&arg);
-		ayaneo_set_overdrive_dark(cap, lvl, gcap);
-	}
-	ayaneo_get_overdrive_dark(&cap, &lvl, &gcap);
-	snprintf(lbuf, sizeof lbuf, "oddark: cap %d (green %d) at origins up to %d", cap, gcap, lvl);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-static void cmd_ra(const char *arg, void *data, unsigned sz)
-{
-	extern volatile unsigned int g_block_ra_n[5], g_block_ra_frames[5], g_block_ra_us[5], g_block_ra_max[5];
-	extern int ayaneo_get_preempt_frames(void);
-	static const char *const name[5] = { "GBA", "GBC", "SNES", "Genesis", "NES" };
-	int k;
-	(void)arg; (void)data; (void)sz;
-	snprintf(lbuf, sizeof lbuf, "ra: setting %d frame(s)", ayaneo_get_preempt_frames());
-	fastboot_info(lbuf);
-	for (k = 1; k < 5; k++) {
-		unsigned int n = g_block_ra_n[k];
-		snprintf(lbuf, sizeof lbuf, "ra %s: n=%u ahead=%u avg=%uus max=%uus",
-			 name[k], n, g_block_ra_frames[k], n ? g_block_ra_us[k] / n : 0u, g_block_ra_max[k]);
-		fastboot_info(lbuf);
-		g_block_ra_n[k] = g_block_ra_frames[k] = g_block_ra_us[k] = g_block_ra_max[k] = 0;
-	}
-	fastboot_okay("");
-}
-
-static void cmd_hz(const char *arg, void *data, unsigned sz)
-{
-	extern unsigned int block_measure_hz(unsigned int *edges, unsigned int *refreshes);
-	extern unsigned int ayaneo_dsi_refresh_milli(void), ayaneo_dsi_get_vfp(void);
-	extern volatile unsigned int g_dsi_dr_khz;
-	unsigned int edges = 0, refreshes = 0, uhz;
-	(void)arg; (void)data; (void)sz;
-	uhz = block_measure_hz(&edges, &refreshes);
-	if (uhz)
-		snprintf(lbuf, sizeof lbuf, "hz: %u.%06u Hz (%u edges, %u refreshes)", uhz / 1000000u, uhz % 1000000u,
-			 edges, refreshes);
-	else
-		snprintf(lbuf, sizeof lbuf, "hz: no frame starts");
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "hz: model %u mHz, vfp %u, rate %u kHz", ayaneo_dsi_refresh_milli(),
-		 ayaneo_dsi_get_vfp(), g_dsi_dr_khz);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem cpupll:REG,MHZ` on the Konkr Pocket Block: block_cpu_pll_probe (block_pico.c) */
-static void cmd_cpupll(const char *arg, void *data, unsigned sz)
-{
-	extern void block_cpu_pll_probe(unsigned int reg, unsigned int mhz, unsigned int *before, unsigned int *during);
-	unsigned int reg, mhz, before = 0, during = 0;
-	(void)data; (void)sz;
-	reg = fb_hex(&arg);
-	mhz = fb_dec(&arg);
-	block_cpu_pll_probe(reg, mhz, &before, &during);
-	snprintf(lbuf, sizeof lbuf, "cpupll %x -> %u MHz: core %u MHz before, %u during", reg, mhz, before, during);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem stacktest[:w]` on the Konkr Pocket Block: block_stacktest (block_pico.c) */
-static void cmd_stacktest(const char *arg, void *data, unsigned sz)
-{
-	extern int block_stacktest(int on_window);
-	int ms;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	ms = block_stacktest(*arg != 'w');
-	snprintf(lbuf, sizeof lbuf, "stacktest: %s after %d ms", ms >= 0 ? "done" : "NOT done", ms < 0 ? -ms : ms);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-#endif
 
 /* `oem nes`: the NES session as it stands (nes_core_loader.c, nes_sd_run.c): the core's load from
  * the card (core_file.h reason), the game's load, Disk System flags, frames, picture and sound */
@@ -2013,7 +1725,7 @@ static void cmd_sd_getn(const char *arg, void *data, unsigned sz)
 /* oem stage-crc[:CHUNK] - CRC-32 of each CHUNK bytes (hex, default 0x1000) of what sd-get staged,
  * six to a line; and oem stage-hex:OFF:LEN (hex) - those bytes, 24 to a line (an INFO line holds
  * about 60 characters). For comparing two
- * consoles' files where an upload is not available (the Block's USB). */
+ * consoles' files without an upload. */
 static unsigned stage_hexarg(const char **a)
 {
 	unsigned v = 0;
@@ -2165,7 +1877,7 @@ static void cmd_close(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
+#if defined(KONKR_KPA)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem fdmargin[:base_us[:latch_us]] - the frame delay's slack floor on top of the measured work and
  * the part of the front porch the late hand over leaves unused; shows the live slack. Not saved. */
 static void cmd_fdmargin(const char *arg, void *data, unsigned sz)
@@ -2253,7 +1965,7 @@ static void cmd_memstage(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
+#if defined(KONKR_KPA)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem palate[:a|0|us] - the late hand over (mt_disp_drv.c rot_pace): a = the front porch less a
  * margin (default), 0 = off, else a fixed window in us. Reports the window, frames handed over
  * late and frames that measured the edge since the last call, and the refresh measured over the
@@ -2292,7 +2004,7 @@ static void cmd_palate(const char *arg, void *data, unsigned sz)
 }
 #endif
 
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
+#if defined(KONKR_KPA)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem fdelay[:0|1] - the frame delay (mt_disp_drv.c ayaneo_frame_delay): the last frame's delay
  * before the button read, its measured work, delayed frames that still missed their refresh,
  * whether it is backed off; with :0 / :1 turns it off / on (not saved, for A/B checks). */
@@ -2687,13 +2399,6 @@ static void cmd_upload(const char *arg, void *data, unsigned sz)
 	unsigned off = 0;
 	(void)arg; (void)data; (void)sz;
 	s_up_step = 1; s_up_sent = 0; s_up_rc = 0;
-#if defined(KONKR_BLOCK)
-	/* The Block's USB does not carry an upload: the bulk writes fail and the session falls out of
-	 * step with the host until a restart. One short answer instead keeps it in step. */
-	s_up_step = 9;
-	fastboot_fail("no upload on this console: oem stage-hex / stage-crc");
-	return;
-#endif
 	if (!s_stage_len) { s_up_step = 9; fastboot_fail("nothing staged (oem shotstage first)"); return; }
 	snprintf(rsp, sizeof rsp, "DATA%08x", s_stage_len);
 	s_up_rc = usb_write_with_timeout(rsp, 12, 2000);
@@ -3267,15 +2972,6 @@ static void cmd_bfi(const char *arg, void *data, unsigned sz)
 		fastboot_info(lbuf);
 		snprintf(lbuf, sizeof lbuf, "panel: hz=%u vdiv=%u fps=%u tmo=%u", ayaneo_dsi_refresh_milli(), g_vsync_div, g_pace_fps_milli, g_dbg_pace_timeouts);
 		fastboot_info(lbuf);
-#if defined(KONKR_BLOCK)
-		{ extern volatile unsigned int g_dbg_bfi_skips, g_dbg_bfi_off_max, g_dbg_bfi_off_200us, g_dbg_bfi_left_out;
-		  snprintf(lbuf, sizeof lbuf, "restarts: worst %u us off, %u over 200 us, %u left out",
-			   g_dbg_bfi_off_max / 13u, g_dbg_bfi_off_200us, g_dbg_bfi_left_out);
-		  fastboot_info(lbuf);
-		  snprintf(lbuf, sizeof lbuf, "restarts: gaps over a frame %u", g_dbg_bfi_skips);
-		  fastboot_info(lbuf);
-		  g_dbg_bfi_skips = g_dbg_bfi_off_max = g_dbg_bfi_off_200us = g_dbg_bfi_left_out = 0; }
-#endif
 		{ extern volatile unsigned int g_dbg_ff_margin_us, g_dbg_ff_misses, g_dbg_ff_frames;
 		  snprintf(lbuf, sizeof lbuf, "ff: margin=%u us misses=%u frames=%u hud_fps=%d", g_dbg_ff_margin_us, g_dbg_ff_misses, g_dbg_ff_frames, g_hud_fps_read());
 		  fastboot_info(lbuf); }
@@ -3378,7 +3074,7 @@ static void cmd_clk(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 /* oem ff[:1|:0|:r1|:r0|:cN] - fast forward (or with r, rewind) on or off as an R2 (L2) press would
  * toggle it, or cN the Fast Forward Speed (2..10, 0 Unlimited, until a restart); reports the state, the R2 and L2 flips seen and the batch counters */
 static void cmd_ff(const char *arg, void *data, unsigned sz)
@@ -3674,10 +3370,10 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem vibreg", cmd_vibreg, 1, 0);
 	fastboot_register("oem sd-rm:", cmd_sd_rm, 1, 0);
 	fastboot_register("oem sd-rmn", cmd_sd_rmn, 1, 0);
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	fastboot_register("oem fdelay", cmd_fdelay, 1, 0);
 #endif
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	fastboot_register("oem palate", cmd_palate, 1, 0);
 #endif
 	fastboot_register("oem memstage", cmd_memstage, 1, 0);
@@ -3686,7 +3382,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem gencommit", cmd_gencommit, 1, 0);
 #endif
 	fastboot_register("oem fbwc", cmd_fbwc, 1, 0);
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	fastboot_register("oem fdmargin", cmd_fdmargin, 1, 0);
 #endif
 	fastboot_register("oem close", cmd_close, 1, 0);
@@ -3705,9 +3401,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem rot:", cmd_rot, 1, 0);
 	fastboot_register("oem igm", cmd_igm, 1, 0);           /* Konkr: 0 clockwise / 1 counter clockwise turn */
 	fastboot_register("oem shot", cmd_shot, 1, 0);
-#if defined(KONKR_BLOCK)
-	fastboot_register("oem ff", cmd_ff, 1, 0);
-#endif
 #if defined(KONKR_KPA)
 	fastboot_register("oem aw", cmd_aw, 1, 0);
 	fastboot_register("oem jack", cmd_jack, 1, 0);
@@ -3763,50 +3456,11 @@ void gba_menu_fastboot_register(void)
 #if defined(KONKR_KPA)
 	{ extern void kpa_bt_register_cmds(void); kpa_bt_register_cmds(); }       /* kpa_bt.c: Bluetooth */
 #endif
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ extern void pico_smp_register_cmds(void); pico_smp_register_cmds(); }   /* pico_smp.c: a second core */
 #endif
-#if defined(KONKR_BLOCK)
-	{ extern void block_bt_register_cmds(void); block_bt_register_cmds(); }   /* block_bt.c: Bluetooth */
-	/* the board neutral ones of the KPA's set, and the pin reader */
-	fastboot_register("oem persist", cmd_persist, 1, 0);
-	fastboot_register("oem env:", cmd_env, 1, 0);
-	fastboot_register("oem serialinfo", cmd_serialinfo, 1, 0);
-	fastboot_register("oem blackbox", cmd_blackbox, 1, 0);
-	fastboot_register("oem threads", cmd_threads, 1, 0);
-	fastboot_register("oem rnd", cmd_rnd, 1, 0);
-	fastboot_register("oem cheevos", cmd_cheevos, 1, 0);
-	fastboot_register("oem cheats", cmd_cheats, 1, 0);
-	fastboot_register("oem input", cmd_input, 1, 0);
-	fastboot_register("oem core", cmd_core, 1, 0);
-	fastboot_register("oem faulttest", cmd_faulttest, 1, 0);
-	fastboot_register("oem bbram", cmd_bbram, 1, 0);
-	fastboot_register("oem dsitime", cmd_dsitime, 1, 0);
-	fastboot_register("oem introbg", cmd_introbg, 1, 0);
-	fastboot_register("oem gray", cmd_gray, 1, 0);
-	fastboot_register("oem rewindmap", cmd_rewindmap, 1, 0);
-	fastboot_register("oem mmuq:", cmd_mmuq, 1, 0);
-	fastboot_register("oem gpio:", cmd_gpio, 1, 0);         /* one pin's state, unchanged */
-	fastboot_register("oem rd:", cmd_rd, 1, 0);             /* register words, read only */
-	fastboot_register("oem memfill:", cmd_memfill, 1, 0);   /* which DRAM the AP may write */
-	fastboot_register("oem stacktest", cmd_stacktest, 1, 0);
-	fastboot_register("oem nulltest", cmd_nulltest, 1, 0);
-	fastboot_register("oem vrate", cmd_vrate, 1, 0);
-	fastboot_register("oem pr:", cmd_pr, 1, 0);             /* PMIC registers, read only */
-	fastboot_register("oem hz", cmd_hz, 1, 0);              /* the panel's real refresh */
-	fastboot_register("oem ra", cmd_ra, 1, 0);              /* run-ahead per core, as it runs */
-	fastboot_register("oem pwmscope", cmd_pwmscope, 1, 0);  /* the backlight PWM off its pad */
-	fastboot_register("oem bfi", cmd_bfi, 1, 0);            /* the strobe's window and state */
-	fastboot_register("oem bfilevel:", cmd_bfilevel, 1, 0); /* the Strobe setting, 0..3 */
-	fastboot_register("oem odg:", cmd_odg, 1, 0);           /* green's rising overdrive cap */
-	fastboot_register("oem oddark:", cmd_oddark, 1, 0);     /* the rising cap from dark origins */
-	fastboot_register("oem pmicw", cmd_pmicw, 1, 0);        /* one PMIC register, read or written (hex) */
-	fastboot_register("oem gauge", cmd_gauge, 1, 0);        /* the fuel gauge: vbat, current, the figure */
-	fastboot_register("oem cpupll:", cmd_cpupll, 1, 0);     /* which PLL clocks the LK's core */
-	fastboot_register("oem dr:", cmd_dr, 1, 0);             /* the MIPI rate, live */         /* the real refresh, and RDMA0's frame ends */   /* a null read: does the abort get recorded */ /* the SNES thread's stack window under load */
-#endif
 #ifdef KONKR_KPA
-	fastboot_register("oem lcm", cmd_lcm, 1, 0);            /* Konkr: glass id pins + dsi state */
+	fastboot_register("oem lcm", cmd_lcm, 1, 0);           /* Konkr: glass id pins + dsi state */
 	fastboot_register("oem lcminit:", cmd_lcminit, 1, 0);   /* Konkr: force panel init with table N */
 	fastboot_register("oem gpio:", cmd_gpio, 1, 0);         /* Konkr: read one gpio */
 #endif

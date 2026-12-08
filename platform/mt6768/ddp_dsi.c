@@ -3643,27 +3643,3 @@ DDP_MODULE_DRIVER ddp_driver_dsidual = {
 	.set_lcm_utils  = ddp_dsi_set_lcm_utils,
 	.polling_irq    = ddp_dsi_polling_irq
 };
-
-#if defined(AYANEO_GBA_SD)
-/* GammaOS Pico on the Konkr Pocket Block: the panel timing the shared DSI helpers work from.
- * JD9168S 960x720, 4 lanes, sync pulse video mode, stock PLL_CLOCK 140 (280 Mbps), vsa/vbp 2/6
- * lines, 720 active: 728 lines besides the front porch. As on the Konkr, every core's refresh comes
- * from the MIPI rate at a fixed scan (ayaneo_dsi_vfp_for_fps): 740 lines (porch 12) for the 55 to 65
- * Hz cores, 813 lines (porch 85) for the 50 Hz ones, so both stay in the PLL's 250..500 MHz band.
- * The link runs without its spread spectrum once a core sets the rate (pico_dsi.inc): with it the
- * refresh moved by up to 0.04 % from one rate change to the next, without it the refresh is exactly
- * proportional to the rate. Measured on the device (oem hz, every RDMA0 frame start for 5 s, least
- * squares, repeatable to 1 uHz): 60.482268 Hz at 740 lines at 280000 kHz, 61.256441 Hz at 283584
- * (the same ratio as the rates); the stock boot, spread spectrum on, gives 58.97 Hz at 740 lines. */
-#define AYANEO_GBA_DR_KHZ      276506u		/* 59.7275 Hz at 740 lines */
-#define AYANEO_DSI_REF_DR_KHZ  280000u
-#define AYANEO_DSI_LINE_CONST  44756878u	/* milli Hz x lines at the reference rate */
-#define AYANEO_DSI_FIXED_LINES 728u
-#define AYANEO_DSI_SCAN_LINES  740u		/* the 55..65 Hz cores */
-#define AYANEO_DSI_PAL_LINES   813u		/* the 50 Hz cores */
-#define AYANEO_DSI_1X_MIN_MILLI 55000u
-#define AYANEO_DSI_VFP_MAX     160u
-#define AYANEO_DSI_VFP_2X      4u
-#include "../common/pico/pico_dsi.inc"
-#include "../common/pico/pico_dsi_vm.inc"
-#endif

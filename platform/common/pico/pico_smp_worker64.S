@@ -12,7 +12,7 @@
  * A freshly PSCI-powered core enters MMU-off, caches-off, AArch64 EL1. It gets
  * nothing useful in x0 (the PSCI context_id is not delivered on this firmware),
  * so cpu0 hands it parameters through a fixed SRAM page before CPU_ON:
- * (page: KPA 0x0011D7C0, Block 0x0010EF00; the embedded words take it from SMP_A64_MOVZ_X7/MOVK_X7)
+ * (page: 0x0011D7C0; the embedded words take it from SMP_A64_MOVZ_X7/MOVK_X7)
  *   page + 8   mark byte (worker progress, readable by cpu0 via oem smp:bc)
  *   0x0011D7C0 + 32  shared-block physical base   (BC[8])
  *   0x0011D7C0 + 36  page-table physical base     (BC[9], coherent worker only)

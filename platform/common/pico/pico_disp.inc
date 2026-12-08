@@ -206,22 +206,6 @@ static int s_fb_flip;
 #define ROT_LOGICAL_PA  0x55B80000u   /* logical 960x640 temp of the downscaled canvas */
 #define ROT_565_MAX_PX  (1280u * 720u)
 #define PICO_TURN 1
-#elif defined(KONKR_BLOCK)
-/* The Konkr Pocket Block's 960x720 panel is scanned landscape, as it is mounted: the KPA's
- * pipeline (AYANEO_ROT: the resizer for every system, the deadline pacing, the live in-game menu,
- * the transitions on the canvas) with no quarter turn (PICO_TURN 0), so the logical screen, the
- * canvas and the frame buffer are one size and every turn below is the identity. The canvas is
- * 960x720x4 (0x2A3000) at the KPA's place, under the card tile cache; the logical overlay goes
- * above the game-full buffer, which ends 0x2A3000 after 0x55900000 here. */
-#define AYANEO_ROT 1
-#define PICO_TURN 0
-#define ROT_CANVAS_W    ((unsigned int)CFG_DISPLAY_WIDTH)
-#define ROT_CANVAS_H    ((unsigned int)CFG_DISPLAY_HEIGHT)
-#define ROT_CANVAS_PA   0x54800000u   /* 960x720x4, ends 0x54AA3000 */
-#define ROT_565_PA      0x54800000u   /* (only the turn writes here) */
-#define ROT_OVERLAY_PA  0x55BB0000u   /* logical ARGB paint target for the game overlay, ends 0x55E53000 */
-#define ROT_LOGICAL_PA  0x55BB0000u
-#define ROT_565_MAX_PX  (1280u * 720u)
 #else
 #define AYANEO_ROT 0
 #define PICO_TURN 0
@@ -1215,7 +1199,7 @@ void ayaneo_canvas_present(void)
 	 * session still set up (its input can be the panel: the on-screen view), the resizer's
 	 * ENABLE not at its idle value, its input not the panel, OR the OVL0_2L ROI narrower than
 	 * the panel (a padded-ROI residue). Exact, so an idle pipe never pays the restore's
-	 * frame-end wait (the Block keeps ENABLE on at 1:1). */
+	 * frame-end wait. */
 	if (s_rsz_setup || (*(volatile unsigned int *)PICO_RSZ0_BASE & 1u) != PICO_RSZ_IDLE_EN ||
 	    *(volatile unsigned int *)(PICO_RSZ0_BASE + 0x010u) != ((H << 16) | W) ||
 	    (*(volatile unsigned int *)(PICO_OVL0_2L_BASE + 0x020u) & 0xffffu) != W)
@@ -2217,21 +2201,6 @@ static volatile int   g_od_kuplo = 2; /* rising gain /16 at prev=WHITE (halo-fre
 static volatile int   g_od_gam   = 22;/* rising falloff shape: 16 linear, higher = faster collapse to kuplo */
 static volatile int   g_od_capup = 3; /* separate rising / falling caps (oem odcap); ayaneo_set_overdrive sets both */
 static volatile int   g_od_capdn = 3;
-#if defined(KONKR_BLOCK)
-/* The Konkr Pocket Block's panel sits between two whole caps on rising edges (3 smears, 4 halos):
- * green, the 6 bit channel and most of the brightness, takes its own rising cap in its own finer
- * levels, so it can land halfway (-1 = twice the 5 bit cap, as everywhere else) */
-static volatile int   g_od_capup_g = -1;
-/* and its slow rise is from dark: a pixel a dark object just left trails dark (the shadow behind the
- * ? block in Super Mario World). A rise whose origin is at or under g_od_dark_lvl (5 bit levels)
- * takes its own, larger cap: red and blue g_od_capup_dark (5 bit levels), green g_od_capup_dark_g (6
- * bit levels; -1 = twice the 5 bit one). Brighter origins keep the caps above. Tuned by eye on the
- * Block 2026-11-15: red and blue 5 then 7 cut the shadow with no halo (10 no better); green above 6
- * haloed at any origin range, so green keeps its 6. */
-static volatile int   g_od_capup_dark = 7;
-static volatile int   g_od_dark_lvl = 8;
-static volatile int   g_od_capup_dark_g = 6;
-#endif
 static volatile int   g_od_head = 0;  /* rail headroom in 5-bit levels: the picture is mapped into [head, max-head]
                                        * so a transition to full black or full colour can still be overshot */
 static unsigned char  g_od_up5[32];   /* rising gain per 5-bit origin level (R/B) */
@@ -2300,28 +2269,6 @@ void ayaneo_set_overdrive_caps(int up, int dn, int head)
 	g_od_need_build = 1;   /* the per pair tables hold the caps and headroom */
 }
 void ayaneo_get_overdrive_caps(int *up, int *dn, int *head) { *up = g_od_capup; *dn = g_od_capdn; *head = g_od_head; }
-#if defined(KONKR_BLOCK)
-/* green's rising cap in 6 bit levels, -1 = twice the 5 bit one */
-void ayaneo_set_overdrive_capup_g(int g)
-{
-	if (g < -1) g = -1; else if (g > 63) g = 63;
-	g_od_capup_g = g;
-	g_od_need_build = 1;
-}
-int ayaneo_get_overdrive_capup_g(void) { return g_od_capup_g; }
-/* the rising cap from dark origins (5 bit levels, -1 off) and the darkest origin level it covers */
-void ayaneo_set_overdrive_dark(int cap, int lvl, int gcap)
-{
-	if (cap < -1) cap = -1; else if (cap > 31) cap = 31;
-	if (lvl < 0) lvl = 0; else if (lvl > 31) lvl = 31;
-	if (gcap < -1) gcap = -1; else if (gcap > 63) gcap = 63;
-	g_od_capup_dark = cap;
-	g_od_dark_lvl = lvl;
-	g_od_capup_dark_g = gcap;
-	g_od_need_build = 1;
-}
-void ayaneo_get_overdrive_dark(int *cap, int *lvl, int *gcap) { *cap = g_od_capup_dark; *lvl = g_od_dark_lvl; *gcap = g_od_capup_dark_g; }
-#endif
 
 void ayaneo_set_overdrive_curve(int kuphi, int kuplo, int gam)
 {
@@ -2338,11 +2285,6 @@ static inline int od_ch(int c, int p, int maxv, int scale, const unsigned char *
 	int ad = d < 0 ? -d : d;
 	int ov, r, k, cap, h = g_od_head * scale;
 	int cu = g_od_capup * scale, cd = g_od_capdn * scale;
-#if defined(KONKR_BLOCK)
-	if (scale == 2 && g_od_capup_g >= 0) cu = g_od_capup_g;
-	if (g_od_capup_dark >= 0 && p <= g_od_dark_lvl * scale)
-		cu = (scale == 2 && g_od_capup_dark_g >= 0) ? g_od_capup_dark_g : g_od_capup_dark * scale;
-#endif
 	k = (d > 0) ? uptab[p] : g_od_kdn;                     /* RISING gain from ORIGIN(prev); FALLING flat */
 	cap = (d > 0) ? cu : cd;
 	if (h) c = h + (c * (maxv - 2 * h) + maxv / 2) / maxv; /* headroom: the steady picture sits inside the rails */
@@ -2524,7 +2466,7 @@ static void rot_box_push(unsigned int *vbuf, unsigned fbpitch, unsigned iw, unsi
 	rot_box_xfer(vbuf, fbpitch, iw, ih, lx, ly, lw, lh, 1);
 }
 
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 #include "../../../emu/gba/pico_ra.h"
 /* A RetroAchievements card (an unlock, a mastery, the game's set loaded): a header with the points,
  * the title large, and under them a third line (the description, how far the set has got). It is
@@ -2622,7 +2564,7 @@ static void rot_hud_osd(unsigned int *vbuf, unsigned fbpitch, unsigned iw, unsig
 		rot_box_push(vbuf, fbpitch, iw, ih, lx, ly, lw, lh);
 	}
 
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 	{	/* RetroAchievements: its card at the bottom of the game, above where the volume bar goes; only
 		 * when the theme's own card is not on the menu's layer (pico_current.c: no theme loaded) */
 		extern volatile int g_ra_card_on_layer __attribute__((weak)), g_ra_theme_cards __attribute__((weak));
@@ -2721,7 +2663,7 @@ static void lcd_filter_prescale(unsigned int *vbuf, unsigned fbpitch, const unsi
 {
 	unsigned y, j, x, k;
 	lcd_filter_tables(filt, ph, pv, turned);
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	if (ph >= 1u && ph <= 4u && pv <= 8u) {
 		/* NEON: eight source pixels per step, the sub columns stored interleaved; the GBA colour
 		 * correction (cc_lut) is applied into a row scratch first */
@@ -3098,7 +3040,7 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 	if (filt >= 4) {
 		lcd_filter_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, filt, cc_lut, PICO_TURN ? 1 : 0);
 	}
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	else if (filt == 0 && g_dbg_plain_neon && ph >= 1u && ph <= 4u) {
 		extern void ayaneo_plain_prescale_row_neon(const unsigned short *src, unsigned sw, unsigned int *dst,
 							   unsigned fbpitch, unsigned ph, unsigned pv);
@@ -3114,7 +3056,7 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 		}
 	}
 #endif
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	else if (filt >= 1 && filt <= 3 && g_dbg_plain_neon && ph >= 1u && ph <= 4u) {
 		/* scanlines / grid: the NEON row writer with the dimming (each pixel stored once) */
 		extern void ayaneo_filter_prescale_row_neon(const unsigned short *src, unsigned sw, unsigned int *dst,

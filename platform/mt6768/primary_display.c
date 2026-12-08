@@ -29,7 +29,6 @@
 * MEDIATEK FOR SUCH MEDIATEK SOFTWARE AT ISSUE.
 */
 
-#include <led_stage.h>
 #include <video_fb.h>
 #include <target/board.h>
 #include <env.h>
@@ -528,7 +527,6 @@ int primary_display_init(char *lcm_name)
 	LCM_PARAMS *lcm_param = NULL;
 
 	dpmgr_init();
-	LED_MARK(3);	/* yellow: display manager up, panel probe next */
 #ifndef DDP_LK_BOOT
 	mutex_init(&(pgc->lock));
 #endif
@@ -546,7 +544,6 @@ int primary_display_init(char *lcm_name)
 	}
 
 
-	LED_MARK(4);	/* blue: panel probed */
 	lcm_param = disp_lcm_get_params(pgc->plcm);
 
 	if (lcm_param == NULL) {
@@ -586,7 +583,6 @@ int primary_display_init(char *lcm_name)
 	dpmgr_path_set_video_mode(pgc->dpmgr_handle, primary_display_is_video_mode());
 
 	dpmgr_path_init(pgc->dpmgr_handle, CMDQ_DISABLE);
-	LED_MARK(6);	/* cyan: display path set up */
 
 	disp_ddp_path_config data_config;
 	memset((void*)&data_config, 0, sizeof(disp_ddp_path_config));
@@ -614,7 +610,6 @@ int primary_display_init(char *lcm_name)
 
 	ret = dpmgr_path_config(pgc->dpmgr_handle, &data_config, CMDQ_DISABLE);
 	ret = disp_lcm_init(pgc->plcm);
-	LED_MARK(7);	/* white: panel init sequence sent */
 
 	if (primary_display_is_video_mode()) {
 		if (lcm_param->dsi.lfr_enable == 1) {
@@ -674,16 +669,6 @@ int priamry_display_wait_for_vsync(void)
 
 	return 0;
 }
-
-#if defined(AYANEO_GBA_SD)
-/* GammaOS Pico: wait until the current frame has been scanned out (frame done), with a short
- * timeout so it cannot hang. */
-int ayaneo_wait_frame_done(void)
-{
-	return dpmgr_wait_event_timeout(pgc->dpmgr_handle,
-				       DISP_PATH_EVENT_FRAME_DONE, HZ / 20);
-}
-#endif
 
 int primary_display_suspend(void)
 {
@@ -1006,24 +991,6 @@ int primary_display_trigger(int blocking)
 	return ret;
 }
 
-#if defined(AYANEO_GBA_SD)
-/* GammaOS Pico: the number of configurations written (primary_display_config_input), so a change
- * kept with primary_display_config_pending is known to have gone out once it moves. */
-volatile unsigned int g_disp_commit_seq;
-
-/* GammaOS Pico: change one layer in the kept configuration without writing it. Every
- * primary_display_config_input copies the kept configuration and writes all of its layers, so the
- * change goes out with the next one: the game's own present at its frame end, the one safe point
- * of the scan, and with no wait of its own (the live in-game menu flips its buffers this way). */
-void primary_display_config_pending(disp_input_config *input)
-{
-	if (pgc->mode != DIRECT_LINK_MODE && pgc->mode != DECOUPLE_MODE) return;
-	_primary_path_lock();
-	_convert_disp_input_to_ovl(&(dpmgr_path_get_last_config(pgc->dpmgr_handle)->ovl_config[input->layer]), input);
-	_primary_path_unlock();
-}
-#endif
-
 int primary_display_config_input(disp_input_config* input)
 {
 	int ret = 0;
@@ -1044,26 +1011,13 @@ int primary_display_config_input(disp_input_config* input)
 
 	if (pgc->mode == DIRECT_LINK_MODE || pgc->mode == DECOUPLE_MODE) {
 		if (dpmgr_path_is_busy(pgc->dpmgr_handle)) {
-#if defined(AYANEO_GBA_SD)
-			/* the Pico presenter aligns to the frame end itself and then skips this wait
-			 * (ayaneo_present_skip_framedone); the backlight strobe phase-locks here */
-			extern int ayaneo_present_skip_framedone;
-			if (primary_display_is_video_mode() && !ayaneo_present_skip_framedone) {
-				dpmgr_wait_event_timeout(pgc->dpmgr_handle, DISP_PATH_EVENT_FRAME_DONE, HZ*1);
-				{ extern void disp_pwm_strobe_tick(void); disp_pwm_strobe_tick(); }
-			}
-#else
 			if (primary_display_is_video_mode()) {
 				dpmgr_wait_event_timeout(pgc->dpmgr_handle, DISP_PATH_EVENT_FRAME_DONE, HZ*1);
 			}
-#endif
 		}
 		ret = _convert_disp_input_to_ovl(&(data_config.ovl_config[input->layer]), input);
 		data_config.ovl_dirty = 1;
 		ret = dpmgr_path_config(pgc->dpmgr_handle, &data_config, primary_display_use_cmdq);
-#if defined(AYANEO_GBA_SD)
-		g_disp_commit_seq++;
-#endif
 
 		// this is used for decouple mode, to indicate whether we need to trigger ovl
 		pgc->need_trigger_overlay = 1;

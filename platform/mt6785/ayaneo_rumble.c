@@ -3,9 +3,9 @@
  * Drill Dozer, the Game Boy Color's MBC5 rumble carts).
  *
  * The motor is a small rotor driven by a VCARE VMD501A on i2c6 at 0x58 (the base device tree's
- * vmd501a@58, motor-ctrl-gpios GPIO127, motor type "rotor"). The driver is shared with the
- * Konkr Pocket Block (platform/common/pico/pico_rumble_vmd.inc); this file gives it the bus, the
- * pin and the drive bytes per strength.
+ * vmd501a@58, motor-ctrl-gpios GPIO127, motor type "rotor"). The driver is in
+ * platform/common/pico/pico_rumble_vmd.inc; this file gives it the bus, the pin and the drive
+ * bytes per strength.
  */
 #include <platform/mt_typedefs.h>
 #include <platform/mt_i2c.h>

@@ -7,7 +7,7 @@
  * settings; there is no daylight saving rule, it is set by hand like the time.
  *
  * An RTC that lost its power (a flat battery, a flash through the download mode) starts again at
- * the preloader's default: 2010-01-01 on the KPA, 2026-01-01 on the Block. No right time is earlier
+ * the preloader's default: 2010-01-01 on the KPA. No right time is earlier
  * than the day this LK was built, so anything before it counts as not set: the menus show the
  * build day as a stand-in, and nothing records it as a real time (pico_clock_is_set).
  */

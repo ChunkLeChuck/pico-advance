@@ -118,12 +118,10 @@ if [ "$(stat -c %s out/sdcard/bios/certs/roots.der)" -ge 131072 ]; then
 	exit 1
 fi
 
-# The Wi-Fi and Bluetooth chip's firmware (tools/release/connsys: each console's stock vendor
-# firmware, both consoles' sets on the one card): the LK loads it from bios/connsys/. A set missing
-# would ship a card on which Wi-Fi and Bluetooth do not start, so that stops the template here.
-# pure-advance's card is the Konkr Pocket Advance's alone: its set only.
-CONNSYS_SETS="1a_1 2a_1"
-[ "${PA_SLOT:-}" = 1 ] && CONNSYS_SETS="2a_1"
+# The Wi-Fi and Bluetooth chip's firmware (tools/release/connsys: the Konkr Pocket Advance's stock
+# vendor firmware): the LK loads it from bios/connsys/. A set missing would ship a card on which
+# Wi-Fi and Bluetooth do not start, so that stops the template here.
+CONNSYS_SETS="2a_1"
 mkdir -p out/sdcard/bios/connsys
 for v in $CONNSYS_SETS; do
 	for f in soc1_0_ram_mcu_${v}_hdr.bin soc1_0_ram_bt_${v}_hdr.bin soc1_0_ram_wifi_${v}_hdr.bin \
@@ -146,9 +144,9 @@ fi   # PA_SLOT != 1
 
 # A theme with a menu of its own (a 'layout' file in its folder) brings its card packs, one per
 # screen it was drawn for: the Current theme's are built from tools/ayaneo/pico_current. 960x640
-# is the Konkr Pocket Advance's screen, 960x720 the Konkr Pocket Block's, 1280x960 the Pocket Air
-# Mini's. pure-advance's card (PA_SLOT=1) is the KPA's alone.
-SIZES="960x640 960x720 1280x960"
+# is the Konkr Pocket Advance's screen, 1280x960 the Pocket Air Mini's. pure-advance's card
+# (PA_SLOT=1) is the KPA's alone.
+SIZES="960x640 1280x960"
 [ "${PA_SLOT:-}" = 1 ] && SIZES=960x640
 if [ -f "$THEMES_DIR/current/layout" ]; then
 	echo ">> Building the Current theme's packs"

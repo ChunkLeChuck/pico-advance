@@ -8,7 +8,7 @@
  * Turning Wi-Fi on reads its firmware from the card, which takes a moment: it happens on the
  * next frame, after the screen says so.
  */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 #include <string.h>
 #include <printf.h>
 #include "pico_net_ui.h"

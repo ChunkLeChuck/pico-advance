@@ -10,7 +10,5 @@ consoles carry.
 | Console | Files |
 | --- | --- |
 | Konkr Pocket Advance (MT6785) | `*_2a_1*` |
-| Konkr Pocket Block (MT8786 / MT6768) | `*_1a_1*` |
 
-Each console uses only its own five; one card holds both sets, so it works in either console.
 `SHA256SUMS` lists them. tools/ayaneo/gba/make_sdcard.sh copies them to the card template.

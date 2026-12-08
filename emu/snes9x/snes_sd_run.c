@@ -188,25 +188,6 @@ extern int      mt_get_gpio_in(unsigned pin);
 /* pad GPIOs (match gba_driver.c). Active-low. */
 #define GP(n)          ((n) | 0x80000000u)
 #define PRESSED(g)     (mt_get_gpio_in(GP(g)) == 0)
-#if defined(KONKR_BLOCK)
-/* Konkr Pocket Block: every button is a GPIO, active low (the board's gamepad and gpio-keys
- * nodes): A 4, B 5, X 3, Y 6, L1 14, R1 10, L2 15, R2 9, START 7, SELECT 24, the d-pad 25/27/28/26
- * (up/down/left/right), MODE 17; the menu key is the side key on GPIO 22 (the gpio-keys node's aya_a_key) */
-#define GPIO_AYA       22
-#define GPIO_LB        14
-#define GPIO_RB        10
-#define GPIO_SELECT    24
-#define GPIO_START     7
-#define GPIO_B         5
-#define GPIO_A         4
-#define GPIO_X         3
-#define GPIO_Y         6
-#define GPIO_UP        25
-#define GPIO_DOWN      27
-#define GPIO_LEFT      28
-#define GPIO_RIGHT     26
-#define GPIO_R2        9       /* second-stage right trigger = fast-forward (matches GBA) */
-#else
 #define GPIO_AYA       86
 #define GPIO_LB        92
 #define GPIO_RB        81
@@ -231,7 +212,6 @@ extern int      mt_get_gpio_in(unsigned pin);
 #define GPIO_LEFT      78
 #define GPIO_RIGHT     80
 #define GPIO_R2        57      /* second-stage right trigger = fast-forward (matches GBA) */
-#endif
 
 /* RETRO_DEVICE_ID_JOYPAD_* bit positions (what the core's input_state_cb reads). */
 #define RJ_B 0
@@ -732,11 +712,11 @@ static const struct igm_row k_snes_igm_rows[] = {
 	{ IGM_PLAY, IGM_TOP, IGM_LINK }, { IGM_SYSTEM, IGM_TOP, IGM_LINK },
 	{ SM_RESET, IGM_TOP, IGM_ACTION }, { SM_CLOSE, IGM_TOP, IGM_ACTION },
 	{ SM_BRIGHT, IGM_DISPLAY, IGM_VALUE }, { SM_FILTER, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ SM_SCALE1, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ SM_ASPECT, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ SM_SCALE0, IGM_DISPLAY, IGM_VALUE }, { SM_SCALE2, IGM_DISPLAY, IGM_VALUE }, { SM_SCALE3, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ SM_OVERSCAN, IGM_DISPLAY, IGM_VALUE },
@@ -746,7 +726,7 @@ static const struct igm_row k_snes_igm_rows[] = {
 	{ SM_CPU, IGM_PLAY, IGM_VALUE }, { SM_RUNAHEAD, IGM_PLAY, IGM_VALUE },
 	{ SM_REWIND, IGM_PLAY, IGM_VALUE }, { SM_TURBO, IGM_PLAY, IGM_VALUE },
 	{ SM_FFCAP, IGM_PLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ SM_BIGCORE, IGM_PLAY, IGM_VALUE }, { SM_BIGMHZ, IGM_PLAY, IGM_VALUE },
 #endif
 	{ SM_BENCH, IGM_PLAY, IGM_VALUE }, { SM_PANEL, IGM_PLAY, IGM_INFO },
@@ -784,9 +764,6 @@ static void snes_session_body(fat_vol *vol, const gba_rom_entry *rom)
 	unsigned saved_mhz = 0;
 	int aya_hold = 0;
 
-#if defined(KONKR_BLOCK)
-	{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 7; }
-#endif
 	g_snes_dbg_stage = 1; g_snes_dbg_frames = 0; g_snes_dbg_exit = 0; g_snes_dbg_audframes = 0;
 	g_snes_dbg_heapused = 0;
 	g_snes_dbg_w = g_snes_dbg_h = 0; g_snes_dbg_loadrc = 0xFF;
@@ -1300,11 +1277,6 @@ static void snes_session_body(fat_vol *vol, const gba_rom_entry *rom)
 			int i, raw = 0;
 			void *hmark = 0;
 			if (pf > 0) {
-#if defined(KONKR_BLOCK)
-				extern unsigned int gpt4_get_current_tick(void);
-				extern void block_ra_note(int core, unsigned int frames, unsigned int t0_tick);
-				unsigned int ra_t0 = gpt4_get_current_tick();
-#endif
 				/* RAW run-ahead snapshot (state_save_ra) when the core offers it and the cart is
 				 * plain: an in-memory freeze with no big-endian byte-swap, no per-struct alloc, and
 				 * only the real SRAM extent - measured ~3-5x cheaper than the serialize. Returns 0
@@ -1326,9 +1298,6 @@ static void snes_session_body(fat_vol *vol, const gba_rom_entry *rom)
 					snes_run(c, &f);
 				}
 				if (c->set_av_skip) c->set_av_skip(0, 0);
-#if defined(KONKR_BLOCK)
-				block_ra_note(2, (unsigned int)pf, ra_t0);
-#endif
 			}
 			/* Uncapped presentation for BOTH fast-forward and Benchmark: present ~every 8th
 			 * frame and skip the blit entirely on the other 7. Benchmark previously blitted every
@@ -1690,9 +1659,6 @@ static int snes_thread_fn(void *arg)
 	(void)arg;
 	for (;;) {
 		event_wait(&s_snes_kick);
-#if defined(KONKR_BLOCK)
-		{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 6; }
-#endif
 		snes_session_body(s_snes_vol, s_snes_rom);
 		event_signal(&s_snes_done, false);
 	}
@@ -1702,9 +1668,6 @@ static int snes_thread_fn(void *arg)
 void snes_sd_session(fat_vol *vol, const gba_rom_entry *rom)
 {
 	s_snes_vol = vol; s_snes_rom = rom;
-#if defined(KONKR_BLOCK)
-	{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 1; }
-#endif
 	if (!s_snes_thread) {
 		event_init(&s_snes_kick, false, EVENT_FLAG_AUTOUNSIGNAL);
 		event_init(&s_snes_done, false, EVENT_FLAG_AUTOUNSIGNAL);
@@ -1713,21 +1676,9 @@ void snes_sd_session(fat_vol *vol, const gba_rom_entry *rom)
 		 * not fit on the caller's 64 KB stack, so unlike the GBC and Genesis sessions it is not
 		 * run inline. */
 		if (!s_snes_thread) { g_snes_dbg_nothread++; return; }
-#if defined(KONKR_BLOCK)
-		{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 2; }
-#endif
 		thread_resume(s_snes_thread);
-#if defined(KONKR_BLOCK)
-		{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 3; }
-#endif
 	}
-#if defined(KONKR_BLOCK)
-	{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 4; }
-#endif
 	event_signal(&s_snes_kick, true);
-#if defined(KONKR_BLOCK)
-	{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 5; }
-#endif
 
 	event_wait(&s_snes_done);
 }

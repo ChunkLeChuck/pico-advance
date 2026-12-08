@@ -1,6 +1,6 @@
 # GammaOS Pico: the emulator, menu and SD card objects every Pico board builds, with their
-# compiler flags. Included by each platform's rules.mk (mt6785 for the AYANEO Pocket Air Mini and
-# the Konkr Pocket Advance, mt6768 for the Konkr Pocket Block) where its object list is built.
+# compiler flags. Included by platform/mt6785/rules.mk (the AYANEO Pocket Air Mini and the Konkr
+# Pocket Advance) where its object list is built.
 
 # In-LK emulator driver: GBA (gpSP) takes over the same hooks as the GBC build.
 ifeq ($(AYANEO_GBA),yes)
@@ -73,7 +73,7 @@ OBJS += emu/gba/pico_cheats.o
 endif
 $(BUILDDIR)/emu/gba/pico_cheats.o:      CFLAGS += -Os
 # playing together over Bluetooth, the flow every theme shares (the consoles with the link)
-ifneq ($(filter yes,$(KONKR_KPA) $(KONKR_BLOCK)),)
+ifneq ($(filter yes,$(KONKR_KPA)),)
 OBJS += emu/gba/pico_link_ui.o
 ifneq ($(PURE_ADVANCE),yes)
 OBJS += emu/gba/pico_scrape.o	# box art from ScreenScraper

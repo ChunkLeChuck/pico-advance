@@ -1,6 +1,6 @@
 # ra-pico
 
-RetroAchievements for GammaOS Pico (Konkr Pocket Block and Konkr Pocket Advance): RetroAchievements'
+RetroAchievements for GammaOS Pico (Konkr Pocket Advance): RetroAchievements'
 own library, rcheevos, built as a blob the LK loads from the card into its slot (0xBE600000, 4 MiB,
 after the Wi-Fi memory) and drives through the export table in `pico/ra_core_abi.h`.
 
@@ -19,7 +19,7 @@ to the LK to keep on the card, and the LK sends them later with the time they ha
   `LICENSE` there; its own MD5 in `src/rhash/md5.c`). The blob is built from a copy in `out/` with
   the patch in `patches/` applied: `0001-memref-pool-index.patch` indexes the pools a set's memory
   references are looked up in, so a big set over pointer chains loads in a fraction of the time
-  (Pokemon LeafGreen's on the Konkr Pocket Block: 4.7 s to 0.4 s), the same set to the byte.
+  (Pokemon LeafGreen's: 4.7 s to 0.4 s), the same set to the byte.
 - libretro-common's `libretro.h` (MIT), which rcheevos' `rc_libretro` reads the cores' memory maps
   with, from the Armulators app's `deps/` in `cores/armNES-pico` (see `sources.sh`).
 - newlib (the C library of the arm-none-eabi toolchain).

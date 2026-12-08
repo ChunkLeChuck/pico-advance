@@ -23,7 +23,7 @@
 #include "pico_smp.h"
 
 /* The SMP shared buffers live in the 1 MB of DRAM right after the LK's own 9 MB (0x4CD00000, a
- * free memory block on both consoles, inside the LK's section mapping, used by nothing else), NOT
+ * free memory block, inside the LK's section mapping, used by nothing else), NOT
  * in the LK's BSS: the LK has only ~0.5 MB of heap above _end and these 4 KB aligned buffers would
  * eat it and stop it booting. Not the emulator scratch at 0x4E000000 either: closing or starting a
  * game writes over that. cpu0 and the workers both reach them by physical address. */
@@ -55,44 +55,21 @@ extern signed int pwrap_write(unsigned int adr, unsigned int wdata);
 extern void udelay(unsigned long usec);
 static unsigned rd32(unsigned a);
 
-/* The big cluster's clock and supply, per console.
+/* The big cluster's clock and supply.
  *
  * Clock: the cluster's own PLL in APMIXED, f = 26 MHz * PCW / 2^14 / 2^POSDIV (CON1: PCW bits
  * 21..0, POSDIV bits 26..24, bit 31 latches a new PCW).
  * Supply: a PMIC buck whose target code is written and whose present code is read back; the
  * cluster's memory supply follows the buck by itself (the PMIC's tracking, on at boot, 100 mV
- * above). The tables are the consoles' own stock levels (the Pocket Advance's from its kernel, the
- * Pocket Block's from its device tree): nothing here goes above the stock top level or below the
- * level the console booted at.
+ * above). The table is the console's own stock levels (from the Pocket Advance's kernel): nothing
+ * here goes above the stock top level or below the level the console booted at.
  *
- *                      Pocket Advance (MT6785 + MT6359)     Pocket Block (MT6768 + MT6358)
- *   PLL CON1           0x1000C214                           0x1000C20C
- *   buck               VPROC1: set 0x172e, now 0x1726       VPROC11: set 0x13a6, now 0x139e
- *   buck voltage       0.4 V + code * 6.25 mV               0.5 V + code * 6.25 mV
- *   memory supply now  0x1e8e bits 14..8 (0.5 V base)       0x1b60 bits 14..8 (0.5 V base)
- * (the little cluster and the bus are on the other buck, VPROC2 / VPROC12: never touched here) */
-#if defined(KONKR_BLOCK)
-#define BIG_PLL_CON1   0x1000C20Cu
-#define BIG_VPROC_SET  0x13a6u
-#define BIG_VPROC_NOW  0x139eu
-#define BIG_VSRAM_NOW  0x1b60u
-#define BIG_VBASE_MV   500u
-#define BIG_CODE_MAX   94u
-#define BIG_CODE_FLOOR 48u        /* 0.8 V, as the preloader leaves the buck */
-/* The Block's own clock code for the boot core (block_pico.c) sets both CPU bucks alike. The big
- * cluster's buck therefore carries the higher of the two wishes: what the boot core's clock asks
- * for (read from the other buck) and what the big core's clock needs (g_pico_big_rail_code, which
- * block_pico.c honours when it moves the bucks). */
-#define BIG_PEER_NOW   0x141eu
-#define BIG_MHZ_MAX    2000u
-#define BIG_MENU_FIRST 4          /* the menu offers the levels from 1532 MHz up */
-/* the divider after the PLL: by one from this clock up, by two below (the PLL's own range) */
-#define BIG_POSDIV_FOR(mhz) ((mhz) >= 1600u ? 0u : 1u)
-static const struct { unsigned short mhz; unsigned char code; } k_big_opp[] = {
-	{ 1176, 48 }, { 1295, 55 }, { 1354, 59 }, { 1443, 64 }, { 1532, 69 }, { 1621, 75 },
-	{ 1710, 80 }, { 1800, 85 }, { 1850, 88 }, { 1900, 90 }, { 1950, 92 }, { 2000, 94 },
-};
-#else
+ *                      Pocket Advance (MT6785 + MT6359)
+ *   PLL CON1           0x1000C214
+ *   buck               VPROC1: set 0x172e, now 0x1726
+ *   buck voltage       0.4 V + code * 6.25 mV
+ *   memory supply now  0x1e8e bits 14..8 (0.5 V base)
+ * (the little cluster and the bus are on the other buck, VPROC2: never touched here) */
 #define BIG_PLL_CON1   0x1000C214u
 #define BIG_VPROC_SET  0x172eu
 #define BIG_VPROC_NOW  0x1726u
@@ -106,7 +83,6 @@ static const struct { unsigned short mhz; unsigned char code; } k_big_opp[] = {
 	{ 1169, 64 }, { 1308, 71 }, { 1419, 76 }, { 1530, 82 }, { 1670, 89 }, { 1733, 93 },
 	{ 1796, 98 }, { 1860, 102 }, { 1923, 106 }, { 1986, 111 }, { 2050, 115 },
 };
-#endif
 volatile unsigned g_pico_big_rail_code;   /* the code the big core's clock needs now; 0 = no wish */
 
 static unsigned pico_big_get_mhz(void)
@@ -122,14 +98,6 @@ static void pico_big_set_mhz(unsigned mhz)
 	unsigned long long pcw;
 	if (mhz < 400u) mhz = 400u;
 	if (mhz > BIG_MHZ_MAX) mhz = BIG_MHZ_MAX;
-#ifdef BIG_POSDIV_FOR
-	want = BIG_POSDIV_FOR(mhz);
-	if (want > posdiv) {            /* a larger divider first: the clock only ever steps down on the way */
-		c = (c & ~0x87000000u) | (want << 24);
-		*con1 = c; udelay(20);
-		posdiv = want;
-	}
-#endif
 	pcw = ((unsigned long long)mhz * 1000000ull) << 14; pcw <<= want; pcw /= 26000000ull;
 	if (pcw > 0x3FFFFFu) pcw = 0x3FFFFFu;
 	c = (c & ~0x003FFFFFu & ~0x80000000u) | (unsigned)pcw;
@@ -151,9 +119,6 @@ static void pico_big_set_code(unsigned code)
 	if (code < BIG_CODE_FLOOR) code = BIG_CODE_FLOOR;
 	if (code > BIG_CODE_MAX) code = BIG_CODE_MAX;
 	g_pico_big_rail_code = code;
-#ifdef BIG_PEER_NOW
-	{ unsigned peer = 0; pwrap_read(BIG_PEER_NOW, &peer); peer &= 0x7Fu; if (code < peer) code = peer; }
-#endif
 	pwrap_read(BIG_VPROC_SET, &cur);
 	pwrap_write(BIG_VPROC_SET, (cur & ~0x7Fu) | code);
 	/* the buck slews about 10 mV per microsecond up, slower down; the memory supply follows it */
@@ -230,11 +195,7 @@ static unsigned smc4(unsigned fid, unsigned a1, unsigned a2, unsigned a3)
 
 /* Marks that outlive a restart: the tail of the SRAM the RAM console sits in (device memory in
  * the LK's map, so nothing is cached). */
-#if defined(KONKR_BLOCK)
-#define SMP_SRAM 0x0010EF00u   /* Block: RAM console SRAM 0x0010EA00 + 0x540, its last 64 bytes */
-#else
 #define SMP_SRAM 0x0011D7C0u   /* KPA: RAM console SRAM 0x0011D000 + 0x800, its last 64 bytes */
-#endif
 #define BC ((volatile unsigned *)SMP_SRAM)
 static void bc_map(void) { }
 static void bc_set(unsigned v) { BC[0] = v; }

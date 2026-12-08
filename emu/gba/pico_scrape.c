@@ -1,7 +1,7 @@
 /*
  * pico_scrape.c - see pico_scrape.h. Only on the consoles with Wi-Fi.
  */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 #include <string.h>
 #include <stdlib.h>          /* strtoul */
 #include <lib/zlib.h>        /* crc32: a dump without its header */

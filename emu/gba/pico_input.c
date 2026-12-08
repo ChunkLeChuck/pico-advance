@@ -24,20 +24,7 @@ static const char *trw(const char *en) { return tr ? tr(en) : en; }
 enum { LN_GPIO, LN_KEY };	/* a GPIO (active low), or a key of the MediaTek keypad / PMIC */
 struct pi_line { unsigned char kind, n; };
 
-#if defined(KONKR_BLOCK)
-/* the gamepad node's fifteen (MODE among them) and the gpio-keys node's four, then the keypad's
- * volume keys (the PMIC home key line, matrix key 0) */
-static const struct pi_line k_lines[] = {
-	{ LN_GPIO, 25 }, { LN_GPIO, 27 }, { LN_GPIO, 28 }, { LN_GPIO, 26 },	/* up down left right */
-	{ LN_GPIO, 4 }, { LN_GPIO, 5 }, { LN_GPIO, 3 }, { LN_GPIO, 6 },		/* A B X Y */
-	{ LN_GPIO, 14 }, { LN_GPIO, 10 }, { LN_GPIO, 15 }, { LN_GPIO, 9 },	/* L1 R1 L2 R2 */
-	{ LN_GPIO, 7 }, { LN_GPIO, 24 }, { LN_GPIO, 22 },			/* START SELECT, the side key (menu) */
-	{ LN_GPIO, 17 }, { LN_GPIO, 21 }, { LN_GPIO, 19 }, { LN_GPIO, 16 },	/* MODE, side key 2, back, volume down */
-	{ LN_KEY, 0x11 }, { LN_KEY, 0x00 },
-};
-static const char *const k_pb_name[PB_EXTRA] = { "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
-	"L1", "R1", "L2", "R2", "START", "SELECT", "Menu" };
-#elif defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 /* the gpio-keys node: the caps' X is GPIO 84, Y 85 (the labels in the device tree); L2 and R2 are
  * the lines it calls the stick clicks. Then its other lines (key_rc, key_lc, "KEY_=") and the
  * keypad's two keys. */
@@ -113,8 +100,8 @@ void pico_input_init(void)
 		mt_set_gpio_pull_enable(p, 1);
 		mt_set_gpio_pull_select(p, 1);
 	}
-	{	/* the lines rise through a debounce capacitor each (over 1 ms on the Block): a read
-		 * before then would see every button pressed */
+	{	/* a line can rise through a debounce capacitor (over 1 ms): a read before then would
+		 * see every button pressed */
 		unsigned int t0 = gpt4_get_current_tick();
 		while (gpt4_get_current_tick() - t0 < 13000u * 5u) ;
 	}

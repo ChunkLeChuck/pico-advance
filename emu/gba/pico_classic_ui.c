@@ -24,9 +24,6 @@ extern unsigned int gba_menu_theme(void);
 #elif defined(KONKR_KPA)
 #define KIT_PA   0x54258000u      /* the Current theme's in-game pack and panel background otherwise */
 #define KIT_MAX  0x001E8000u      /* up to the live layer's second buffer (0x54440000) */
-#elif defined(KONKR_BLOCK)
-#define KIT_PA   0x552B0000u
-#define KIT_MAX  0x00310000u      /* ends 0x555C0000, below the frozen frame */
 #endif
 
 #define KIT_MAGIC   0x4B494743u   /* "CGIK" */

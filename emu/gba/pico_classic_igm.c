@@ -39,7 +39,7 @@ extern volatile int g_dbg_key, g_dbg_key_hold;
 extern volatile unsigned int g_dbg_cigm_us[6];   /* oem diag: what a paint costs */
 
 /* ==== the menu =================================================================================== */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK) || defined(KIT_PA)
+#if defined(KONKR_KPA) || defined(KIT_PA)
 
 #define ROWS     96               /* rows in a page, at most (a core's own options) */
 #define FIGS     16               /* figure rows (battery, refresh) kept a second */
@@ -76,7 +76,7 @@ static int row_head(int page, int item)
 /* the Achievements tab: any game of a system RetroAchievements knows (the account and settings,
  * then the game's set when it loaded) */
 static int ra_on(void) { return pico_ra_igm_page && pico_ra_igm_page(); }
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 #include "pico_ra.h"
 #include "pico_clock.h"
 extern int pico_ui_ticker_shift(int excess, float speed, float t);

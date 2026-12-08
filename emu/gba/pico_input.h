@@ -3,7 +3,7 @@
  * buttons, the hotkeys, and the in-game menu's Controls page.
  *
  * Every key line the board has is read, the ones no core used before included (the Konkr Pocket
- * Block's MODE, second side key, back and volume keys, the Konkr Pocket Advance's spare lines): a
+ * Advance's spare lines): a
  * line with no button behind it never reads pressed. The player gives a button its job by pressing
  * it on the Controls page, so the spare ones need no names.
  *

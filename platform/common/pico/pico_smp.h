@@ -71,12 +71,8 @@ void pico_smp_before_reset(void);
 /* The reset-proof mark page (the tail of the RAM console SRAM), 16 words. Words 12..15 are the GBA
  * frontend's and guest's breadcrumbs: 12 frontend stage, 13 frames asked, 14 last wait (us),
  * 15 frames the guest finished. Read with `oem smp:bc` after a restart. */
-#if defined(KONKR_BLOCK)
-#define PICO_SMP_SRAM 0x0010EF00u
-#else
 #define PICO_SMP_SRAM 0x0011D7C0u
-#endif
-/* The free megabyte of DRAM after the LK's own nine (0x4CD00000, the same on both Konkr consoles):
+/* The free megabyte of DRAM after the LK's own nine (0x4CD00000):
  *   +0x00000  76.8 KB  the GBA intro's recoloured frame (gba_driver.c)
  *   ...                the guest's stack, growing down from +0xC0000
  *   +0xC0000           the shared block, the guest's tables, the workers' buffers (pico_smp.c) */

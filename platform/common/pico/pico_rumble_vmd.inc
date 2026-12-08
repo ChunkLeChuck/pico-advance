@@ -1,8 +1,7 @@
 /*
- * pico_rumble_vmd.inc - a VCARE VMD5xx vibration driver (VMD501A on the Konkr Pocket Advance,
- * VMD5xx on the Konkr Pocket Block), for rumble cartridges (WarioWare: Twisted!, Drill Dozer, the
- * Game Boy Color's MBC5 rumble carts). Included by each console's rumble file, which defines
- * first:
+ * pico_rumble_vmd.inc - a VCARE VMD5xx vibration driver (VMD501A on the Konkr Pocket Advance), for
+ * rumble cartridges (WarioWare: Twisted!, Drill Dozer, the Game Boy Color's MBC5 rumble carts).
+ * Included by the console's rumble file (platform/mt6785/ayaneo_rumble.c), which defines first:
  *   VIB_ADDR, VIB_PIN          the chip's I2C address and the motor control pin (with the 0x80000000 flag)
  *   VIB_REG_*, VIB_SETTLE      the registers and the wait after the reset write
  *   VIB_DRIVE_BYTES            the nine drive bytes the chip gets after the reset (register 0x03,

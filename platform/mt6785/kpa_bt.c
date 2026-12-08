@@ -1,7 +1,7 @@
 /*
  * kpa_bt.c - Bluetooth on the Konkr Pocket Advance: the MT6785's connectivity subsystem
- * (CONNSYS), the same family as the Konkr Pocket Block's, brought up from the bootloader for
- * GammaOS Pico's console to console link (local netplay, file transfer).
+ * (CONNSYS), brought up from the bootloader for GammaOS Pico's console to console link (local
+ * netplay, file transfer).
  *
  * This file holds the console's part: the MT6359 supplies (VCN18, VCN33_1 at 3.3 V for the
  * radio, VCN33_2 at 2.8 V), the analog die interface pins, the clocks, the power domain and the
@@ -306,7 +306,7 @@ static int pico_bt_plat_start(void)
 
 #include "../common/pico/pico_bt.inc"
 #define PICO_WIFI_FW_RAM	"WIFI_RAM_CODE_soc1_0_2a_1.bin"
-#define PICO_WIFI_RXD_LEN	20		/* this CONNSYS's receive descriptor (the Block's is 16) */
+#define PICO_WIFI_RXD_LEN	20		/* this CONNSYS's receive descriptor */
 #define PICO_WIFI_HT_5GHZ	0		/* HT on 5 GHz passes no data here yet: legacy rates there */
 #include "../common/pico/pico_wifi.inc"
 

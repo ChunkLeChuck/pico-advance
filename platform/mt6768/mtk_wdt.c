@@ -277,23 +277,6 @@ const char *mtk_wdt_get_last_stage(void)
 	return "rst from: unknown";
 }
 
-/* The reboot reason the kernel's reboot-mode driver leaves in bits 3:0 of NONRST_REG2 (the
- * toprgu reboot-mode node: 1 charger, 2 recovery, 3 bootloader, 4 dm-verity corrupt, 5 kpoc,
- * 6 ddr reserve, 7 meta, 8 rpmbpk). Read once and cleared there, as the stock LK does, so a
- * request is used by the boot that follows it and by no later one. 0 when none was left. */
-unsigned int mtk_wdt_reboot_mode(void)
-{
-	static unsigned int mode = 0xffu;
-	unsigned int reg;
-
-	if (mode == 0xffu) {
-		reg = DRV_Reg32(MTK_WDT_NONRST_REG2);
-		mode = reg & 0xfu;
-		DRV_WriteReg32(MTK_WDT_NONRST_REG2, reg & ~0xfu);
-	}
-	return mode;
-}
-
 static void mtk_wdt_mark_stage(unsigned int stage)
 {
 	unsigned int reg = DRV_Reg32(MTK_WDT_NONRST_REG2);
@@ -393,14 +376,6 @@ void mtk_wdt_init(void)
 #endif
 }
 
-/* Watchdog on, in reset mode (no interrupt first), timing out after `seconds` without a kick. */
-void mtk_wdt_arm(unsigned int seconds)
-{
-	mtk_wdt_set_time_out_value(seconds);
-	mtk_wdt_mode_config(FALSE, FALSE, TRUE, FALSE, TRUE);
-	mtk_wdt_restart();
-}
-
 BOOL mtk_is_rgu_trigger_reset(void)
 {
 	if (is_rgu_trigger_rst)
@@ -432,14 +407,6 @@ int mtk_wdt_boot_check(void)
 void mtk_arch_reset(char mode)
 {
 	WDTLOG("mtk_arch_reset\n");
-	{ extern void pico_smp_before_reset(void); pico_smp_before_reset(); }   /* other cores off first */
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_flush(void);
-		dprintf(CRITICAL, "[TRACE] mtk_arch_reset(%d) called from %p\n", mode, __builtin_return_address(0));
-		boot_trace_flush();	/* the log and its flags reach DRAM before the reset */
-	}
-#endif
 
 	mtk_wdt_reset(mode);
 

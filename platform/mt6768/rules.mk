@@ -300,7 +300,6 @@ OBJS += \
 	$(LOCAL_DIR)/ddp_manager.o\
 	$(LOCAL_DIR)/ddp_path.o\
 	$(LOCAL_DIR)/ddp_ovl.o\
-	$(LOCAL_DIR)/ddp_rsz.o\
 	$(LOCAL_DIR)/ddp_rdma.o\
 	$(LOCAL_DIR)/ddp_misc.o\
 	$(LOCAL_DIR)/ddp_info.o\
@@ -318,6 +317,7 @@ OBJS += \
 	$(LOCAL_DIR)/aee_platform_debug.o\
 	$(LOCAL_DIR)/mt_dramc_memtest.o\
 	$(LOCAL_DIR)/../common/emi/emi_mpu_v1.o\
+	$(LOCAL_DIR)/../common/emi/emi_info_v1.o\
 	$(LOCAL_DIR)/pll.o \
 	$(LOCAL_DIR)/spm_md_mtcmos.o \
 	$(LOCAL_DIR)/md1_off.o \
@@ -478,8 +478,7 @@ OBJS +=$(LOCAL_DIR)/dummy_ap.o
 DEFINES += DUMMY_AP_MODE
 endif
 
-# a board without a modem (a WiFi only MT8786) sets LK_LD_MD_SUPPORT := no
-LK_LD_MD_SUPPORT ?= yes
+LK_LD_MD_SUPPORT := yes
 ifeq ($(LK_LD_MD_SUPPORT), yes)
 	INCLUDES += -I$(LOCAL_DIR)/../common/md
 	OBJS +=$(LOCAL_DIR)/ccci_lk_load_img_plat.o
@@ -565,75 +564,3 @@ endif
 CFG_LOG_STORE_SUPPORT := yes
 
 -include $(LOCAL_DIR)/../../../../../../internal/bootloader/lk/rsc/rules.mk
-
-# Android 12 preloaders (EMI boot tag with the DRAM tables) and kernels (/dramc, /emicen, /emimpu,
-# /emiisu); older ones keep the /emi properties.
-ifeq ($(EMI_TAG_V2),yes)
-DEFINES += EMI_TAG_V2
-OBJS += $(LOCAL_DIR)/../common/emi/emi_dt.o
-else
-OBJS += $(LOCAL_DIR)/../common/emi/emi_info_v1.o
-endif
-
-# Bring-up trace without a serial console (platform/common/boot_trace.c).
-ifeq ($(BOOT_TRACE),yes)
-DEFINES += BOOT_TRACE
-OBJS += $(LOCAL_DIR)/../common/boot_trace.o
-endif
-
-# Bring-up checkpoints on the Konkr Block's RGB LED (platform/mt6768/block_led_diag.c).
-ifeq ($(BLOCK_LED_DIAG),yes)
-DEFINES += BLOCK_LED_DIAG
-OBJS += $(LOCAL_DIR)/block_led_diag.o
-endif
-
-# The security configuration read by our own code, never written (platform/common/seccfg_ro.c),
-# in place of the prebuilt library's seccfg code.
-ifeq ($(SECCFG_READ_ONLY),yes)
-DEFINES += SECCFG_READ_ONLY
-OBJS += $(LOCAL_DIR)/../common/seccfg_ro.o
-endif
-
-# The LK does not check its own images and does not set up the prebuilt security library.
-ifeq ($(SKIP_LK_IMAGE_AUTH),yes)
-DEFINES += SKIP_LK_IMAGE_AUTH
-endif
-
-# Null pointer dereferences become reported data aborts (platform.c, mmu_initial_mappings).
-ifeq ($(NULL_PAGE_GUARD),yes)
-DEFINES += NULL_PAGE_GUARD
-endif
-
-# The Konkr Block: what its stock LK hands the kernel and this tree did not (atag,masp from
-# ROM_INFO v2, /chosen and /bootprof properties).
-ifeq ($(KONKR_BLOCK),yes)
-OBJS += $(LOCAL_DIR)/block_fdt_parity.o
-endif
-
-# GammaOS Pico on the Konkr Block: the shared emulator, menu and SD card objects (emu/pico.mk),
-# the board-neutral platform helpers (platform/common/pico) and the Block's own hardware code.
-ifeq ($(AYANEO_GBA_SD),yes)
-OBJS += \
-	platform/common/pico/ayaneo_blackbox.o \
-	platform/common/pico/ayaneo_meminfo.o \
-	platform/common/pico/ayaneo_rewind.o \
-	platform/common/pico/ayaneo_rot_neon.o \
-	platform/common/pico/ayaneo_volume_input.o \
-	$(LOCAL_DIR)/block_accel.o \
-	$(LOCAL_DIR)/block_audio.o \
-	$(LOCAL_DIR)/block_bt.o \
-	platform/common/pico/pico_xfer.o \
-	platform/common/pico/pico_netplay.o \
-	platform/common/pico/pico_smp.o \
-	platform/common/pico/pico_smp_asm.o \
-	platform/common/pico/pico_crypto.o \
-	platform/common/pico/pico_random.o \
-	platform/common/pico/pico_net.o \
-	platform/common/pico/pico_tls.o \
-	platform/common/pico/pico_pki.o \
-	$(LOCAL_DIR)/block_gauge.o \
-	$(LOCAL_DIR)/block_pico.o \
-	$(LOCAL_DIR)/block_rumble.o
-$(BUILDDIR)/platform/common/pico/ayaneo_rot_neon.o: CFLAGS += -O2 -mfpu=neon -mfloat-abi=softfp
-include emu/pico.mk
-endif

@@ -100,20 +100,7 @@ void boot_mode_select(void)
 	//  int forbid_mode;
 	/*We put conditions here to filer some cases that can not do key detection*/
 	extern int kedump_mini(void) __attribute__((weak));
-#ifdef BOOT_TRACE
-	/* A trace build leaves the kernel's exception data alone: the crash dump maps pstore
-	 * cacheable, rewrites it and resets the board once more, and then the kernel log the trace
-	 * tools read back (oem pstore) is no longer what the kernel left. The RAM console layout is
-	 * still set up (the dump path is where that happens): the kernel's mboot_params writes its
-	 * part at off_linux, and a value left from the preloader puts it past the end of the SRAM. */
-	{
-		extern void ram_console_init(void);
-		ram_console_init();
-	}
-	if (0) {
-#else
 	if (kedump_mini) {
-#endif
 		if (kedump_mini()) {
 			mrdump_check();
 			if (g_boot_mode == FASTBOOT)
@@ -131,21 +118,6 @@ void boot_mode_select(void)
 	if (meta_detection()) {
 		return;
 	}
-
-#ifdef KONKR_BLOCK
-	{	/* The Block's kernel asks for fastboot (reboot bootloader) through the reboot-mode
-		 * register in the watchdog block, not the RTC bit checked below. */
-		extern unsigned int mtk_wdt_reboot_mode(void);
-		unsigned int mode = mtk_wdt_reboot_mode();
-
-		dprintf(CRITICAL, "[BOOT] reboot mode %u\n", mode);
-		if (mode == 3u) {
-			dprintf(CRITICAL, "[FASTBOOT] reboot to boot loader\n");
-			g_boot_mode = FASTBOOT;
-			return;
-		}
-	}
-#endif
 
 #if defined (HAVE_LK_TEXT_MENU)
 	/*Check RTC to know if system want to reboot to Fastboot*/

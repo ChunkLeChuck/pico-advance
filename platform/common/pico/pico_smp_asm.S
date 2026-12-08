@@ -15,23 +15,14 @@
 #include <asm.h>
 
 /* The parameter and mark page the workers use: the tail of the SRAM the RAM console sits in.
- * Konkr Pocket Advance 0x0011D7C0, Konkr Pocket Block 0x0010EF00 (pico_smp.c: SMP_SRAM). The
- * workers are stored as words, so their first two instructions (x7 or r7 = the page) are here. */
-#if defined(KONKR_BLOCK)
-#define SMP_A64_MOVZ_X7 0xd29de007	/* movz x7, #0xef00 */
-#define SMP_A64_MOVK_X7 0xf2a00207	/* movk x7, #0x10, lsl #16 */
-#define SMP_A64_MOVZ_X20 0xd29de014
-#define SMP_A64_MOVK_X20 0xf2a00214
-#define SMP_A32_MOVW_R7 0xe30e7f00	/* movw r7, #0xef00 */
-#define SMP_A32_MOVT_R7 0xe3407010	/* movt r7, #0x10 */
-#else
+ * 0x0011D7C0 (pico_smp.c: SMP_SRAM). The workers are stored as words, so their first two
+ * instructions (x7 or r7 = the page) are here. */
 #define SMP_A64_MOVZ_X7 0xd29af807	/* movz x7, #0xd7c0 */
 #define SMP_A64_MOVK_X7 0xf2a00227	/* movk x7, #0x11, lsl #16 */
 #define SMP_A64_MOVZ_X20 0xd29af814
 #define SMP_A64_MOVK_X20 0xf2a00234
 #define SMP_A32_MOVW_R7 0xe30d77c0	/* movw r7, #0xd7c0 */
 #define SMP_A32_MOVT_R7 0xe3407011	/* movt r7, #0x11 */
-#endif
 
 	.arch	armv7-a
 	.arch_extension virt

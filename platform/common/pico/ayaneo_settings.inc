@@ -5,9 +5,9 @@
  * (/gammaos/settings.bin, through ayaneo_settings_serialize and _deserialize); a build without the
  * card flow keeps it in boot_b.
  *
- * Board neutral, and included as text by each board's audio file (platform/mt6785/ayaneo_audio.c,
- * platform/mt6768/block_audio.c) where it has always sat, so the board's audio code reads the
- * volume (s_gbc_vol) and the boot chime mute (s_mute_bios) as the statics of its own file. The
+ * Included as text by the board's audio file (platform/mt6785/ayaneo_audio.c) where it has always
+ * sat, so the board's audio code reads the volume (s_gbc_vol) and the boot chime mute
+ * (s_mute_bios) as the statics of its own file. The
  * including file provides AYANEO_AUDIO_PART and AYANEO_AUDIO_VOLUME, <part_interface.h>,
  * <string.h> and arch_clean_cache_range; the hardware is reached through the display hooks
  * (ayaneo_apply_backlight, disp_pwm_strobe_mode, the overdrive setters).
@@ -28,19 +28,11 @@
  * old place is still read once if the new one is empty (AYANEO_SET_OFF_OLD). */
 #define AYANEO_SET_OFF		0x01FFF000u
 #define AYANEO_SET_OFF_OLD	0x020FF000u
-#elif defined(KONKR_BLOCK)
-/* The Konkr Pocket Block's boot_b is 32 MB as well (vendor_boot_b follows it): the last 4 KB, as on
- * the Konkr; there is no older place to read */
-#define AYANEO_SET_OFF		0x01FFF000u
 #else
 #define AYANEO_SET_OFF		0x020FF000u	/* ~33 MB into boot_b, after the snes blob */
 #endif
 #define AYANEO_SET_MAGIC	0x54455341u	/* "ASET" LE */
 #define AYANEO_SET_VER		10u	/* v10: software-overdrive strength (b+24 bits 19-22); ver<10 migrates to k=3 default */
-#if defined(KONKR_BLOCK)
-#define BLOCK_DEFAULTS_CLOCK	0xB1u	/* b[187]: the Block's 1800 MHz and run-ahead defaults are in */
-#define BLOCK_DEFAULTS_MARK	0xB2u	/* b[187]: those and the BIOS intro off are in */
-#endif
 #define AYANEO_BL_MIN		16		/* keep the panel visible (never 0) */
 #define AYANEO_BL_MAX		255		/* mt65xx LCD level is 0-255 */
 #define AYANEO_BL_STEP		8		/* fine granularity (~30 steps) */
@@ -68,11 +60,7 @@ extern volatile int g_gba_aspect, g_gbc_aspect;
 static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, 0 GBA SP AGS-101, 1 GBA AGB-001 (emu/gba/pa_cc.c); else colour correction on/off */
 static volatile int s_ghosting = 0;		/* pure-advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194] */
 static volatile int s_dark_filter = 0;		/* 0-5 dark filter level */
-#if defined(KONKR_BLOCK)
-static volatile int s_skip_gba_intro = 1;	/* skip the GBA BIOS boot-logo intro (SD flow); the Block skips it by default */
-#else
 static volatile int s_skip_gba_intro = 0;	/* skip the GBA BIOS boot-logo intro (SD flow) */
-#endif
 static volatile int s_mute_bios = 0;		/* mute the LK boot chime (boot_audio_lk) */
 static volatile int s_mute_menu = 0;		/* mute the SNES menu music + SFX */
 static volatile int s_show_fps = 0;		/* in-game frame rate badge (every core) */
@@ -165,8 +153,8 @@ int  ayaneo_get_resume_on_open(void)   { return s_resume_on_open; }
 void ayaneo_set_resume_on_open(int v)  { s_resume_on_open = v ? 1 : 0; }
 /* BIOS Intro on Resume: the game Resume on Power On brings back comes after the BIOS intro, fading
  * in from the colour the intro ends on (unless Skip BIOS Intro) */
-#if defined(KONKR_BLOCK) || defined(PURE_ADVANCE)
-static int  s_intro_on_resume = 0;   /* the Block and pure-advance resume straight into the game by default */
+#if defined(PURE_ADVANCE)
+static int  s_intro_on_resume = 0;   /* pure-advance resumes straight into the game by default */
 #else
 static int  s_intro_on_resume = 1;
 #endif
@@ -310,20 +298,8 @@ static void resume_fields_write(unsigned char *b)
 		b[198 + i * 4] = s_scale[i].cw;
 		b[199 + i * 4] = s_scale[i].ch;
 	}
-#if defined(KONKR_BLOCK)
-	b[187] = BLOCK_DEFAULTS_MARK;                  /* the Block's defaults are in (block_defaults_read) */
-#endif
 }
-#if defined(KONKR_BLOCK)
-/* The Konkr Pocket Block runs every core at 1800 MHz by default (its rail is raised to the
- * table's voltage for it), with one frame of run-ahead. A card written before that default
- * carries the older choices, so they are moved over once: b[187] says it has been done, and
- * whatever is chosen afterwards stays. */
-static unsigned char s_cpu_manual[5] = { 7, 7, 7, 7, 7 };   /* manual CPU clock per core (GBA, GBC, SNES, Genesis, NES), grid index + 1, 0 = automatic; 1800 on a new card */
-static void block_defaults_read(const unsigned char *b, int len);
-#else
 static unsigned char s_cpu_manual[5] = { 5, 5, 5, 5, 5 };   /* manual CPU clock per core (GBA, GBC, SNES, Genesis, NES), grid index + 1, 0 = automatic; 1400 (reads 1399) on a new card */
-#endif
 static void resume_fields_read(const unsigned char *b, int len)
 {
 	unsigned i;
@@ -358,9 +334,6 @@ static void resume_fields_read(const unsigned char *b, int len)
 			s_scale[k].cw = q[2] > 99u ? 0 : q[2]; s_scale[k].ch = q[3] > 99u ? 0 : q[3];
 		}
 	}
-#if defined(KONKR_BLOCK)
-	block_defaults_read(b, len);
-#endif
 	if (len < 172) return;
 	{ unsigned int r = rd32(b + 64); if (r == 1u || r == 2u) s_resume_on_boot = (r == 2u); }
 	if (rd32(b + 68) == AYANEO_RESUME_MAGIC) {
@@ -462,22 +435,6 @@ void ayaneo_set_show_fps(int v)     { extern volatile int g_show_fps; s_show_fps
 void ayaneo_set_mute_menu(int v)    { s_mute_menu = v ? 1 : 0; }
 int ayaneo_get_preempt_frames(void)   { return s_preempt_frames; }
 void ayaneo_set_preempt_frames(int v) { s_preempt_frames = (v < 0) ? 0 : (v > 3 ? 3 : v); }
-#if defined(KONKR_BLOCK)
-/* a card from before the Block's defaults gets each of them once, in the order they came: 1800 MHz
- * on every core and one frame of run-ahead, then no BIOS intro on power on or before a resumed game */
-static void block_defaults_read(const unsigned char *b, int len)
-{
-	unsigned char mark = len >= 188 ? b[187] : 0;
-	if (mark == BLOCK_DEFAULTS_MARK)
-		return;
-	if (mark != BLOCK_DEFAULTS_CLOCK) {
-		s_cpu_manual[0] = s_cpu_manual[1] = s_cpu_manual[2] = s_cpu_manual[3] = s_cpu_manual[4] = 7;
-		ayaneo_set_preempt_frames(1);
-	}
-	s_skip_gba_intro = 1;
-	s_intro_on_resume = 0;
-}
-#endif
 unsigned ayaneo_get_snes_opts(void)   { return s_snes_opts; }
 void ayaneo_set_snes_opts(unsigned v) { s_snes_opts = v; }
 int  ayaneo_get_snes_slot(void)       { return s_snes_slot; }

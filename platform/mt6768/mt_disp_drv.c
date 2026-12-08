@@ -29,7 +29,6 @@
 * MEDIATEK FOR SUCH MEDIATEK SOFTWARE AT ISSUE.
 */
 
-#include <led_stage.h>
 #include <string.h>
 #include <stdlib.h>
 #include <video_fb.h>
@@ -46,10 +45,6 @@
 #include "memory_layout.h"
 #include <platform/boot_mode.h>
 #include <pal_log.h>
-#if defined(AYANEO_GBA_SD)
-/* GammaOS Pico's display code, shared with the MT6785 boards (platform/common/pico) */
-#include "../common/pico/pico_disp_head.inc"
-#endif
 
 //#define DFO_DISP
 #define FB_LAYER            0
@@ -77,9 +72,6 @@ extern void disp_log_enable(int enable);
 extern void dbi_log_enable(int enable);
 extern void * memset(void *,int,unsigned int);
 extern void arch_clean_cache_range(addr_t start, size_t len);
-#if defined(AYANEO_GBA_SD)
-#include "../common/pico/pico_disp_cache.inc"
-#endif
 extern UINT32 memory_size(void);
 
 UINT32 mt_disp_get_vram_size(void)
@@ -317,7 +309,6 @@ void mt_disp_init(void *lcdbase)
 	if (round_corner == NULL)
 		return;
 #endif
-	LED_MARK(1);	/* red: mt_disp_init */
 	/// fb base pa and va
 	fb_addr_pa_k = arm_mmu_va2pa((unsigned int)lcdbase);
 
@@ -338,13 +329,6 @@ void mt_disp_init(void *lcdbase)
 		assert(0);
 	}
 
-	LED_MARK(2);	/* green: logo buffer reserved */
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_save_now(const char *milestone);
-		boot_trace_save_now("logo reserved");
-	}
-#endif
 	// va;
 	logo_db_addr = logo_db_addr_pa;
 
@@ -548,10 +532,6 @@ void mt_disp_update(UINT32 x, UINT32 y, UINT32 width, UINT32 height)
 #endif
 }
 
-#if defined(AYANEO_GBA_SD)
-#include "../common/pico/pico_disp.inc"
-#endif
-
 static void mt_disp_adjusting_hardware_addr(void)
 {
 	dprintf(CRITICAL,"mt_disp_adjusting_hardware_addr fb_offset_logo = %d fb_size=%d\n",fb_offset_logo,fb_size);
@@ -658,7 +638,3 @@ void video_set_lut(unsigned int index,  /* color number */
 }
 
 #endif  // CONFIG_CFB_CONSOLE
-
-#if defined(AYANEO_GBA_SD)
-#include "../common/pico/pico_disp_tail.inc"
-#endif

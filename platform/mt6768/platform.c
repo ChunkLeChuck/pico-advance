@@ -29,10 +29,6 @@
 * MEDIATEK FOR SUCH MEDIATEK SOFTWARE AT ISSUE.
 */
 
-#ifdef EMI_TAG_V2
-#include <led_stage.h>
-#include <emi/emi_dt.h>
-#endif
 #include <debug.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,18 +148,6 @@ extern void mt_pll_turn_off(void);
 
 struct mmu_initial_mapping mmu_initial_mappings[] = {
 
-#ifdef NULL_PAGE_GUARD
-	/* The first 1 MB (boot ROM) is left unmapped: a null pointer dereference is then an ordinary
-	 * data abort the LK reports with its address, instead of a read of the boot ROM that resets
-	 * this SoC without a word. */
-	{
-		.phys = (uint64_t)0x00100000,
-		.virt = (uint32_t)0x00100000,
-		.size = 0x40000000 - 0x00100000,
-		.flags = MMU_MEMORY_TYPE_STRONGLY_ORDERED | MMU_MEMORY_AP_P_RW_U_NA,
-		.name = "mcusys"
-	},
-#else
 	{
 		.phys = (uint64_t)0,
 		.virt = (uint32_t)0,
@@ -171,7 +155,6 @@ struct mmu_initial_mapping mmu_initial_mappings[] = {
 		.flags = MMU_MEMORY_TYPE_STRONGLY_ORDERED | MMU_MEMORY_AP_P_RW_U_NA,
 		.name = "mcusys"
 	},
-#endif
 	{
 		.phys = (uint64_t)MEMBASE,
 		.virt = (uint32_t)MEMBASE,
@@ -303,9 +286,6 @@ int dram_init(void)
 					break;
 				case BOOT_TAG_EMI_INFO:
 					memcpy(&(g_boot_arg->emi_info), &(tags->u.emi_info), sizeof(emi_info_t));
-#ifdef EMI_TAG_V2
-					emi_tag_v2_capture(&tags->u, tags->hdr.size * 4 - sizeof(tags->hdr));
-#endif
 					break;
 				case BOOT_TAG_IMGVER_INFO:
 					g_boot_arg->pl_imgver_status = tags->u.imgver_info.pl_imgver_status;
@@ -335,13 +315,6 @@ int dram_init(void)
 				case BOOT_TAG_SOC_ID:
 					memcpy(g_boot_arg->socid, tags->u.socid.id, SOC_ID_LEN);
 					break;
-#ifdef KONKR_BLOCK
-				case 0x88610035: {	/* the preloader's security settings (atag,masp) */
-					extern void block_sec_tag_capture(const void *payload, unsigned int len);
-					block_sec_tag_capture(&tags->u, tags->hdr.size * 4 - sizeof(tags->hdr));
-					break;
-				}
-#endif
 				default:
 					break;
 			}
@@ -537,9 +510,6 @@ void init_storage(void)
 ******************************************************************************/
 void platform_early_init(void)
 {
-#ifdef BOOT_TRACE
-	{ extern void boot_trace_init(void); boot_trace_init(); }
-#endif
 	PROFILING_START("platform_early_init");
 #ifdef MTK_LK_REGISTER_WDT
 	lk_register_wdt_callback();
@@ -570,18 +540,6 @@ void platform_early_init(void)
 	PROFILING_START("WDT Init");
 	mtk_wdt_init();
 	PROFILING_END();
-#ifdef BOOT_TRACE
-	{	/* a hang anywhere from here resets the board (straight reset, no interrupt first) */
-		extern void mtk_wdt_arm(unsigned int seconds);
-		extern void boot_trace_report(void);
-#if !defined(AYANEO_GBA_SD)
-		/* the Android bring-up build only: GammaOS Pico keeps the watchdog as the KPA does */
-		mtk_wdt_arm(30);
-		dprintf(CRITICAL, "[TRACE] watchdog armed, 30 s\n");
-#endif
-		boot_trace_report();
-	}
-#endif
 
 	//i2c init
 	i2c_hw_init();
@@ -636,15 +594,7 @@ static void lk_vb_init(void)
 
 	PROFILING_START("Security init");
 	/* initialize security library */
-#ifdef SKIP_LK_IMAGE_AUTH
-	/* The prebuilt security library cannot read an Android 12 preloader's security data (its
-	 * secure boot configuration comes back as a value it panics on) and would rewrite seccfg in
-	 * its own format. This LK does not check its own images (sec_policy.c), takes the lock state
-	 * from seccfg_ro.c and the verified boot key from AVB, so the library is not set up. */
-	(void)pl_start_addr;
-#else
 	sec_func_init(pl_start_addr);
-#endif
 	seclib_set_oemkey(g_oemkey, OEM_PUBK_SZ);
 	PROFILING_END();
 #endif
@@ -653,12 +603,6 @@ static void lk_vb_init(void)
 static void lk_vb_vfy_logo(void)
 {
 #ifdef MTK_SECURITY_SW_SUPPORT
-#ifdef SKIP_LK_IMAGE_AUTH
-	/* This LK does not check the images it loads for itself (sec_policy.c), as the KPA's does not:
-	 * nothing is verified here, and img_auth_stor would still set up the security library's image
-	 * buffer, a heap block the GammaOS Pico LK has no room for. */
-	return;
-#endif
 	/*  bypass logo vfy in fast meta mode */
 	if(g_boot_mode == META_BOOT)
 		return;
@@ -677,41 +621,10 @@ void platform_init(void)
 	bool backlight_on = false;
 	int logo_size;
 
-
 	PROFILING_START("platform_init");
 	dprintf(CRITICAL, "platform_init()\n");
 
-	LED_STAGE(1);	/* 1 blink: platform_init, the storage next */
 	init_storage();
-	LED_STAGE(2);	/* 2 blinks: storage up */
-#ifdef BOOT_TRACE
-	{
-		extern int boot_trace_prev_failed(void);
-		extern void boot_trace_rescue_fastboot(void);
-		extern void boot_trace_guard_start(unsigned int ms);
-		extern void boot_trace_storage_up(void);
-		boot_trace_storage_up();
-#if !defined(AYANEO_GBA_SD)
-		/* The Android bring-up build only: a boot that stopped short comes up in rescue
-		 * fastboot, and a boot that reaches neither fastboot nor the kernel in 60 s is reset.
-		 * A GammaOS Pico console boots as the KPA does: a power hold after a hang gives the
-		 * menu (or Android) again, never a fastboot it cannot leave. Its log stays in RAM for
-		 * oem savenow / oem savedtrace over Pico's USB channel. */
-		if (boot_trace_prev_failed())
-			boot_trace_rescue_fastboot();
-		boot_trace_guard_start(60000);
-#else
-		(void)boot_trace_prev_failed;
-		(void)boot_trace_rescue_fastboot;
-		(void)boot_trace_guard_start;
-#endif
-		{
-			extern void boot_trace_save_now(const char *milestone);
-			boot_trace_save_now("storage");
-		}
-		LED_STAGE(3);	/* 3 blinks: log copy written, device tree next */
-	}
-#endif
 	lk_vb_init();
 
 	extern void dummy_ap_entry(void)__attribute__((weak)); /* This is empty function for normal load */
@@ -728,22 +641,13 @@ void platform_init(void)
 	 * tree overlay, from PARA partition
 	 */
 	rsc_init();
-	/* (RSC read) */
 
 	/* The device tree should be loaded as early as possible. */
 	load_device_tree();
-	LED_STAGE(4);	/* 4 blinks: device tree loaded */
 
 #if defined(USE_DTB_NO_DWS) && !defined(MACH_FPGA)
 	mt_gpio_set_default();
 #endif  // defined(USE_DTB_NO_DWS) && !defined(MACH_FPGA)
-#if defined(KONKR_BLOCK) && defined(AYANEO_GBA_SD)
-	{	/* the buttons up now, right after the device tree's pin defaults pulled them down, so
-		 * they have long settled when the SD gate reads the boot combos (block_pico.c) */
-		extern void block_buttons_init(void);
-		block_buttons_init();
-	}
-#endif
 
 #ifndef MACH_FPGA
 	PROFILING_START("led init");
@@ -782,22 +686,11 @@ void platform_init(void)
 
 #ifndef MACH_FPGA_NO_DISPLAY
 	PROFILING_START("disp init");
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_save_now(const char *milestone);
-		boot_trace_save_now("display next");
-		LED_STAGE(5);	/* 5 blinks: display next */
-		boot_trace_save_now("after 5 blinks");
-	}
-#else
-	LED_STAGE(5);	/* 5 blinks: display next */
-#endif
 	mt_disp_init((void *)g_fb_base);
 	PROFILING_END();
 
 	PROFILING_START("vedio init");
 	drv_video_init();
-	LED_STAGE(6);	/* 6 blinks: display up */
 	PROFILING_END();
 #endif /* MACH_FPGA_NO_DISPLAY */
 
@@ -912,12 +805,6 @@ void platform_init(void)
 	mt_pll_turn_off();
 #endif  // !defined(NO_PLL_TURN_OFF)
 #if !defined(NO_DCM)
-#ifdef BOOT_TRACE
-	extern const char *boot_trace_extra_args(void);
-	if (strstr(boot_trace_extra_args(), "lk.nodcm"))	/* a boot attempt without the LK's DCM set up */
-		dprintf(CRITICAL, "[TRACE] DCM left as the preloader set it\n");
-	else
-#endif
 	if (mt_dcm_init())
 		dprintf(CRITICAL, "mt_dcm_init fail\n");
 #endif  // !defined(NO_DCM)
@@ -960,16 +847,6 @@ void platform_init(void)
 
 #ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	if (kernel_charging_boot() == 1) {
-#if defined(KONKR_BLOCK) && defined(AYANEO_GBA_SD)
-		/* Offline charging on the Konkr Pocket Block, as on the Konkr Pocket Advance: the
-		 * charger woke the console, so GammaOS Pico's own charging screen shows here (the
-		 * battery, the charger state, hold POWER to start), and holding POWER carries on as a
-		 * normal boot into the menu; unplugged, the console powers off. */
-		extern void ayaneo_gbc_charging_screen(void);
-		mt_disp_power(TRUE);
-		ayaneo_gbc_charging_screen();
-		g_boot_mode = NORMAL_BOOT;
-#else
 		PROFILING_START("show logo");
 #ifdef MTK_BATLOWV_NO_PANEL_ON_EARLY
 		CHARGER_TYPE CHR_Type_num = CHARGER_UNKNOWN;
@@ -993,7 +870,6 @@ void platform_init(void)
 		}
 #endif
 		PROFILING_END();
-#endif
 	}
 #endif // MTK_KERNEL_POWER_OFF_CHARGING
 
@@ -1022,75 +898,21 @@ void platform_init(void)
 	}
 #endif
 
-#ifdef BOOT_TRACE
-	{
-		extern void boot_trace_save_now(const char *milestone);
-		boot_trace_save_now("display");
-	}
-#endif
 #ifndef MACH_FPGA
 	PROFILING_START("sw_env");
 	sw_env();
 	PROFILING_END();
 #endif
-	LED_STAGE(7);	/* 7 blinks: platform_init done */
 	PROFILING_END(); /* platform_init */
 }
 
 void platform_uninit(void)
 {
-	extern void mt_i2c_release_all(void);
-#if defined(KONKR_BLOCK) && defined(AYANEO_GBA_SD)
-	{	/* Bluetooth, if a Pico screen left it on: off before the kernel, whose own driver
-		 * expects CONNSYS powered down (block_bt.c) */
-		extern void pico_bt_power_off_if_on(void);
-		pico_bt_power_off_if_on();
-	}
-#endif
-
 #ifndef MACH_FPGA
 	leds_deinit();
-	dprintf(CRITICAL, "[uninit] leds off\n");
 	platform_clear_all_on_mux();
-	dprintf(CRITICAL, "[uninit] mux cleared\n");
-#endif
-	mt_i2c_release_all();
-	dprintf(CRITICAL, "[uninit] i2c released\n");
-#ifdef KONKR_BLOCK
-	{	/* Interrupt polarity for the kernel. Many peripheral interrupt lines of this SoC are
-		 * active low, and the polarity block (MCUCFG 0xA650, one bit per SPI) inverts a line
-		 * for the GIC. The Block's kernel device tree gives every interrupt as level high on
-		 * the GIC itself, so it expects each active low line inverted when it starts; this
-		 * LK's drivers invert only the few they use (GPT, the watchdog, MSDC). A line left
-		 * as it is reads asserted as soon as the kernel enables it, and the interrupt never
-		 * ends: CPU 0, where they are routed, then does nothing else (seen with the I2C
-		 * controllers, then the GCE). Inverting every line is wrong too: the active high ones
-		 * (the CPU complex below SPI 32, the system timer, EINT, pwrap, SSPM, SCP) then fire
-		 * at once. These are the active low and edge SPIs the Block's stock LK inverts (97 lines). */
-		static const unsigned short active_low[] = {
-			66, 73, 75, 78,
-			97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111,
-			112, 113, 114, 115, 116, 117,
-			133, 134, 135, 136, 138, 139, 141, 142, 145, 146, 147, 148,
-			156, 157, 158, 159, 160, 161, 163, 164, 165, 166, 169, 170, 174, 176,
-			195, 203,
-			223, 224, 225, 226, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238,
-			239, 240, 242, 243, 245, 246, 247, 250, 251, 252, 256, 257, 258, 259, 261,
-			270, 271, 273, 274, 275, 276, 277, 278, 283, 284, 285, 287, 293, 295,
-		};
-		unsigned int k;
-
-		for (k = 0; k < sizeof(active_low) / sizeof(active_low[0]); k++)
-			*(volatile unsigned int *)(0x0C53A650u + (active_low[k] / 32u) * 4u) |=
-				1u << (active_low[k] % 32u);
-		/* SPI 214 is active high, whatever the preloader left (the stock LK of the Block sets it so) */
-		*(volatile unsigned int *)(0x0C53A650u + (214u / 32u) * 4u) &= ~(1u << (214u % 32u));
-		dsb();
-		dprintf(CRITICAL, "[uninit] active low SPIs inverted for the kernel\n");
-	}
 #endif
 	platform_deinit_interrupts();
-	dprintf(CRITICAL, "[uninit] interrupts off\n");
 	return;
 }
 

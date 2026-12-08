@@ -1,13 +1,13 @@
 /*
  * pico_bt.inc - Bluetooth in the GammaOS Pico LK: the part every console with a MediaTek
  * connectivity subsystem (CONNSYS) shares. Included by the console's own file
- * (platform/mt6768/block_bt.c for the Konkr Pocket Block), which defines first:
+ * (platform/mt6785/kpa_bt.c for the Konkr Pocket Advance), which defines first:
  *
  *   R32(a), GPT_US(t)             register access, 13 MHz GPT ticks to microseconds
  *   PICO_BT_BTIF_BASE             the byte pipe's registers
  *   PICO_BT_IRQ_ID                its interrupt (GIC numbering, active low); the platform's
  *                                 interrupt dispatch calls pico_bt_irq() for it
- *   PICO_BT_CHIP_ID               the SoC id the firmware is told (0x6768)
+ *   PICO_BT_CHIP_ID               the SoC id the firmware is told (0x6785)
  *   PICO_BT_MODEL                 the console model in the advertising (2 Block, 1 KPA)
  *   PICO_BT_FW_RAM_MCU/_BT/_WIFI, PICO_BT_FW_PATCH_MCU   the firmware file names
  *   BT_EMI_PA, BT_EMI_SIZE        the firmware's window of DRAM
@@ -51,7 +51,7 @@ static void bt_log(const char *fmt, ...)
 
 /* ---- the firmware's window of DRAM ----
  * CONNSYS reads its RAM images from DRAM it sees at 0xF0000000, which the remap register points
- * at a 16 MB page of the AP's DRAM. Android puts it at 0xBE000000, 4 MB (block_bt.h). The rewind
+ * at a 16 MB page of the AP's DRAM. Android puts it at 0xBE000000, 4 MB (pico_bt.h). The rewind
  * arena leaves it out (ayaneo_rewind.c); here it is checked to be DRAM the preloader marked usable. */
 extern BOOT_ARGUMENT *g_boot_arg;
 extern fat_vol *gba_sd_menu_vol(void);

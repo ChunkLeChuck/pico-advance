@@ -320,30 +320,6 @@ long gba_host_time(void)
 #define GP(n)	((n) | 0x80000000u)
 #define PRESSED(g)	(mt_get_gpio_in(GP(g)) == 0)
 
-#if defined(KONKR_BLOCK)
-/* Konkr Pocket Block: every button is a GPIO, active low (the board's gamepad and gpio-keys
- * nodes): A 4, B 5, X 3, Y 6, L1 14, R1 10, L2 15, R2 9, START 7, SELECT 24, the d-pad 25/27/28/26
- * (up/down/left/right), MODE 17; the menu key is the side key on GPIO 22 (the gpio-keys node's aya_a_key). L2 and R2 toggle rewind and fast forward
- * (block_pico.c). */
-#define GPIO_UP		25
-#define GPIO_DOWN	27
-#define GPIO_LEFT	28
-#define GPIO_RIGHT	26
-#define GPIO_A		4
-#define GPIO_B		5
-#define GPIO_START	7
-#define GPIO_SELECT	24
-#define GPIO_LB		14	/* L shoulder */
-#define GPIO_RB		10	/* R shoulder */
-#define GPIO_X		3	/* autofire B */
-#define GPIO_Y		6	/* autofire A */
-#define GPIO_R2		9	/* fast forward (a toggle, through ayaneo_joypad_ff_level) */
-#define GPIO_AYA	22	/* menu */
-/* The turbo buttons by the printed caps, as the Konkr Pocket Advance plays them: X (the upper,
- * next to A) fires A, Y (the left, next to B) fires B. The Advance's X and Y pins are named the
- * other way round from its caps, so there the same reads come out right with the names swapped. */
-#define TURBO_A_IS_X	1
-#else
 #define GPIO_UP		89
 #define GPIO_DOWN	79
 #define GPIO_LEFT	78
@@ -371,7 +347,6 @@ long gba_host_time(void)
 #endif
 #define GPIO_R2		57	/* key_rc / second-stage right trigger = fast-forward */
 #define GPIO_AYA	86	/* menu */
-#endif
 #define AUTOFIRE_HZ	12
 
 static const struct { unsigned gpio; unsigned mask; } s_btn[] = {
@@ -463,7 +438,7 @@ static void update_buttons(void)
 		}
 	}
 
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ extern int ayaneo_joypad_ff_level(void); s_fast_forward = ayaneo_joypad_ff_level() > 0; }   /* its toggle or hold */
 #else
 	s_fast_forward = pico_input_hot_down(PH_FF) || pico_input_hot_down(PH_FF_HOLD);	/* held = fast-forward */
@@ -1480,7 +1455,7 @@ static int ocv_pct(int mv)
 /* boot facts from the preloader's arguments, for every board (oem boottime, the black box) */
 unsigned ayaneo_pl_boot_ms(void) { extern BOOT_ARGUMENT *g_boot_arg; return g_boot_arg ? g_boot_arg->boot_time : 0u; }
 int ayaneo_boot_reason(void) { extern BOOT_ARGUMENT *g_boot_arg; return g_boot_arg ? (int)g_boot_arg->boot_reason : -1; }
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 /* The MT6360 charger's own state (PMU block, I2C5 slave 0x34, CHG_STAT 0x4A bits 7:6):
  * 0 ready, 1 charging, 2 done, 3 fault; -1 when the read fails. The voltage table cannot
  * tell a full pack under charge apart from one still taking current (it rests at ~94%). */
@@ -1529,14 +1504,6 @@ static int charger_status(void)
 	int v = ayaneo_mt6360_chg_reg(0x4A);
 	return v < 0 ? -1 : ((v >> 6) & 3);
 }
-#elif defined(KONKR_BLOCK)
-/* the RT9467's charge state (0 ready, 1 charging, 2 done, 3 fault), the same field as above */
-volatile int g_dbg_block_chg_st = -2;   /* the last state read (-2 never read) */
-static int charger_status(void)
-{
-	extern int block_rt9467_chg_stat(void);
-	return g_dbg_block_chg_st = block_rt9467_chg_stat();
-}
 #else
 static int charger_status(void) { return -1; }
 #endif
@@ -1544,9 +1511,8 @@ static int battery_read(int *charging)
 {
 	int chr = upmu_is_chr_det();
 	int pct;
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
-	/* the fuel gauge path: pack profile, current compensation, filtered (ayaneo_gauge.c,
-	 * block_gauge.c) */
+#if defined(KONKR_KPA)
+	/* the fuel gauge path: pack profile, current compensation, filtered (ayaneo_gauge.c) */
 	extern int ayaneo_gauge_sample(void);
 	pct = ayaneo_gauge_sample();
 	if (charging)
@@ -1635,8 +1601,6 @@ static int led_thread(void *arg)
 	thread_sleep(2500);
 #ifdef KONKR_KPA
 	{ extern int ayaneo_mt6360_chrind_off(void); ayaneo_mt6360_chrind_off(); }
-	{ extern void ayaneo_bb_boot_check(void); ayaneo_bb_boot_check(); }   /* records the last runs left in DRAM -> the card */
-#elif defined(KONKR_BLOCK)
 	{ extern void ayaneo_bb_boot_check(void); ayaneo_bb_boot_check(); }   /* records the last runs left in DRAM -> the card */
 #endif
 	for (;;) {
@@ -1730,7 +1694,7 @@ void ayaneo_power_off_now(void)
 	ayaneo_gbc_audio_shutdown();
 	{ extern void ayaneo_accel_stop(void); ayaneo_accel_stop(); }   /* the accelerometer to standby */
 	{ extern void ayaneo_rumble_stop(void); ayaneo_rumble_stop(); }   /* the motor off */
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 	{ extern void pico_bt_power_off_if_on(void); pico_bt_power_off_if_on(); }   /* Bluetooth off */
 #endif
 	ayaneo_leds_off_for_poweroff();
@@ -1892,7 +1856,7 @@ static const char *menu_value(int item, char *buf)
 #else
 	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
 #endif
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)   /* the screen profiles of emu/gba/pa_cc.c */
+#if defined(KONKR_KPA)   /* the screen profiles of emu/gba/pa_cc.c */
 	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "GBA" : "GBA SP"); break;
 #else
 	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "On" : "Off"); break;
@@ -2001,7 +1965,7 @@ static const char *menu_label(int item)
 #else
 	case MI_FILTER:    return "LCD Filter";
 #endif
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	case MI_COLORCORRECT: return "Screen";
 #else
 	case MI_COLORCORRECT: return "Color Correction";
@@ -2257,11 +2221,11 @@ static const struct igm_row k_gba_igm_rows[] = {
 	{ IGM_PLAY, IGM_TOP, IGM_LINK }, { IGM_SYSTEM, IGM_TOP, IGM_LINK },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
 	{ MI_BRIGHT, IGM_DISPLAY, IGM_VALUE }, { MI_FILTER, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ MI_SCALE1, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ MI_ASPECT, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ MI_SCALE0, IGM_DISPLAY, IGM_VALUE }, { MI_SCALE2, IGM_DISPLAY, IGM_VALUE }, { MI_SCALE3, IGM_DISPLAY, IGM_VALUE },
 #endif
 	{ MI_COLORCORRECT, IGM_DISPLAY, IGM_VALUE },
@@ -2270,7 +2234,7 @@ static const struct igm_row k_gba_igm_rows[] = {
 	{ MI_CPU, IGM_PLAY, IGM_VALUE }, { MI_PREEMPT, IGM_PLAY, IGM_VALUE }, { MI_REWIND, IGM_PLAY, IGM_VALUE },
 	{ MI_FFCAP, IGM_PLAY, IGM_VALUE },
 	{ MI_BENCH, IGM_PLAY, IGM_VALUE }, { MI_CORE, IGM_PLAY, IGM_VALUE }, { IGM_CORE, IGM_PLAY, IGM_LINK },
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 	{ MI_BIGCORE, IGM_PLAY, IGM_VALUE }, { MI_BIGMHZ, IGM_PLAY, IGM_VALUE },
 #endif
 	{ MI_LATLED, IGM_PLAY, IGM_VALUE }, { MI_PANEL, IGM_PLAY, IGM_INFO },
@@ -2739,7 +2703,7 @@ static unsigned char *gba_core_for_launch(void)
 	if (!s_corecfg_loaded) corecfg_load();
 	if (s_sdcore_present < 0) { fat_file f; s_sdcore_present = (fat_open(&s_sd_vol, SDCORE_PATH, &f) == 0) ? 1 : 0; }
 	want_armgba = gba_want_armgba();
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 	{	/* A netplay launch starts from a core loaded afresh: armGBA keeps some state of its own
 		 * across games (its globals), and a session before left it a little different on the
 		 * two consoles, which then parted from the second session on (11-17). Loaded again,
@@ -3316,7 +3280,7 @@ static unsigned gba_sd_build_logo_cart(unsigned char *rp)
  * themselves 64% colour over white, come out as bright as on the white screen. White becomes black,
  * black ink white, a fade from white a fade from black. Written to its own buffer: the core's
  * screen stays the core's. */
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 /* On the Konkr consoles the buffer sits at the start of the free megabyte after the LK (the big
  * core's stack and buffers use its upper part, pico_smp.h): the LK's heap is what its image
  * leaves free, and every kilobyte of buffer here comes off it. */
@@ -3362,7 +3326,7 @@ int gba_motion_info(int out[6])
 	return g_core->motion_wanted ? g_core->motion_wanted() : 0;
 }
 
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 extern unsigned int pico_np_crc(const void *p, unsigned int n);
 /* the other console's game from this card: the same name in the game list (a GBA game, or for
  * gb a Game Boy or Game Boy Color one), the same size and CRC-32 (0 found, in dst) */
@@ -3461,7 +3425,7 @@ static unsigned int s_np_req_tick;	/* when the page asked for it (oem npstat's t
 static volatile int s_gba_np_dropped;	/* the other console left: the Netplay page is told */
 static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 {
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 	extern int pico_np_armed(unsigned int *delay);
 	extern void pico_np_stop(void);
 	extern volatile int g_np_begin_rc;
@@ -3638,7 +3602,7 @@ static void gba_np_page(unsigned char *scratch)
  * the CPU thread is parked (between frames). */
 static void gba_np_end(void)
 {
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 	extern void pico_np_stop(void);
 	if (!s_gba_np)
 		return;
@@ -3654,7 +3618,7 @@ static void gba_np_end(void)
  * compared with the other console. The other console gone: the game plays on alone. */
 static void gba_np_frame(void)
 {
-#if defined(KONKR_BLOCK) || defined(KONKR_KPA)
+#if defined(KONKR_KPA)
 	extern int pico_np_frame(unsigned int local, unsigned int *p1, unsigned int *p2);
 	extern unsigned int pico_np_frame_no(void);
 	extern void pico_np_hash(unsigned int frame, unsigned int crc);
@@ -3721,12 +3685,6 @@ static int emu_thread(void *arg)
 	g_dbg_boot_step = 3;
 	if (!ayaneo_boot_audio_active())
 		ayaneo_gbc_audio_init();
-#elif defined(KONKR_BLOCK)
-	{ extern unsigned int ayaneo_rewind_map(void); ayaneo_rewind_map(); }   /* islands mapped now, so oem rewindmap works from the menu */
-	{	/* the panel at the GBA rate from here (the LCM boots it at its stock 60 Hz) */
-		extern void ayaneo_dsi_set_vfp(unsigned int vfp); extern unsigned int ayaneo_dsi_default_vfp(void);
-		ayaneo_dsi_set_vfp(ayaneo_dsi_default_vfp());
-	}
 #endif
 	g_dbg_boot_step = 4;
 
@@ -3857,7 +3815,7 @@ static int emu_thread(void *arg)
 		 * the retune to ~5973 = 59.73 Hz for the vsync-locked pacing */
 		extern int primary_display_get_vsync_interval(void);
 		char m[48], *p;
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 		/* the dpmgr vsync wait returns at once on this board (the DSI frame events never
 		 * fire in video mode), so the timed interval is garbage and seeded the resampler
 		 * with a wrong pitch for the BIOS intro: take the rate the porch produces instead */
@@ -4000,9 +3958,6 @@ static int emu_thread(void *arg)
 				for (;;) {
 					int sel = gba_sd_rom_select();
 					s_sel_rom = sel;
-#if defined(KONKR_BLOCK)
-					{ extern volatile unsigned g_block_launch_mark; g_block_launch_mark = 0x100u | (unsigned)s_roms[sel].type; }
-#endif
 #if defined(PURE_ADVANCE)
 					if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only (a GammaOS Pico resume) */
 						char e[4];
@@ -4105,7 +4060,7 @@ static int emu_thread(void *arg)
 				}
 				if (lt > 104000u && lt < 300000u) {   /* 8..23 ms; reject doubled frames */
 					unsigned int hz = 0;
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 					/* The Konkr's pacer counts the refreshes between the frame ends it measures
 					 * and stamps the last one: refreshes over their span is the exact rate. The
 					 * loop period is not: a late frame splits into a long period (rejected) and a

@@ -759,8 +759,7 @@ static unsigned int s_wf_nseen, s_wf_frames, s_wf_other;
  * from our AP into Ethernet form (to, from, type, then the payload): with eth, *eth says which
  * this is; without, such frames are passed over. Its start, or 0; its length in *n, the signal in
  * *dbm (from group 3's RCPI), the channel in *ch. */
-/* the receive descriptor before the groups: 16 bytes on the Block's CONNSYS (IP set 1), 20 on the
- * KPA's (its console file sets it) */
+/* the receive descriptor before the groups: the KPA's console file sets 20 bytes for its CONNSYS */
 #ifndef PICO_WIFI_RXD_LEN
 #define PICO_WIFI_RXD_LEN	16
 #endif
@@ -1607,8 +1606,7 @@ static int wf_channel_take(const struct wf_seen *ap)
 }
 
 /* HT with this AP: it has HT and WMM (20 MHz). On 5 GHz only where the console's file allows it:
- * the KPA's CONNSYS joins at HT on 5 GHz but no data gets through (legacy rates work), the
- * Block's is fine */
+ * the KPA's CONNSYS joins at HT on 5 GHz but no data gets through (legacy rates work) */
 #ifndef PICO_WIFI_HT_5GHZ
 #define PICO_WIFI_HT_5GHZ	1
 #endif
@@ -2966,8 +2964,7 @@ static void cmd_wifiget(const char *arg, void *data, unsigned sz) { wf_get_say(a
 static void cmd_wifihttps(const char *arg, void *data, unsigned sz) { wf_get_say(arg, 1); }
 
 /* oem wifiurl - a GET of a URL staged first ("http://host/path" or "https://host/path", then a
- * 0; fastboot stage <file>): a fastboot command holds 64 bytes, and a longer one leaves the
- * Block's USB session out of step until a power cycle */
+ * 0; fastboot stage <file>): a fastboot command holds 64 bytes */
 static void cmd_wifiurl(const char *arg, void *data, unsigned sz)
 {
 	static char url[600];

@@ -29,7 +29,6 @@
 * MEDIATEK FOR SUCH MEDIATEK SOFTWARE AT ISSUE.
 */
 
-#include <led_stage.h>
 #include <atags.h>              // for target_atag_masp_data()
 #include <app.h>
 #include <debug.h>
@@ -730,7 +729,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		extern void boot_trace_save_now(const char *milestone);
 		boot_trace_save_now("images loaded");
 	}
-	LED_STAGE(9);	/* 9 blinks: boot and vendor_boot loaded, building the device tree */
 #endif
 
 #ifdef AYANEO_RAINBOW_BOOT
@@ -1237,20 +1235,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	} else
 		pal_log_err("PTP_INFO Only support in MT6795\n");
 
-#ifdef KONKR_BLOCK
-	{	/* atag,masp from ROM_INFO version 2, as the Block's stock LK builds it */
-		extern unsigned *block_atag_masp(unsigned *ptr);
-		ptr = (char *)block_atag_masp((unsigned *)buf);
-		ret = fdt_setprop(fdt, offset, "atag,masp", buf, ptr - buf);
-		if (ret) {
-			assert(0);
-			return FALSE;
-		}
-	}
-	if (0) {
-#else
 	if (target_atag_masp_data) {
-#endif
 		ptr = (char *)target_atag_masp_data((unsigned *)buf);
 		ret = fdt_setprop(fdt, offset, "atag,masp", buf, ptr - buf);
 		if (ret) {
@@ -1259,10 +1244,8 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		} else
 			pal_log_err("create masp atag OK\n");
 	}
-#ifndef KONKR_BLOCK
 	else
 		pal_log_err("masp atag not support in this platform\n");
-#endif
 
 	/*
 	 * AYANEO Pocket Air Mini: set /chosen/tee_reserved_mem from the boot args.
@@ -1322,11 +1305,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	 * encrypted userdata. Confirmed on-device: ro.boot.fstab_suffix=emmc,
 	 * ro.hardware=mt6785.
 	 */
-#if !defined(KONKR_BLOCK)
 	cmdline_append("androidboot.fstab_suffix=emmc");
-#endif
-	/* The Konkr Block has only fstab.mt6768 / fstab.mt8786 and its stock LK sets no suffix:
-	 * init picks fstab.${ro.hardware} as it always has there. */
 
 	/*
 	 * AYANEO Pocket Air Mini: match the stock/binary-patched LK's ramoops
@@ -1350,8 +1329,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			 */
 #ifdef AYANEO_DEBUG_LOGGING
 			cmdline_append("printk.disable_uart=0 mtk_printk_ctrl.disable_uart=0 ignore_loglevel");
-#elif defined(KONKR_BLOCK)
-			cmdline_append("mtk_printk_ctrl.disable_uart=1");	/* the stock LK's token only */
 #else
 			cmdline_append("printk.disable_uart=1 mtk_printk_ctrl.disable_uart=1");
 #endif
@@ -1390,9 +1367,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 
 		/*Append pre-loader boot time to kernel command line*/
 		pl_t = g_boot_arg->boot_time;
-#ifdef KONKR_BLOCK	/* the Block gives these in /bootprof (block_fdt_parity) */
-		lk_t = ((unsigned int)get_timer(boot_time));
-#else
 		snprintf(tmpbuf, TMPBUF_SIZE, "%s%d", "bootprof.pl_t=", pl_t);
 		cmdline_append(tmpbuf);
 		/*Append lk boot time to kernel command line*/
@@ -1404,7 +1378,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			snprintf(tmpbuf, TMPBUF_SIZE, "%s%d", "bootprof.logo_t=", logo_lk_t);
 			cmdline_append(tmpbuf);
 		}
-#endif
 
 		PROFILING_PRINTF("1st logo takes %d ms", logo_lk_t);
 		PROFILING_PRINTF("boot_time takes %d ms", lk_t);
@@ -1580,16 +1553,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 
 	ccci_create_MD_attr_dt_node(fdt);
 
-#ifdef KONKR_BLOCK
-	{
-		extern int block_fdt_parity(void *fdt, unsigned int pl_t, unsigned int lk_t,
-					    unsigned int logo_t);
-		ret = block_fdt_parity(fdt, g_boot_arg->boot_time, (unsigned int)get_timer(boot_time),
-				       logo_lk_t);
-		if (ret)
-			pal_log_err("[parity] /chosen not found (%d)\n", ret);
-	}
-#endif
 #ifdef BOOT_TRACE
 	{	/* oem tryboot:lk.dtoff=<node path>[,<node path>...]: those nodes are handed to the
 		 * kernel disabled, to take one device out of a boot attempt */
@@ -1712,7 +1675,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			extern void boot_trace_mark(unsigned int flag);
 			boot_trace_mark(0x8u);
 		}
-		LED_STAGE(10);	/* 10 blinks: handing over to the kernel */
 		mtk_wdt_arm(30);
 		pal_log_err("[TRACE] watchdog armed for the hand-off to the kernel\n");
 	}
@@ -1893,40 +1855,6 @@ int boot_linux_from_storage(void)
 			}
 		}
 		if (g_boot_mode != FASTBOOT && !kpa_skip_emu && ayaneo_gba_sd_boot() >= 0)
-#elif defined(KONKR_BLOCK)
-		/* The Konkr Pocket Block, the same combos with its own pins (active low, pulled up as the
-		 * stock DT leaves them): SELECT + START (GPIO24 + GPIO7) held while the LK starts boots
-		 * Android, no menu, with the card left in; SELECT + START + R1 (GPIO10) goes to fastboot,
-		 * so the console stays recoverable over USB. */
-		int block_skip_emu = 0;
-		{	/* the buttons are pulled down by the boot pin table: up first, settled
-			 * (block_pico.c), and a combo has to read held twice, 2 ms apart */
-			extern S32 mt_get_gpio_in(u32 pin);
-			extern void block_buttons_init(void);
-			const u32 sel = 24u | 0x80000000u, start = 7u | 0x80000000u, r1 = 10u | 0x80000000u;
-			int held = 0, fb = 0, k;
-			block_buttons_init();
-			for (k = 0; k < 2; k++) {
-				int both = mt_get_gpio_in(sel) == 0 && mt_get_gpio_in(start) == 0;
-				held += both;
-				fb += both && mt_get_gpio_in(r1) == 0;
-				mdelay(2);
-			}
-			if (fb == 2) {
-				/* fastboot follows this function's return in mt_boot_init; carrying on here
-				 * would load the boot image for a fastboot mode and stop at its assert */
-				extern void ayaneo_show_deferred_logo(void);
-				dprintf(CRITICAL, "[BLOCK] SELECT+START+R1 held at boot: fastboot\n");
-				ayaneo_show_deferred_logo();	/* held back for the menu (mt_logo.c) */
-				g_boot_mode = FASTBOOT;
-				return 0;
-			}
-			if (held == 2) {
-				dprintf(CRITICAL, "[BLOCK] SELECT+START held at boot: Android\n");
-				block_skip_emu = 1;
-			}
-		}
-		if (!block_skip_emu && ayaneo_gba_sd_boot() >= 0)
 #else
 		if (ayaneo_gba_sd_boot() >= 0)
 #endif
@@ -2314,9 +2242,7 @@ void boot_trace_rescue_fastboot(void)
 	env_init();
 	boot_trace_keep_try();
 	boot_trace_save_last();
-	LED_STAGE(2);	/* 2 blinks: the last log is on the eMMC (end of misc) */
 	set_serial_num();
-	LED_STAGE(3);	/* 3 blinks: serial number read */
 	{	/* the charger's watchdog off, as the normal fastboot has it (mtk_charger_start): left on,
 		 * the charger's resets cut the USB link in a long download */
 		extern int rt9467_wdt_off_early(void) __attribute__((weak));
@@ -2324,13 +2250,10 @@ void boot_trace_rescue_fastboot(void)
 			rt9467_wdt_off_early();
 	}
 	target_fastboot_init();
-	LED_STAGE(4);	/* 4 blinks: fastboot target set up */
 	udc_init(&surf_udc_device);
-	LED_STAGE(5);	/* 5 blinks: USB controller up */
 	fastboot_init(target_get_scratch_address(), target_get_max_flash_size());
 	boot_trace_mark(0x4u);
 	dprintf(CRITICAL, "[TRACE] rescue fastboot starting USB\n");
-	LED_STAGE(7);	/* 7 blinks, then white: rescue fastboot is coming up on USB */
 	udc_start();	/* serves USB from here on (on MUSB it does not return) */
 	for (;;)
 		thread_sleep(1000);
@@ -2361,7 +2284,6 @@ void mt_boot_init(const struct app_descriptor *app)
 		extern int boot_trace_is_try(void);
 		if (boot_trace_is_try()) {
 			dprintf(CRITICAL, "[TRACE] boot attempt\n");
-			LED_STAGE(8);	/* 8 blinks: mt_boot, a boot attempt */
 		} else {
 			dprintf(CRITICAL, "[TRACE] boot mode %d\n", g_boot_mode);
 		}
@@ -2410,7 +2332,6 @@ fastboot:
 		boot_trace_mark(0x4u);
 		mtk_wdt_disable();
 		dprintf(CRITICAL, "[TRACE] fastboot starting, watchdog off\n");
-		LED_STAGE(7);	/* 7 blinks, then white: fastboot is coming up on USB */
 	}
 #endif
 	udc_start();
@@ -2441,12 +2362,6 @@ void ayaneo_fastboot_usb_start(void)
 	udc_init(&surf_udc_device);   /* emulator path never ran the fastboot: label, so udc is down */
 	sz = target_get_max_flash_size();
 	fastboot_init(target_get_scratch_address(), sz);
-#if defined(KONKR_BLOCK)
-	{	/* mt6768's udc_start would never return (its idle loop): the gate has to come back */
-		extern int g_musb_start_returns;
-		g_musb_start_returns = 1;
-	}
-#endif
 	udc_start();
 }
 #endif

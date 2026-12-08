@@ -308,7 +308,7 @@ OBJS += platform/common/pico/pico_net.o		# Wi-Fi: the IPv4 stack
 OBJS += platform/common/pico/pico_tls.o		# Wi-Fi: TLS 1.3 / 1.2
 OBJS += platform/common/pico/pico_pki.o		# Wi-Fi: certificates
 # the KPA's LK has little heap to spare (stage.sh refuses under 460,000 bytes): the Wi-Fi objects
-# are built for size here (the Block keeps them at -O2)
+# are built for size here
 $(BUILDDIR)/platform/common/pico/pico_crypto.o: CFLAGS += -Os
 $(BUILDDIR)/platform/common/pico/pico_net.o: CFLAGS += -Os
 $(BUILDDIR)/platform/common/pico/pico_tls.o: CFLAGS += -Os

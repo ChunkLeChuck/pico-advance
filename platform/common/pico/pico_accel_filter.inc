@@ -1,8 +1,8 @@
 /*
  * pico_accel_filter.inc - smoothing of the accelerometer for the cores that take the reading as a
- * cartridge's sensor would. Included by each console's accelerometer driver
- * (platform/mt6785/ayaneo_accel.c, platform/mt6768/block_accel.c); the driver clears
- * s_lp_primed when the chip starts measuring again.
+ * cartridge's sensor would. Included by the console's accelerometer driver
+ * (platform/mt6785/ayaneo_accel.c); the driver clears s_lp_primed when the chip starts measuring
+ * again.
  *
  * A reading is split in two: a slow part, an average that follows gravity as the console is
  * tilted, and a fast part, what is left (hand shake, the bump at the end of a quick tilt, a

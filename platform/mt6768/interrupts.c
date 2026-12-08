@@ -99,12 +99,6 @@ enum handler_return platform_irq(struct arm_iframe *frame)
 {
 	unsigned int irq = mt_irq_get();
 
-#if defined(KONKR_BLOCK) && defined(BOOT_TRACE)
-	{	/* the bring-up hang log: each interrupt and where it came in (block_pico.c) */
-		extern void block_irq_note(unsigned int irq, unsigned int pc);
-		block_irq_note(irq, frame->pc);
-	}
-#endif
 	if (irq == MT_GPT_IRQ_ID)
 		lk_scheduler();
 	else if (irq == MT_USB0_IRQ_ID)
@@ -116,12 +110,6 @@ enum handler_return platform_irq(struct arm_iframe *frame)
 	else if (irq == MT_MSDC0_IRQ_ID || irq == MT_MSDC1_IRQ_ID)
 		lk_msdc_irq_handler(irq);
 
-#if defined(KONKR_BLOCK) && defined(AYANEO_GBA_SD)
-	else if (irq == 165) {		/* the Bluetooth byte pipe (pico_bt.inc) */
-		extern void pico_bt_irq(void);
-		pico_bt_irq();
-	}
-#endif
 	if (dummy_ap_irq_handler)
 		dummy_ap_irq_handler(irq);
 

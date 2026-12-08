@@ -1,6 +1,6 @@
 /*
- * pico_netsvc.h - the network service of the consoles with Wi-Fi (the Konkr Pocket Block and
- * Advance): one low-priority thread owns the radio and does the slow work (starting Wi-Fi,
+ * pico_netsvc.h - the network service of the consoles with Wi-Fi (the Konkr Pocket Advance): one
+ * low-priority thread owns the radio and does the slow work (starting Wi-Fi,
  * scanning, joining, DHCP, HTTP and HTTPS requests); the menu and the RetroAchievements code ask
  * it through these calls, which never block, and read its state.
  *

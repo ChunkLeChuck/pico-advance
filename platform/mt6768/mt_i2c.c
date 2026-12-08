@@ -1,4 +1,3 @@
-#include <string.h>
 #include <platform/mt_i2c.h>
 #include <platform/mt_pmic_wrap_init.h>
 #include <platform/mt_gpio.h>
@@ -624,14 +623,9 @@ err:
 
 }
 
-/* one bit per controller an LK transfer has set up, for mt_i2c_release_all() */
-static U32 s_i2c_used;
-
 void _config_mt_i2c(mt_i2c *i2c)
 {
 	//I2CFUC();
-	if (i2c->id <= I2C8)
-		s_i2c_used |= 1u << i2c->id;
 	switch (i2c->id) {
 	case I2C0:
 		i2c->base = I2C0_BASE;
@@ -943,44 +937,3 @@ int mt_i2c_test(void)
 	return 0;
 }
 #endif
-
-/*
- * Before the kernel: every I2C controller with its interrupt masked and nothing pending. Out of
- * reset a controller has every interrupt source enabled (INTR_MASK 0x1ff); the kernel driver
- * enables the controller's interrupt in its probe and clears only the status bits it knows, so a
- * source it leaves set holds the line up and CPU 0, where the interrupts go, never gets out of
- * the handler (seen in the kernel's IRQ trace: the I2C interrupts back to back, every 2 to 3 us).
- * All nine controllers share one clock, on in the LK. The soft reset goes first (it may bring the
- * mask back to its default), then the status is cleared (write one to clear) and the mask zeroed.
- * The controller's APDMA channel is stopped and reset as well (its clock, like the I2C one, is
- * on in the LK). What each controller had is logged first.
- */
-void mt_i2c_release_all(void)
-{
-	U32 id;
-
-	for (id = I2C0; id <= I2C8; id++) {
-		mt_i2c i2c;
-
-		memset(&i2c, 0, sizeof(i2c));
-		i2c.id = id;
-		_config_mt_i2c(&i2c);
-		dprintf(CRITICAL, "[I2C] release i2c%u%s: INTR_STAT 0x%x INTR_MASK 0x%x CONTROL 0x%x\n", id,
-			(s_i2c_used & (1u << id)) ? " (used)" : "", i2c_readl(&i2c, OFFSET_INTR_STAT),
-			i2c_readl(&i2c, OFFSET_INTR_MASK), i2c_readl(&i2c, OFFSET_CONTROL));
-		i2c_writel(&i2c, OFFSET_SOFTRESET, 0x0001);
-		i2c_writel(&i2c, OFFSET_FIFO_ADDR_CLR, 0x0005);
-		i2c_writel(&i2c, OFFSET_INTR_STAT, 0xffff);
-		i2c_writel(&i2c, OFFSET_INTR_MASK, 0x0000);
-		/* the controller's DMA channel: with IRQ_SEL its interrupt shares the I2C line */
-		mt_reg_sync_writel(0x0000, i2c.pdmabase + OFFSET_INT_EN);
-		mt_reg_sync_writel(0x0000, i2c.pdmabase + OFFSET_EN);
-		mt_reg_sync_writel(0x0000, i2c.pdmabase + OFFSET_INT_FLAG);
-		mt_reg_sync_writel(0x0001, i2c.pdmabase + OFFSET_RST);
-		mt_reg_sync_writel(0x0000, i2c.pdmabase + OFFSET_RST);
-		dprintf(CRITICAL, "[I2C] release i2c%u: now INTR_STAT 0x%x INTR_MASK 0x%x, DMA INT_FLAG 0x%x\n",
-			id, i2c_readl(&i2c, OFFSET_INTR_STAT), i2c_readl(&i2c, OFFSET_INTR_MASK),
-			DRV_Reg32(i2c.pdmabase + OFFSET_INT_FLAG));
-	}
-	s_i2c_used = 0;
-}

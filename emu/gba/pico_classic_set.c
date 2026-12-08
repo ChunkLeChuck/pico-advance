@@ -17,7 +17,7 @@
 #include "pico_settings.h"
 #include "pico_i18n.h"
 #include "pico_version.h"
-#if defined(KONKR_KPA) || defined(KONKR_BLOCK)
+#if defined(KONKR_KPA)
 #define CLASSIC_NET 1			/* the consoles with Wi-Fi: System > Network (pico_net_ui.h) */
 #include "pico_net_ui.h"
 #endif
