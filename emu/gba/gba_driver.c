@@ -1592,17 +1592,15 @@ void ayaneo_charger_tick(int chr, int pct)
 	 * (CDP), 6 off. Off: on now, the result at the next tick. On, but from before this boot (the
 	 * preloader's or Android's), or on for a tick and still no VBUS seen while the charger is in
 	 * (a quick swap): off, so the next tick runs it again.
-	 * The check drives the USB data lines: run while a PC sets up the USB link, it broke the link
-	 * (2026-12-09, fastboot after a replug). So it waits 3 ticks after the plug-in, and never
-	 * runs while a USB host has configured the console: a host is a PC port, 500 mA (bc -2). */
+	 * The check drives the USB data lines, so it keeps off the PC's link: it waits 3 ticks after
+	 * the plug-in, and never runs while a USB host has configured the console: a host is a PC
+	 * port, 500 mA (bc -2). */
 	en = ayaneo_mt6360_chg_reg(0x22);
 	bc = ayaneo_mt6360_chg_reg(0x27);
 	bc = (en < 0 || bc < 0) ? -1 : !(en & 0x80) ? 6 : (bc >> 4) & 7;
 	if (s_chg_in_n < 3) s_chg_in_n++;
-	if (mt_usb_online && mt_usb_online()) {
-		if (en >= 0 && (en & 0x80)) ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80));
-		bc = -2;
-	} else if (s_chg_in_n < 3) bc = -1;   /* a host may still be setting the link up */
+	if (mt_usb_online && mt_usb_online()) bc = -2;   /* left alone: no write while the link is up */
+	else if (s_chg_in_n < 3) bc = -1;   /* a host may still be setting the link up */
 	else {
 		if (en >= 0 && (en & 0x80) && (!s_bc_fresh || bc == 0)) { ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80)); bc = 6; }
 		else if (en >= 0 && !(en & 0x80)) ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en | 0x80));
