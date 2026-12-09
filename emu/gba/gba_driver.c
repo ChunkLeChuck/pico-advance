@@ -4843,6 +4843,15 @@ void ayaneo_gbc_charging_screen(void)
 	int chg_st = -1;
 
 	ayaneo_settings_load();
+#if defined(AYANEO_GBA_SD)
+	/* the SD build keeps the settings on the card only, read by the SD gate after this screen:
+	 * Battery care stayed off here and the charge went past 90 % while off (2026-12-09). Read
+	 * them now (the gate mounts and reads again; the host init is done once). */
+	{
+		extern int gba_sd_card_present(void);
+		if (gba_sd_card_present() && gba_sd_mount(&s_sd_vol) == 0) gba_sd_settings_load(&s_sd_vol);
+	}
+#endif
 #ifdef KONKR_KPA
 	{ extern int ayaneo_mt6360_chrind_off(void); ayaneo_mt6360_chrind_off(); }
 #endif
