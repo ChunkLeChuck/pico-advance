@@ -1807,10 +1807,14 @@ static int led_thread(void *arg)
 		if ((tick & 1) == 0) ayaneo_charger_tick(chr, pct);   /* every second: the charger's setup, Battery care */
 		if (chr)              state = (pct >= 97 || ayaneo_charger_held()) ? 1 : 3;   /* full (charger done, 97 %+ or Battery care holding): green only; charging: red + green */
 #if defined(PICO_ADVANCE)
-		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more =
-		 * green for the first 10 s after power on (tick counts half seconds) */
+		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more (80
+		 * with Battery care on: it charges to 90 only) = green for the first 10 s after power on
+		 * (tick counts half seconds) */
 		else if (pct >= 0 && pct <= LED_LOW_PCT) state = 2;
-		else if (pct >= 90 && tick < 20) state = 1;
+		else if (pct >= 0 && tick < 20) {
+			extern int ayaneo_get_batt_care(void);
+			state = pct >= (ayaneo_get_batt_care() ? 80 : 90) ? 1 : 0;
+		}
 		else                  state = 0;
 #else
 		else if (pct <= LED_LOW_PCT) { flash = !flash; state = flash ? 2 : 0; } /* low: red flash */
