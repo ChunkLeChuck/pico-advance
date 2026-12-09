@@ -242,18 +242,26 @@ int pico_drive_begin(void)
 
 int pico_drive_on(void) { return ours(); }
 
+/* oem diag: the commands read, the last one's code and length, where the serve loop is (1 waits
+ * for a command, 2 runs one, 3 ended), the last failed read's count */
+volatile unsigned int g_pd_cbw, g_pd_op, g_pd_len, g_pd_where, g_pd_fails;
+
 void pico_drive_serve(const void *first, int len)
 {
-	static uint8_t cbw[512] __attribute__((aligned(64)));
+	static uint8_t cbw[64] __attribute__((aligned(64)));
 	unsigned int susp = g_dbg_usb_suspends;
 	int n = 0;
 	if (first && len == 31) { memcpy(cbw, first, 31); n = 31; }
 	s_serving = 1;
 	while (ours() && !s_pd.ejected) {
 		int op;
-		if (!n) n = usb_read(cbw, sizeof cbw);
+		g_pd_where = 1;
+		/* 64, as fastboot's commands: mt_ssusb.c completes a short packet (the 31 bytes) only for
+		 * a read of 64; a longer read waits for ever */
+		if (!n) n = usb_read(cbw, 64);
 		if (n < 0) {	/* the bus went */
 			unsigned int t0 = now_ms();
+			g_pd_fails++;
 			fastboot_clear_error();
 			n = 0;
 			/* B, the cable out, or the computer asleep or done with the drive (Safely Remove: the
@@ -269,10 +277,12 @@ void pico_drive_serve(const void *first, int len)
 		s_busy = 1;
 		mutex_release(&s_role_mtx);
 		op = cbw[15];
+		g_pd_cbw++; g_pd_op = (unsigned)op; g_pd_len = (unsigned)n; g_pd_where = 2;
 		n = pd_command(&s_pd, cbw, n) < 0 ? -1 : 0;
 		if (op == 0x28 || op == 0x2A || op == 0x35) s_last = now_ms();	/* the computer's polls are not use */
 		s_busy = 0;
 	}
+	g_pd_where = 3;
 	role(0);
 	s_serving = 0;
 	if (s_state == PD_ON) s_state = PD_DONE;

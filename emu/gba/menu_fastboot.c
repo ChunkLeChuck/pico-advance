@@ -1523,6 +1523,14 @@ static void cmd_mode(const char *arg, void *data, unsigned sz)
 			 g_fb_fail_where == 2 ? "write" : g_fb_fail_where == 1 ? "read" : "-", (int)g_fb_fail_status, g_fb_fail_ms);
 		fastboot_info(lbuf);
 	}
+#if defined(PICO_ADVANCE) && defined(AYANEO_GBA_SD)
+	{	/* the USB drive (pico_drive.c) */
+		extern volatile unsigned int g_pd_cbw, g_pd_op, g_pd_len, g_pd_where, g_pd_fails;
+		snprintf(lbuf, sizeof lbuf, "drive: cmds %u last op 0x%02x len %u where %u readfails %u",
+			 g_pd_cbw, g_pd_op, g_pd_len, g_pd_where, g_pd_fails);
+		fastboot_info(lbuf);
+	}
+#endif
 	{
 		extern volatile unsigned int g_dbg_sd_guard[2];
 		extern volatile int g_dbg_boot_step, g_dbg_set_step;

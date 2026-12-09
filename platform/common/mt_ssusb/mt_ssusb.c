@@ -1433,6 +1433,10 @@ static int ep0_standard_setup(struct urb *urb)
 #if DBG_USB_GENERAL
 					DBG_I("Clear Feature: ep: %d dir: %d\n", ep_num, dir);
 #endif
+					/* endpoint 0 (Windows clears it after a stalled request): its stall ends
+					 * by itself; the CSR formula below is for endpoints 1-15 and would write
+					 * endpoint 0's control register */
+					if (ep_num == 0) return 0;
 					switch (dir) {
 						case USB_DIR_OUT:
 							csr = USB_READCSR32(U3D_TX1CSR0, ep_num) & TX_W1C_BITS;
@@ -1518,9 +1522,14 @@ static void mt_udc_ep0_setup(void) {
 #if DBG_USB_GENERAL
 		DBG_I("Class-Specific Request\n");
 #endif
-		/* the USB drive answers mass storage's two (Get Max LUN, Bulk-Only Reset) with a stall,
-		 * which the class allows: one drive, and the host resets the port instead */
-		if (s_pico_storage) stall = 1;
+		/* the USB drive: Get Max LUN answered (0: one drive; a stall makes Windows clear
+		 * endpoint 0's halt, below); Bulk-Only Reset stalled, which the class allows: the host
+		 * resets the port instead */
+		if (s_pico_storage && request->type == 0xA1 && request->request == 0xFE && request->length >= 1) {
+			ep0_urb->buf[0] = 0;
+			ep0_urb->actual_length = 1;
+			ep0_state = EP0_TX;
+		} else if (s_pico_storage) stall = 1;
 		if (stall) {
 			dump_setup_packet("CLASS REQUEST NOT SUPPORTED\n", request);
 		}
