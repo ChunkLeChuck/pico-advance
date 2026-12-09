@@ -1570,6 +1570,12 @@ void ayaneo_charger_tick(int chr, int pct)
 	extern int ayaneo_get_batt_care(void);
 	int cc, role, en, bc, st, rp = 0, in, ich, held, stop, online;
 	if (s_chg_off) return;
+	/* the Type-C controller comes up in shipping mode and senses no CC there (CC_STATUS 00 on
+	 * every cable, 2026-12-09): out of it as Linux's tcpci_mt6360.c does, MODE_CTRL2 (0x8F) 0x7A:
+	 * shipping off (bit 5), auto-idle on (bit 3). Checked each tick: a reset of the controller
+	 * puts it back. The CC reading comes at the next tick. */
+	st = ayaneo_mt6360_tcpc_reg(0x8F);
+	if (st >= 0 && !(st & 0x20)) ayaneo_mt6360_tcpc_wr(0x8F, 0x7A);
 	if (!chr) {   /* out: 500 mA in for the next charger (it may be a PC port), charging on, the USB check off until it comes */
 		if (s_chg_was_in) {   /* the session that just ended, for oem chg (its charger had no PC to read it on) */
 			g_dbg_chg_last[0] = g_dbg_chg_in; g_dbg_chg_last[1] = g_dbg_chg_ich; g_dbg_chg_last[2] = g_dbg_chg_bc;
