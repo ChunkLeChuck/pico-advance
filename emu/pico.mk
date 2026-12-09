@@ -23,6 +23,9 @@ OBJS += emu/gba/pico_rec.o		# the page clips' recorder (a test build only)
 endif
 $(BUILDDIR)/emu/gba/pico_input.o:       CFLAGS += -Os
 ifeq ($(AYANEO_GBA_SD),yes)
+ifeq ($(PICO_ADVANCE),yes)
+OBJS += emu/gba/pico_drive.o		# the USB drive: the card on a computer, from the shelf
+endif
 OBJS += emu/gba/sd_fastboot.o
 OBJS += emu/gba/menu_fastboot.o
 OBJS += emu/gba/card_writer.o		# in-game saves written to the card off the game's thread

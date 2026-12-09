@@ -434,6 +434,13 @@ unsigned long mmc_wrap_bwrite(int dev_num, unsigned long blknr, lbaint_t blkcnt,
 	return ret;
 }
 
+/* Pico Advance's USB drive (emu/gba/pico_drive.c): the card's size in blocks of 512 */
+u32 mmc_wrap_blocks(int dev_num)
+{
+	struct mmc_card *card = mmc_get_card(dev_num);
+	return (u32)((u64)card->nblks * card->blklen / MMC_BLOCK_SIZE);
+}
+
 #ifdef MTK_EMMC_SUPPORT_OTP
 /* there are atmost 4 write protectioin groups in current OTP solution.
    each wp group size denpends on emmc device, but usually it is 8MB or 4MB.

@@ -17,6 +17,13 @@ int gba_sd_hw_init(void);
 void gba_sd_hw_forget(void);
 /* Raw return code of the last microSD host init (mmc error code) - diagnostics. */
 int gba_sd_hw_rc(void);
+/* Pico Advance's USB drive (pico_drive.c): raw writes, the card's size in blocks of 512 (0: no
+ * card), the card given to the computer (the console's own reads and writes fail), and taken back
+ * (v mounted again; 0 mounted) */
+unsigned gba_sd_bwrite(uint32_t lba, uint32_t count, const void *buf);
+uint32_t gba_sd_blocks(void);
+void gba_sd_give_pc(void);
+int gba_sd_take_back(fat_vol *v);
 /* Raw sector read from the microSD (call gba_sd_hw_init first). */
 unsigned gba_sd_bread(uint32_t lba, uint32_t count, void *buf);
 int gba_sd_load_bios(fat_vol *v, unsigned char *dst);

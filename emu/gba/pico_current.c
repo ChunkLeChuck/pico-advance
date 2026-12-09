@@ -30,6 +30,7 @@
 #include "gba_sd_save.h"           /* gba_sd_legacy_own */
 #include "pico_fold.h"             /* names' letters without their accents */
 #include "sd_fat.h"                 /* gba_rom_entry, GBA_CONSOLE_* */
+#include "pico_drive.h"             /* the USB drive */
 #if defined(KONKR_KPA)
 #define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
@@ -1689,6 +1690,7 @@ static int s_pa_top;                  /* the top button's reads down in a row (p
 static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
 static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico_net_ui) is open over Settings */
 static int s_pa_link;                 /* the Link screen (pico_link_ui) is open over Settings */
+static void drive_screen(void);       /* the USB drive (pico_drive.c), from the shelf (below) */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
  * buffer after the table, a few at a time: the visible ones are at most five */
 #define PA_SPR_MAX 8
@@ -2664,6 +2666,15 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				return -4;
 			}
 			if (S.tab == TAB_NET && !S.lib && ++net_frame % 6 == 0) dirty = 1;
+		}
+#endif
+#if defined(PICO_ADVANCE)
+		/* a computer on the cable: the card to it, then the card listed again (two counters read
+		 * a frame; nothing else until a computer gives the console an address) */
+		if (shelf_on() && !s_pa_link && !S.pick && pico_drive_want() && pico_drive_begin() == 0) {
+			drive_screen();
+			ayaneo_set_cpu_mhz(saved_mhz);
+			return -4;
 		}
 #endif
 		{	/* the clock in the header turns over: the menu is drawn again */
@@ -4437,6 +4448,94 @@ static void pa_settings_paint(void)
 	s_pg_keep = keep;
 	pg_panel(S.set_page ? k_set_page_name[S.set_page] : "Settings", n, lab, val, steps, S.set_sel, pg_blink(), note);
 	s_pg_keep = 0;
+}
+/* A still screen of the USB drive: the wide label over black into the canvas's back buffer, only
+ * when it changes (both buffers, then left alone); 1 drawn: the caller presents it */
+static int drive_label(const char *title, int n, const char *const *lab, const char *note)
+{
+	static const char *const *last_lab;
+	static const char *last_note;
+	static int drawn;
+	const char *val[3] = { 0, 0, 0 };
+	unsigned char steps[3] = { 0 };
+	unsigned int pitch, W, H, *fb;
+	if (!title) { last_lab = 0; return 0; }	/* drawn again whatever was there */
+	if (lab != last_lab || note != last_note) { last_lab = lab; last_note = note; drawn = 0; }
+	if (drawn >= 2 || !(fb = ayaneo_canvas_back(&pitch, &W, &H))) return 0;
+	g_fb = fb; g_W = (int)pitch; g_H = (int)H; g_track = 0;
+	pg_place((int)W, (int)H);
+	fill(0, 0, (int)W, (int)H, 0, 256);
+	s_pg_wide = 1;
+	pg_panel(title, n, lab, val, steps, -1, 0, note);
+	s_pg_wide = 0;
+	drawn++;
+	return 1;
+}
+/* the end of a frame of a USB drive screen: the buttons pressed now (the press that woke the
+ * screen not counted), the volume keys, a moment for the other threads */
+static void drive_frame(int *a, int *b)
+{
+	extern int pico_sleep_swallow(void);
+	static int pa = 1, pb = 1;
+	snes_input in;
+	memset(&in, 0, sizeof in);
+	gba_menu_read_input(&in);
+	*a = in.a && !pa && !pico_sleep_swallow();
+	*b = in.b && !pb && !pico_sleep_swallow();
+	pa = in.a; pb = in.b;
+	gba_menu_av_poll();
+	thread_sleep(30);
+}
+/* The USB drive (pico_drive.c): the card open on a computer until Eject there, the cable out, or
+ * B here, pressed twice once the computer has the card (the first says what B risks). The screen
+ * stays lit (the console is on the computer's power) and the power key waits for B: the card must
+ * not go off while the computer may be writing it. */
+static void drive_screen(void)
+{
+	extern int pico_sleep_tick(int busy);
+	static const char *const k_open[] = { "The SD card is open on the", "computer. Copy your games, then", "eject it there." };
+	static const char *const k_sure[] = { "Eject the drive on the computer", "first, or files being copied", "may be lost." };
+	static const char *const k_wait[] = { "Waiting for the computer..." };
+	static const char *const k_stop[] = { "Waiting for the computer to", "finish..." };
+	int a = 0, b = 0, sure = 0, st = PDS_WAIT;
+	ayaneo_menu_audio_silence();	/* a cart sound left playing would loop */
+	s_pa_snd = 0;
+	drive_label(0, 0, 0, 0);
+	for (;;) {
+		int stop = 0;
+		if (b) { if (st != PDS_OPEN || sure) stop = 1; else sure = 1; }
+		else if (a) sure = 0;
+		st = pico_drive_tick(stop);
+		if (st == PDS_DONE) return;
+		if (st == PDS_WAIT) sure = 0;
+		if (st == PDS_STOPPING ? drive_label("USB drive", 2, k_stop, "") :
+		    st == PDS_WAIT ? drive_label("USB drive", 1, k_wait, "B: Back to games") :
+		    sure ? drive_label("USB drive", 3, k_sure, "B: Back anyway  A: Stay") :
+		    drive_label("USB drive", 3, k_open, "B: Back to games"))
+			ayaneo_canvas_present();
+		mtk_wdt_restart();
+		pico_sleep_tick(1);	/* (busy: lit, and lit again if it was dark) */
+		drive_frame(&a, &b);
+	}
+}
+/* No games after the USB drive (gba_driver.c): the label says so until the next computer has had
+ * the card (the cable out and in again), then the driver lists the card again. The power key and
+ * Auto sleep as on the shelf (gba_menu_present: the console has the card here); the label drawn
+ * again while the power key's bar may be on it. */
+void pico_current_no_games(void)
+{
+	extern int pmic_detect_powerkey(void);
+	static const char *const k_none[] = { "No games on the SD card. Plug", "the console into a computer", "to copy some." };
+	int a, b, key = 0;
+	drive_label(0, 0, 0, 0);
+	for (;;) {
+		if (key) drive_label(0, 0, 0, 0);
+		key = pmic_detect_powerkey();
+		drive_label("Pico Advance", 3, k_none, "");
+		gba_menu_present();
+		if (pico_drive_want() && pico_drive_begin() == 0) { drive_screen(); return; }
+		drive_frame(&a, &b);
+	}
 }
 #endif
 static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H, int *box)

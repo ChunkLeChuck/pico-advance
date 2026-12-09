@@ -23,6 +23,7 @@ unsigned long mmc_wrap_bread(int d, unsigned long b, unsigned long c, void *p, u
 	if (fseek(g_img, (long)b * 512, SEEK_SET) != 0) return 0;
 	return (unsigned long)fread(p, 512, c, g_img);
 }
+uint32_t mmc_wrap_blocks(int d) { (void)d; return 0; }
 unsigned long mmc_wrap_bwrite(int d, unsigned long b, unsigned long c, const void *p, unsigned int pt)
 {
 	(void)d; (void)pt;

@@ -427,6 +427,14 @@ void fastboot_session_recover(void)
  * the console running on. The loop now listens again after such a failure, 100 in a row at most,
  * and counts them (oem diag: fbfail). */
 volatile unsigned int g_fb_fail_n, g_fb_fail_status, g_fb_fail_ms, g_fb_fail_where;
+#ifdef AYANEO_GBA_SD
+/* Pico Advance's USB drive (emu/gba/pico_drive.c): while the interface is mass storage these
+ * endpoints carry its commands; a fastboot command on a new cable keeps the drive shut */
+extern int pico_drive_on(void) __attribute__((weak));
+extern void pico_drive_serve(const void *first, int len) __attribute__((weak));
+volatile unsigned int g_fb_cmd_n;
+void fastboot_clear_error(void) { fastboot_state = STATE_COMMAND; }
+#endif
 
 static void fastboot_command_loop(void)
 {
@@ -455,6 +463,13 @@ again:
 	}
 #endif
 	while (fastboot_state != STATE_ERROR) {
+#ifdef AYANEO_GBA_SD
+		if (pico_drive_on && pico_drive_on()) {
+			pico_drive_serve(0, 0);
+			fastboot_state = STATE_COMMAND; fails_in_row = 0;
+			continue;
+		}
+#endif
 		memset(buffer, 0, sizeof(buffer));
 		r = usb_read(buffer, MAX_RSP_SIZE);
 #ifdef AYANEO_GBA_SD
@@ -476,6 +491,11 @@ again:
 			continue;
 		}
 		if (r >= 0) fails_in_row = 0;
+		if (r == 31 && pico_drive_on && pico_drive_on() && !memcmp(buffer, "USBC", 4)) {
+			pico_drive_serve(buffer, r);	/* the drive's first command, read here */
+			fastboot_state = STATE_COMMAND;
+			continue;
+		}
 #endif
 		if (r < 0) break; //no input command
 		buffer[r] = 0;
@@ -504,6 +524,9 @@ again:
 				{
 					{ extern void pico_sleep_poke(void) __attribute__((weak));   /* Auto sleep: a command is someone at the console */
 					  if (pico_sleep_poke) pico_sleep_poke(); }
+#ifdef AYANEO_GBA_SD
+					g_fb_cmd_n++;
+#endif
 					cmd->handle((const char*) buffer + cmd->prefix_len, (void*) download_base, download_size);
 				}
 				if (fastboot_state == STATE_COMMAND) {

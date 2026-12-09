@@ -34,4 +34,8 @@ int fat_wr_mkpath(fat_vol *v, const char *path);
  * error. */
 int fat_wr_delete(fat_vol *v, const char *dirpath, const char *name, uint32_t first_clus);
 
+/* Held (1) no change to the card is halfway or can start, until released (0): Pico Advance's USB
+ * drive gives the card to a computer this way (gba_sd_pc_owns). */
+void fat_wr_hold(int on);
+
 #endif

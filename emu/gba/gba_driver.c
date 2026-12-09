@@ -1796,6 +1796,11 @@ static int s_panel_hz100;	/* measured panel refresh * 100 (e.g. 5973 = 59.73 Hz)
 #endif
 volatile int g_dbg_led_state, g_dbg_led_ticks;   /* oem led (with g_dbg_led_chr, g_dbg_led_pct above) */
 extern volatile int g_latency_led;   /* the latency light (below) owns the LED while it is on */
+#if defined(PICO_ADVANCE) && defined(AYANEO_GBA_SD)
+/* the LED thread saw no cable (pico_drive.c: the next computer may open the USB drive), and how
+ * many hosts had given the console an address, and fastboot commands come, by then */
+volatile unsigned int g_vbus_off_n, g_vbus_off_addr, g_vbus_off_cmd;
+#endif
 static int led_thread(void *arg)
 {
 	extern unsigned int pmic_upmu_get_rgs_chrdet(void);   /* the live CHRDET bit (upmu_is_chr_det prints to the UART) */
@@ -1808,6 +1813,14 @@ static int led_thread(void *arg)
 #endif
 	for (;;) {
 		if ((tick & 1) == 0) chr = pmic_upmu_get_rgs_chrdet() ? 1 : 0;   /* every second, cheap */
+#if defined(PICO_ADVANCE) && defined(AYANEO_GBA_SD)
+		if ((tick & 1) == 0 && !chr) {
+			extern volatile unsigned int g_usb_addr_n, g_fb_cmd_n;
+			g_vbus_off_addr = g_usb_addr_n;
+			g_vbus_off_cmd = g_fb_cmd_n;
+			g_vbus_off_n++;
+		}
+#endif
 		if (pct < 0 || (tick % 20) == 0) pct = battery_read(&chr);   /* every 10 s: the gauge filter and the time estimate feed on it */
 		if ((tick & 1) == 0) ayaneo_charger_tick(chr, pct);   /* every second: the charger's setup, Battery care */
 		if (chr)              state = (pct >= 97 || ayaneo_charger_held()) ? 1 : 3;   /* full (charger done, 97 %+ or Battery care holding): green only; charging: red + green */
@@ -3092,8 +3105,19 @@ static int gba_sd_rom_select(void)
 		while (r == -3 || r == -4) {
 			if (r == -4) {
 				int total = 0;
+				extern int pico_drive_finish(fat_vol *v) __attribute__((weak));
+				extern void pico_current_no_games(void) __attribute__((weak));
+				int drive = pico_drive_finish && pico_drive_finish(&s_sd_vol);	/* the USB drive ended: the card back */
 				s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
 				cart_header_refresh();
+				/* the computer left no game the console can read: it says so, and waits for the next
+				 * computer (the menus need a game) */
+				while (drive && s_nrom <= 0 && pico_current_no_games) {
+					pico_current_no_games();
+					pico_drive_finish(&s_sd_vol);
+					s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
+					cart_header_refresh();
+				}
 				if (s_sel_rom >= s_nrom) s_sel_rom = 0;
 			}
 			r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
@@ -3476,10 +3500,13 @@ static void cart_header_refresh(void)
 	}
 }
 /* the ROM listing, on its own thread while the intro plays (the gate has mounted the card) */
+/* the boot's box art still loading on that thread (pico_drive.c: no USB drive until it is done) */
+static volatile int s_sd_art_busy;
+int gba_sd_art_busy(void) { return s_sd_art_busy; }
 static int sd_bg_thread(void *arg)
 {
 	int total = 0;
-	(void)arg;
+	if (arg) s_sd_art_busy = 1;
 	gba_sd_make_rom_dirs(&s_sd_vol);
 	roms_alloc();
 	s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
@@ -3498,6 +3525,7 @@ static int sd_bg_thread(void *arg)
 		gba_menu_boxart_load(s_roms, s_nrom);
 		g_dbg_bt_boxart = (gpt4_get_current_tick() - t0) / 13000u;
 	}
+	s_sd_art_busy = 0;
 	return 0;
 }
 static void sd_bg_wait(void)

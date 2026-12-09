@@ -336,6 +336,7 @@ static void wr_unlock(void)
 	mutex_release(&s_fat_wr_mtx);
 #endif
 }
+void fat_wr_hold(int on) { if (on) wr_lock(); else wr_unlock(); }
 /* a whole file write (data clusters + FAT + directory entry) is one critical section: the
  * settings writer thread and the game thread (saves, states) may both call this */
 int fat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *data, uint32_t len)

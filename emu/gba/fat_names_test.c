@@ -25,6 +25,7 @@ unsigned long mmc_wrap_bread(int d, unsigned long b, unsigned long c, void *p, u
 { (void)d; (void)pt; if (fseek(g_img, (long)b * 512, SEEK_SET)) return 0; return fread(p, 512, c, g_img); }
 unsigned long mmc_wrap_bwrite(int d, unsigned long b, unsigned long c, const void *p, unsigned int pt)
 { (void)d; (void)pt; if (fseek(g_img, (long)b * 512, SEEK_SET)) return 0; return fwrite(p, 512, c, g_img); }
+uint32_t mmc_wrap_blocks(int d) { (void)d; return 0; }
 int mmc_legacy_init(int x) { (void)x; return 0; }
 void msdc_ext_sd_power_on(void) { }
 int mt_set_gpio_mode(unsigned int p, unsigned int m) { (void)p; (void)m; return 0; }

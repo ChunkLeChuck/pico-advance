@@ -100,6 +100,11 @@ static void sc_clear(void)
 	for (i = 0; i < SEC_CACHE_N; i++) s_sc[i].ok = 0;
 }
 
+/* Pico Advance's USB drive has the card (pico_drive.c): the console's own reads and writes fail
+ * (checked under the storage lock, so none is halfway when the card changes hands; the cache is
+ * empty from then on) */
+static volatile int s_pc_owns;
+
 static unsigned sd_read(void *ctx, uint32_t lba, uint32_t count, void *buf)
 {
 	(void)ctx;
@@ -124,10 +129,10 @@ static unsigned sd_read(void *ctx, uint32_t lba, uint32_t count, void *buf)
 	{ extern void mtk_wdt_restart(void); mtk_wdt_restart(); }
 #endif
 	{
-		unsigned r;
+		unsigned r = 0;
 		ayaneo_storage_lock();
-		r = (unsigned)mmc_wrap_bread(SD_DEV_NUM, (unsigned long)lba,
-					     (unsigned long)count, buf, SD_PART_USER);
+		if (!s_pc_owns) r = (unsigned)mmc_wrap_bread(SD_DEV_NUM, (unsigned long)lba,
+							     (unsigned long)count, buf, SD_PART_USER);
 		if (count == 1 && r == 1) { sc_keep(lba, buf); g_dbg_sc_miss++; }
 		ayaneo_storage_unlock();
 		return r;
@@ -167,8 +172,8 @@ static unsigned sd_write(void *ctx, uint32_t lba, uint32_t count, const void *bu
 	{ extern void mtk_wdt_restart(void); mtk_wdt_restart(); }
 #endif
 	ayaneo_storage_lock();
-	r = (unsigned)mmc_wrap_bwrite(SD_DEV_NUM, (unsigned long)lba,
-				      (unsigned long)count, buf, SD_PART_USER);
+	r = s_pc_owns ? 0 : (unsigned)mmc_wrap_bwrite(SD_DEV_NUM, (unsigned long)lba,
+						      (unsigned long)count, buf, SD_PART_USER);
 	{	/* the cached copies of these sectors take what was written (dropped if it failed) */
 		uint32_t k;
 		for (k = 0; k < count; k++) {
@@ -229,6 +234,45 @@ unsigned gba_sd_bread(uint32_t lba, uint32_t count, void *buf)
 				     (unsigned long)count, buf, SD_PART_USER);
 	ayaneo_storage_unlock();
 	return r;
+}
+
+/* Pico Advance's USB drive: the card's blocks written raw, its size in blocks of 512 (0: no card),
+ * the card given to the computer, and taken back. Both only between whole file writes (fat_wr_hold);
+ * taken back, the volume is mounted again before any file write can start, so no FAT sector the
+ * console held from before reaches the card. */
+unsigned gba_sd_bwrite(uint32_t lba, uint32_t count, const void *buf)
+{
+	unsigned r;
+	ayaneo_storage_lock();
+	r = (unsigned)mmc_wrap_bwrite(SD_DEV_NUM, (unsigned long)lba,
+				      (unsigned long)count, buf, SD_PART_USER);
+	ayaneo_storage_unlock();
+	return r;
+}
+uint32_t gba_sd_blocks(void)
+{
+	extern uint32_t mmc_wrap_blocks(int dev_num);
+	return gba_sd_hw_init() == 0 ? mmc_wrap_blocks(SD_DEV_NUM) : 0;
+}
+void gba_sd_give_pc(void)
+{
+	fat_wr_hold(1);
+	ayaneo_storage_lock();
+	s_pc_owns = 1;
+	sc_clear();
+	ayaneo_storage_unlock();
+	fat_wr_hold(0);
+}
+int gba_sd_take_back(fat_vol *v)
+{
+	int rc;
+	fat_wr_hold(1);
+	ayaneo_storage_lock();
+	s_pc_owns = 0;
+	ayaneo_storage_unlock();
+	rc = gba_sd_mount(v);	/* (the sector cache cleared there) */
+	fat_wr_hold(0);
+	return rc;
 }
 
 int gba_sd_mount(fat_vol *v)

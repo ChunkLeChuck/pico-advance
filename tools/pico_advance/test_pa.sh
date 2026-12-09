@@ -8,8 +8,9 @@
 #   6. emu/gba/pico_input.c, the buttons and the hotkeys (upstream's host test);
 #   7. emu/gba/pa_lcd.c, the GBA screen's grid and ghosting (host build);
 #   8. make_labels.py offline: the label bytes, the names of zipped games, the cart shells;
-#   9. emu/gba/gba_boxart.c: a label's cart shell (host build).
-# Every check of 2-5 and 7-9 runs a second time broken on purpose, and that run must fail.
+#   9. emu/gba/gba_boxart.c: a label's cart shell (host build);
+#  10. emu/gba/pico_drive.c, the USB drive's SCSI commands (host build).
+# Every check of 2-5 and 7-10 runs a second time broken on purpose, and that run must fail.
 # Needs python3-numpy, python3-pil, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
 set -u
 cd "$(dirname "$0")/../.."
@@ -79,6 +80,10 @@ if gcc -O2 -Wall -Wextra -Iemu/gba -o "$T/art" emu/gba/gba_boxart_test.c emu/gba
 else
 	echo "!! FAILED: the label test does not build"; fail=1
 fi
+
+echo ">> 10. the USB drive's SCSI commands (emu/gba/pico_drive_test.sh, with the sanitizers)"
+pass bash emu/gba/pico_drive_test.sh
+control env PA_BREAK=1 bash emu/gba/pico_drive_test.sh
 
 [ $fail = 0 ] && echo ">> all Pico Advance tests passed" || echo "!! Pico Advance tests FAILED"
 exit $fail

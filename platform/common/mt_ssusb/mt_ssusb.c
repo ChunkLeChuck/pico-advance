@@ -328,6 +328,10 @@ struct udc_descriptor *udc_descriptor_alloc(unsigned type, unsigned num,
 
 static struct udc_descriptor *desc_list = 0;
 static unsigned next_string_id = 1;
+/* Pico Advance's USB drive (emu/gba/pico_drive.c): hosts that gave the console an address (a
+ * charger never does), and the interface announced as USB mass storage (udc_pico_role) */
+volatile unsigned int g_usb_addr_n;
+static volatile int s_pico_storage;
 #ifdef SUPPORT_U3
 static struct udc_descriptor *desc_list_u3 = 0;
 static unsigned next_string_id_u3 = 1;
@@ -1359,6 +1363,7 @@ static int ep0_standard_setup(struct urb *urb)
 
 				dev_address = (request->value);
 				set_address = 1;
+				g_usb_addr_n++;	/* a host enumerates the console (udc_pico_role) */
 
 				u3d_set_address(dev_address);
 
@@ -1369,6 +1374,9 @@ static int ep0_standard_setup(struct urb *urb)
 				DBG_I("SET_CONFIGURATION\n");
 #endif
 				if (request->value == 1) {
+					/* configured again after a bus reset: the requests queued before go back
+					 * as failed (the queue is set up again below, which would lose them) */
+					if (usb_online) mt_udc_suspend();
 					usb_config_value = 1;
 
 					/* work around: restore epx status after BUS RESET?? */
@@ -1386,6 +1394,7 @@ static int ep0_standard_setup(struct urb *urb)
 #endif
 					the_gadget->notify(the_gadget, UDC_EVENT_ONLINE);
 				} else {
+					if (usb_online) mt_udc_suspend();	/* unconfigured: as above */
 					usb_config_value = 0;
 					the_gadget->notify(the_gadget, UDC_EVENT_OFFLINE);
 				}
@@ -1509,6 +1518,9 @@ static void mt_udc_ep0_setup(void) {
 #if DBG_USB_GENERAL
 		DBG_I("Class-Specific Request\n");
 #endif
+		/* the USB drive answers mass storage's two (Get Max LUN, Bulk-Only Reset) with a stall,
+		 * which the class allows: one drive, and the host resets the port instead */
+		if (s_pico_storage) stall = 1;
 		if (stall) {
 			dump_setup_packet("CLASS REQUEST NOT SUPPORTED\n", request);
 		}
@@ -2983,6 +2995,38 @@ int udc_start(void) {
 #endif
 
 	return 0;
+}
+
+/* Pico Advance's USB drive: the one interface announced again as USB mass storage (class 8, SCSI,
+ * bulk only) under a product ID of its own, so a driver bound to the fastboot ID (WinUSB from
+ * Zadig) does not take it, or back as fastboot. udc_start's descriptors are changed in place (USB
+ * 2 only: SUPPORT_U3 is off), then the console leaves the bus and comes back, and the host
+ * enumerates it again. The bulk endpoints and fastboot's thread stay; fastboot.c hands the
+ * storage commands to pico_drive.c. Called from a thread (it sleeps). */
+#define PICO_DRIVE_PID 0x5041	/* "PA" */
+void udc_pico_role(int storage)
+{
+	struct udc_descriptor *d;
+	unsigned short pid;
+	if (!the_device || !the_gadget) return;
+	pid = storage ? PICO_DRIVE_PID : the_device->product_id;
+	enter_critical_section();
+	s_pico_storage = storage;
+	for (d = desc_list; d; d = d->next) {
+		if (d->tag == (TYPE_DEVICE << 8) && d->len >= 12) memcpy(d->data + 10, &pid, sizeof pid);
+		else if (d->tag == (TYPE_CONFIGURATION << 8) && d->len >= 9 + 9) {
+			d->data[9 + 5] = storage ? 0x08 : the_gadget->ifc_class;	/* mass storage */
+			d->data[9 + 6] = storage ? 0x06 : the_gadget->ifc_subclass;	/* SCSI */
+			d->data[9 + 7] = storage ? 0x50 : the_gadget->ifc_protocol;	/* bulk only */
+		}
+	}
+	exit_critical_section();
+	mt_usb_disconnect_internal();	/* off the bus long enough for the host to see it go */
+	enter_critical_section();
+	mt_udc_suspend();		/* as a cable pull: the requests queued go back as failed */
+	exit_critical_section();
+	thread_sleep(500);
+	mt_usb_connect_internal();
 }
 
 int udc_stop(void) {
