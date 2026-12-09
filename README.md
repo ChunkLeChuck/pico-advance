@@ -150,13 +150,14 @@ exit.
 
 ## USB drive
 
-To add games without taking the card out:
+After the first install, the card never has to come out of the console again. To add games:
 
 1. Switch the console on and wait for the shelf.
 2. Connect it to a computer with a USB cable that carries data. The console shows **USB drive**,
    and the computer shows the SD card as a new drive (Windows, macOS and Linux, no driver).
 3. Copy your games: with Pico Advance Setup's Games page (choose that drive, and the games get
-   their labels), or by hand into `roms/gba/`.
+   their labels), or by hand into `roms/gba/` (a game copied by hand shows a plain label until
+   the Games page has seen it).
 4. Eject the drive on the computer (Windows: right-click it in File Explorer, **Eject**). The
    console goes back to the shelf, with the new games.
 
