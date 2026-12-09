@@ -186,6 +186,9 @@ void mt_setup_ep(unsigned int ep, struct udc_endpoint *endpoint);
 struct udc_endpoint ep_list[NUM_ENDPOINTS + 1]; /* one extra for control endpoint */
 
 static int usb_online = 0;
+/* a USB host has configured the console (Pico Advance's charger: a host is a PC port, and the
+ * USB charger check must not touch the data lines while one sets up the link) */
+int mt_usb_online(void) { return usb_online; }
 
 u32 g_speed = 0;
 

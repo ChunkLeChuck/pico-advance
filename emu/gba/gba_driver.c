@@ -1532,6 +1532,8 @@ static int s_chg_temp_stop;        /* the battery too hot or too cold to charge 
 static int s_chg_kicked;           /* a charger fault (the timer) restarted once, this plug-in */
 static int s_bc_fresh;             /* the USB charger check ran in this boot */
 static int s_temp_have;            /* g_dbg_chg_temp read since the charger came in */
+static int s_chg_in_n;             /* ticks since the charger came in (to 3) */
+extern int mt_usb_online(void) __attribute__((weak));   /* mt_ssusb.c: a USB host configured the console */
 static volatile int s_chg_off;     /* powering off: the tick leaves the charger alone */
 volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc = -1, g_dbg_chg_role = -1, g_dbg_chg_bc = -1;   /* oem chg */
 volatile int g_dbg_chg_temp = 25;   /* the battery, degrees C */
@@ -1571,6 +1573,7 @@ void ayaneo_charger_tick(int chr, int pct)
 		g_dbg_chg_bc = -1;
 		s_chg_kicked = 0;
 		s_temp_have = 0;   /* a fresh temperature at the plug-in: the battery may have warmed meanwhile */
+		s_chg_in_n = 0;
 		return;
 	}
 	/* TCPCI: ROLE_CONTROL 0x1A (CC1 bits 1:0, CC2 bits 3:2, 2 = Rd; bit 6 DRP), CC_STATUS 0x1D
@@ -1588,13 +1591,23 @@ void ayaneo_charger_tick(int chr, int pct)
 	 * 0 no VBUS, 1 running, 2 USB port, 3 non-standard, 4 wall charger (DCP), 5 charging port
 	 * (CDP), 6 off. Off: on now, the result at the next tick. On, but from before this boot (the
 	 * preloader's or Android's), or on for a tick and still no VBUS seen while the charger is in
-	 * (a quick swap): off, so the next tick runs it again. */
+	 * (a quick swap): off, so the next tick runs it again.
+	 * The check drives the USB data lines: run while a PC sets up the USB link, it broke the link
+	 * (2026-12-09, fastboot after a replug). So it waits 3 ticks after the plug-in, and never
+	 * runs while a USB host has configured the console: a host is a PC port, 500 mA (bc -2). */
 	en = ayaneo_mt6360_chg_reg(0x22);
 	bc = ayaneo_mt6360_chg_reg(0x27);
 	bc = (en < 0 || bc < 0) ? -1 : !(en & 0x80) ? 6 : (bc >> 4) & 7;
-	if (en >= 0 && (en & 0x80) && (!s_bc_fresh || bc == 0)) { ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80)); bc = 6; }
-	else if (en >= 0 && !(en & 0x80)) ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en | 0x80));
-	if (en >= 0) s_bc_fresh = 1;
+	if (s_chg_in_n < 3) s_chg_in_n++;
+	if (mt_usb_online && mt_usb_online()) {
+		if (en >= 0 && (en & 0x80)) ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80));
+		bc = -2;
+	} else if (s_chg_in_n < 3) bc = -1;   /* a host may still be setting the link up */
+	else {
+		if (en >= 0 && (en & 0x80) && (!s_bc_fresh || bc == 0)) { ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80)); bc = 6; }
+		else if (en >= 0 && !(en & 0x80)) ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en | 0x80));
+		if (en >= 0) s_bc_fresh = 1;
+	}
 	g_dbg_chg_bc = bc;
 	if (rp == 3) in = 3000;
 	else if (rp == 2) in = 1500;
