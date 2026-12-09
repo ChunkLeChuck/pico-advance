@@ -52,5 +52,8 @@ static int fg_current_ma(int *ok)
  * table (100 % all along). Two readings a minute apart (4283 mV at 518 mA, 4277 mV at
  * 167 mA) put the effective resistance near 20 mOhm; a flat 25 mOhm is used. */
 #define GAUGE_R_EFF_MOHM 25
+/* Under a charge current the pack reads higher: two 2.4 A charges (2026-12-09) lifted the
+ * terminal voltage 4013 mV over 3853 and 4041 over 3888 at rest, about 62 mOhm. */
+#define GAUGE_R_CHG_MOHM 60
 
 #include "../common/pico/ayaneo_gauge.inc"

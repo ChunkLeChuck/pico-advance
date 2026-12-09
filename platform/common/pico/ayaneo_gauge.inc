@@ -6,6 +6,9 @@
  * defines the pack profile (GAUGE_ROWS, GAUGE_QMAX_01MAH, s_prof_mah/ocv/r), fg_current_ma(),
  * GAUGE_PSEUDO100 and GAUGE_R_EFF_MOHM, and includes the headers.
  */
+#ifndef GAUGE_R_CHG_MOHM
+#define GAUGE_R_CHG_MOHM GAUGE_R_EFF_MOHM   /* the resistance under a charge current, if the board has none of its own */
+#endif
 /* charge drawn (0.1 mAh) for an open circuit voltage, by linear interpolation in the profile */
 static unsigned int drawn_for_ocv(int ocv_01mv)
 {
@@ -65,6 +68,7 @@ static unsigned int s_last_tick;
 static unsigned int s_up_ms, s_up_tick;   /* running uptime: the 13 MHz counter wraps every 330 s */
 #define GAUGE_RELAX_MS (60u * 60u * 1000u)
 static unsigned int s_relax_from_ms;      /* uptime of the last charge current sample, 0 = none */
+static long long s_cc_num, s_pull_num;    /* the count's and the slow pull's remainders */
 
 int ayaneo_gauge_sample(void)
 {
@@ -89,7 +93,7 @@ int ayaneo_gauge_sample(void)
 	/* the pack's effective resistance is the board's (GAUGE_R_EFF_MOHM, measured on it) */
 	drawn = drawn_for_ocv(vbat * 10);
 	r = resistance_at(drawn); (void)r;
-	ocv = vbat + (int)((long long)cur * (long long)GAUGE_R_EFF_MOHM / 1000LL);
+	ocv = vbat + (int)((long long)cur * (long long)(cur < 0 ? GAUGE_R_CHG_MOHM : GAUGE_R_EFF_MOHM) / 1000LL);
 	drawn = drawn_for_ocv(ocv * 10);
 	soc_x10 = (int)((long long)(GAUGE_QMAX_01MAH - drawn) * 1000LL / GAUGE_QMAX_01MAH);
 	soc_x10 = soc_x10 * 100 / GAUGE_PSEUDO100;
@@ -116,18 +120,28 @@ int ayaneo_gauge_sample(void)
 		s_cc_last_tick = now;
 		if (dt > 13000000u * 60u) dt = 13000000u * 60u;            /* a gap: count at most a minute */
 		if (ok) {
-			/* thousandths of a percent: mA * s * 100000 / (mAh * 3600) */
-			long long d = (long long)cur * (long long)(dt / 13000u) * 100000LL / ((long long)GAUGE_QMAX_01MAH / 10 * 3600LL * 1000LL);
+			/* thousandths of a percent of the shown scale (100 % = GAUGE_PSEUDO100 % of QMAX):
+			 * mA * ms * 100000 / (mAh * 3600000); the remainder carries to the next sample, so a
+			 * small current is not rounded away */
+			const long long den = (long long)GAUGE_QMAX_01MAH * GAUGE_PSEUDO100 / 100 * 360000LL;
+			long long d;
+			s_cc_num += (long long)cur * (long long)(dt / 13000u) * 100000LL;
+			d = s_cc_num / den;
+			s_cc_num -= d * den;
 			s_soc_cc_x1000 -= (int)d;
 		}
-		/* A charge current lifts the terminal voltage more than GAUGE_R_EFF_MOHM covers (2.4 A:
-		 * about 60 mV more, 2026-12-09), and after the charge the voltage relaxes for an hour or
-		 * so: then the count leads, and the voltage pulls with a time constant of an hour. The
-		 * charger's end of charge pins the count at full (ayaneo_gauge_set_full). */
+		/* After a charge the voltage relaxes for an hour or so and reads high: from a charge
+		 * current above 150 mA until an hour after the last one, the count leads and the voltage
+		 * pulls with a time constant of an hour (the remainder carries). The charger's end of
+		 * charge pins the count at full (battery_read, ayaneo_gauge_set_full). */
 		if (ok && cur < -150) s_relax_from_ms = s_up_ms ? s_up_ms : 1u;
-		if (s_relax_from_ms && s_up_ms - s_relax_from_ms < GAUGE_RELAX_MS)
-			s_soc_cc_x1000 += (int)((long long)(soc_x10 * 100 - s_soc_cc_x1000) * (dt / 13000u) / 3600000LL);
-		else
+		if (s_relax_from_ms && s_up_ms - s_relax_from_ms < GAUGE_RELAX_MS) {
+			long long p;
+			s_pull_num += (long long)(soc_x10 * 100 - s_soc_cc_x1000) * (long long)(dt / 13000u);
+			p = s_pull_num / 3600000LL;
+			s_pull_num -= p * 3600000LL;
+			s_soc_cc_x1000 += (int)p;
+		} else
 			s_soc_cc_x1000 += (soc_x10 * 100 - s_soc_cc_x1000) / blend;
 		if (s_soc_cc_x1000 > 100000) s_soc_cc_x1000 = 100000;
 		if (s_soc_cc_x1000 < 0) s_soc_cc_x1000 = 0;
@@ -149,13 +163,14 @@ int ayaneo_gauge_sample(void)
 			s_hist_n++; s_hist_last_s = t_s;
 		}
 	}
-	{	/* only up while charging, only down otherwise; Battery care holding the charge is not
-		 * charging (the console may run the battery down on a weak charger) */
+	{	/* only up while the battery takes charge, only down while it gives it (on battery, or a
+		 * charger weaker than the load: a PC port, 2026-12-09), held near zero; Battery care
+		 * holding the charge is not charging */
 		extern int ayaneo_charger_held(void) __attribute__((weak));
 		int p = (s_soc_filt_x10 + 5) / 10;
 		if (s_pct_shown < 0) s_pct_shown = p;
-		else if (chr && !(ayaneo_charger_held && ayaneo_charger_held())) { if (p > s_pct_shown) s_pct_shown = p; }
-		else          { if (p < s_pct_shown) s_pct_shown = p; }
+		else if (chr && !(ayaneo_charger_held && ayaneo_charger_held()) && s_cur_avg_ma < -20) { if (p > s_pct_shown) s_pct_shown = p; }
+		else if (!chr || s_cur_avg_ma > 20) { if (p < s_pct_shown) s_pct_shown = p; }
 	}
 	return s_pct_shown;
 }
