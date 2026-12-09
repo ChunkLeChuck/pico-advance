@@ -449,7 +449,11 @@ def run(jobs, cache, force=False, base=None, say=print):
                 if serials is None:
                     s = cached(cache, "gba-serial.dat", [SERIALS_URL], is_serials, fresh=True)
                     serials = serial_crcs(s.decode("utf-8", "replace")) if s else {}
-                for c in serials.get(code, []):
+                # the code's own carts, then the same game's in another region (the 4th letter): a
+                # translation may change J to E (ASBJ to ASBE), a code no cart has; Japan's first
+                same = [k for k in serials if k[:3] == code[:3] and k != code]
+                same.sort(key=lambda k: ("JEP" + k[3]).index(k[3]))
+                for c in [c for k in [code] + same for c in serials.get(k, [])]:
                     if gba_scan(index.get(c)):
                         crc, path = c, gba_scan(index.get(c))
                         break

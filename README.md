@@ -69,11 +69,13 @@ data, and what comes next.
    folder. They are copied to the card, each with its real cart label, found by the game's
    checksum, so file names do not matter. The labels come from
    [slot](https://github.com/slot-cfw/slot)'s art server. Add a dump of your own GBA's BIOS
-   (`gba_bios.bin`) the same way: it is not included, and without it most games run, but some
-   do not.
-3. **Console** (Windows, once). Click **Install Pico Advance on the console**. A window opens:
-   switch the console off, connect it to the PC within 2 minutes, and wait until it says
-   **Done**. Then put the card in the console and switch it on: the shelf starts.
+   (`gba_bios.bin`) the same way, or in a dropped folder: it goes to the right place on the card
+   by itself. It is not included, and without it most games run, but some do not.
+3. **Console** (Windows, once). Eject the card and put it in the console. Click **Install Pico
+   Advance on the console**. A window opens: switch the console off, connect it to the PC within
+   2 minutes, and wait until it says **Done**. Unplug the console: it starts by itself, on the
+   shelf. Without the card in, that start is Android: switch the console off, put the card in,
+   and switch it on.
 
 **Updates:** download the new setup, do step 1 on the same card (it replaces only Pico Advance's
 own files; your games, saves, states, labels, settings and Wi-Fi networks stay), then step 3.

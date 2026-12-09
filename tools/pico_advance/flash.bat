@@ -26,9 +26,12 @@ echo Back to stock
 cmd /c exit 2
 :picked
 set "WHICH=pico-advance"
-set "AFTER=put the card in and switch it on: the shelf starts."
+rem the console starts by itself after the flash: without the card, that start is Android's
+set "BEFORE=Put the Pico Advance card in the console, then switch the console off."
+set "AFTER=Unplug the console. It starts by itself, on the shelf when the card is in. If Android starts, the card was not in: switch the console off, put the card in, switch it on."
 if errorlevel 2 set "WHICH=stock"
-if errorlevel 2 set "AFTER=switch it on: it starts Android."
+if errorlevel 2 set "BEFORE=Switch the console off."
+if errorlevel 2 set "AFTER=Unplug the console. It starts Android by itself."
 if not exist "%PKG%\%WHICH%\MT6785_Android_scatter.txt" goto nopackage
 
 rem SP Flash Tool v5 (flash_tool.exe with MTK_AllInOne_DA.bin beside it): the package's own
@@ -64,7 +67,7 @@ echo.
 echo SP Flash Tool: "%FT%"
 echo Writes:        %WHICH%\lk_a
 echo.
-echo 1. Switch the console off.
+echo 1. %BEFORE%
 echo 2. Connect it to this PC by USB within 2 minutes. Keep it connected until this window says Done.
 echo.
 pushd "%FTDIR%"
@@ -73,7 +76,7 @@ set "RC=%ERRORLEVEL%"
 popd
 echo.
 if not "%RC%"=="0" goto failed
-echo Done. Unplug the console, then %AFTER%
+echo Done. %AFTER%
 goto end
 
 :failed

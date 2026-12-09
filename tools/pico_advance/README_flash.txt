@@ -24,9 +24,12 @@ Install
   2. Double-click flash.bat. If Windows says it protected your PC, click "More info", then
      "Run anyway".
   3. Press 1.
-  4. Switch the console off (in Android: hold the power button, tap Power off; in Pico Advance:
-     hold the power button) and connect it to the PC with the USB cable within 2 minutes.
-  5. When the window says Done, unplug the console and switch it on with the card in.
+  4. Put the Pico Advance card in the console. Switch the console off (in Android: hold the power
+     button, tap Power off; in Pico Advance: hold the power button) and connect it to the PC with
+     the USB cable within 2 minutes.
+  5. When the window says Done, unplug the console. It starts by itself, on the shelf when the
+     card is in. Without the card that start is Android: switch it off, put the card in, switch it
+     on.
 
 Back to stock
   The same steps, but press 2. The console then starts Android as it did from the factory, with or

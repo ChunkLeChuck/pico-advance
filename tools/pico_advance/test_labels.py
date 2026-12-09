@@ -296,12 +296,14 @@ with tempfile.TemporaryDirectory() as d:
     finally:
         ml.cached = real_cached
 
-# a fan translation slot does not list: the label of the cart with its game code (libretro's list);
-# a game whose code has no cart there gets none
+# a fan translation slot does not list: the label of the cart with its game code (libretro's list),
+# or with the same game's code of another region (a translation that made ASBJ into ASBE); a game
+# whose code has no cart there gets none
 with tempfile.TemporaryDirectory() as d:
     gba = os.path.join(d, "roms", "gba")
     os.makedirs(gba)
     open(os.path.join(gba, "Saiban.gba"), "wb").write(bytes(0xAC) + b"ASBJ" + bytes(0x100) + b"patched")
+    open(os.path.join(gba, "SaibanE.gba"), "wb").write(bytes(0xAC) + b"ASBE" + bytes(0x100) + b"patched E")
     open(os.path.join(gba, "Other.gba"), "wb").write(bytes(0xAC) + b"ZZZJ" + bytes(0x100))
     buf = io.BytesIO()
     Image.new("RGB", (60, 40), (30, 200, 30)).save(buf, "PNG")
@@ -320,10 +322,10 @@ with tempfile.TemporaryDirectory() as d:
     try:
         said = []
         ml.run(ml.jobs_here([d]), os.path.join(d, "cache"), say=said.append)
-        out = os.path.join(gba, "boxart", "Saiban.ART")
-        if not os.path.exists(out) or open(out, "rb").read() != ml.label(scan) + cs.label_trailer(0) or \
+        outs = [os.path.join(gba, "boxart", n + ".ART") for n in ("Saiban", "SaibanE")]
+        if not all(os.path.exists(o) and open(o, "rb").read() == ml.label(scan) + cs.label_trailer(0) for o in outs) or \
            os.path.exists(os.path.join(gba, "boxart", "Other.ART")) or "A0F4801F.scan" not in asked or \
-           asked.count("gba-serial.dat") != 1 or "Labels: 1 made, 0 kept, 1 without" not in said:
+           asked.count("gba-serial.dat") != 1 or "Labels: 2 made, 0 kept, 1 without" not in said:
             print("!! a translation by its game code: %s %s" % (asked, said))
             ok = False
     finally:

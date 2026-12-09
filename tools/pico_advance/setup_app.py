@@ -120,10 +120,13 @@ class App:
         f = self.page(tabs, "2. Games")
         ttk.Label(f, text="Add games and their cart labels", font=(FONT, 14, "bold")).pack(anchor="w")
         self.para(f, "What this does",
-                  "Copies your games to the card's game folder (roms/gba) and gives each one its real cart label, "
-                  "found by the game's checksum, so file names do not matter. Use .gba, .zip, .7z or .rar files, or a "
-                  "folder of them. A .rar is unpacked on the way, because the console reads .gba, .zip and .7z. A GBA "
-                  "BIOS among them goes to bios/gba_bios.bin. Choose the card itself to give its games labels.")
+                  "Copies your games to the card's game folder (roms/gba). Use .gba, .zip, .7z or .rar files, or a "
+                  "folder of them. A .rar is unpacked on the way, because the console reads .gba, .zip and .7z.\n"
+                  "Automatic, with nothing to set:\n"
+                  "  - Each game gets its real cart label, found by the game's checksum, so file names do not matter.\n"
+                  "  - A GBA BIOS (gba_bios.bin, or a .zip that holds it) among the files or anywhere in a dropped "
+                  "folder goes to the right place on the card (bios/gba_bios.bin).\n"
+                  "Choose the card itself to give the games already on it their labels.")
         self.para(f, "Your data",
                   "The games on this computer are only read: they are never moved or changed. A game already on the "
                   "card with the same name stays as it is. Labels already on the card are kept, unless you tick "
@@ -161,11 +164,16 @@ class App:
         win = sys.platform == "win32" and os.path.isfile(os.path.join(self.console, "flash.bat"))
         if win:
             self.para(f, "What happens",
-                      "A black window opens and waits for the console. Then:\n"
-                      "  1. Switch the console off (in Android: hold the power button, then tap Power off).\n"
-                      "  2. Within 2 minutes, connect it to this PC with a USB cable that carries data.\n"
-                      "  3. Wait until the window says Done, about half a minute. Do not unplug before.\n"
-                      "  4. Unplug the console, put the card in and switch it on: the shelf starts.\n"
+                      "Do the SD card and Games pages first, then eject the card. A black window opens and waits for "
+                      "the console. Then:\n"
+                      "  1. Put the card in the console. After the install the console starts by itself, and without "
+                      "the card that start is Android.\n"
+                      "  2. Switch the console off (in Android: hold the power button, then tap Power off; in Pico "
+                      "Advance: hold the power button).\n"
+                      "  3. Within 2 minutes, connect it to this PC with a USB cable that carries data.\n"
+                      "  4. Wait until the window says Done, about half a minute. Do not unplug before.\n"
+                      "  5. Unplug the console. It starts by itself, on the shelf. If Android starts, the card was "
+                      "not in: switch the console off, put the card in and switch it on.\n"
                       "A failed or stopped install can always be done again.")
             self.button(f, "Install Pico Advance on the console", lambda: self.flash(1), anchor="w", pady=(10, 0))
             self.para(f, "Back to the original",
@@ -313,9 +321,9 @@ class App:
     def flash(self, which):
         bat = os.path.join(self.console, "flash.bat")
         if which == 1:
-            text = ("Install Pico Advance on the console?\n\nA black window opens. Switch the console off, then "
-                    "connect it to this PC within 2 minutes, and wait until the window says Done.\n\nAndroid and "
-                    "everything on the console stay. Nothing is erased.")
+            text = ("Install Pico Advance on the console?\n\nA black window opens. Put the card in the console, "
+                    "switch the console off, then connect it to this PC within 2 minutes, and wait until the window "
+                    "says Done.\n\nAndroid and everything on the console stay. Nothing is erased.")
         else:
             text = ("Put the console's original start-up program back?\n\nA black window opens. Switch the console "
                     "off, then connect it to this PC within 2 minutes, and wait until the window says Done.\n\n"
@@ -328,8 +336,8 @@ class App:
         # a console window of its own; /s takes the outer quotes off, so a path with spaces, & or ( works
         self.flashing = subprocess.Popen('cmd.exe /d /s /c ""%s" %d"' % (bat, which), cwd=self.console,
                                          creationflags=subprocess.CREATE_NEW_CONSOLE)
-        self.say("The flash window is open. Follow it: switch the console off, connect it within 2 minutes, wait for "
-                 "Done." if which == 1 else "The flash window is open: the original start-up program goes back.")
+        self.say("The flash window is open. Follow it: the card in the console, the console off, connected within 2 "
+                 "minutes, then wait for Done." if which == 1 else "The flash window is open: the original start-up program goes back.")
 
     def pump(self):
         try:
