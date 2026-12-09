@@ -1531,6 +1531,7 @@ static int s_chg_stopped;          /* CHG_EN off: Battery care, or the temperatu
 static int s_chg_temp_stop;        /* the battery too hot or too cold to charge */
 static int s_chg_kicked;           /* a charger fault (the timer) restarted once, this plug-in */
 static int s_bc_fresh;             /* the USB charger check ran in this boot */
+static int s_temp_have;            /* g_dbg_chg_temp read since the charger came in */
 static volatile int s_chg_off;     /* powering off: the tick leaves the charger alone */
 volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc = -1, g_dbg_chg_role = -1, g_dbg_chg_bc = -1;   /* oem chg */
 volatile int g_dbg_chg_temp = 25;   /* the battery, degrees C */
@@ -1551,7 +1552,10 @@ void ayaneo_charger_release(int final)
 	if (final) s_chg_off = 1;
 	s_chg_held = 0;
 	mt6360_field(0x13, 0xFC, 8 << 2);   /* AICR 500 mA */
-	mt6360_field(0x17, 0xFC, 4 << 2);   /* ICHG 500 mA */
+	{	/* ICHG 500 mA, from above only (pre-charge keeps its 100 mA) */
+		int v = ayaneo_mt6360_chg_reg(0x17);
+		if (v >= 0 && ((v >> 2) & 0x3F) > 4) mt6360_field(0x17, 0xFC, 4 << 2);
+	}
 	mt6360_field(0x12, 0x01, s_chg_temp_stop ? 0x00 : 0x01);
 	s_chg_stopped = s_chg_temp_stop;
 }
@@ -1566,6 +1570,7 @@ void ayaneo_charger_tick(int chr, int pct)
 		mt6360_field(0x22, 0x80, 0x00);
 		g_dbg_chg_bc = -1;
 		s_chg_kicked = 0;
+		s_temp_have = 0;   /* a fresh temperature at the plug-in: the battery may have warmed meanwhile */
 		return;
 	}
 	/* TCPCI: ROLE_CONTROL 0x1A (CC1 bits 1:0, CC2 bits 3:2, 2 = Rd; bit 6 DRP), CC_STATUS 0x1D
@@ -1605,14 +1610,13 @@ void ayaneo_charger_tick(int chr, int pct)
 		extern int mtk_battery_init(void);
 		extern bool g_isbat_init;
 		static unsigned t_temp;
-		static int have;
 		unsigned now = gpt4_get_current_tick();
-		if (!have || now - t_temp >= 130000000u) {
+		if (!s_temp_have || now - t_temp >= 130000000u) {
 			if (!g_isbat_init) mtk_battery_init();   /* the off-charging screen may come before it */
 			g_dbg_chg_temp = force_get_tbat(true);
-			t_temp = now; have = 1;
+			t_temp = now; s_temp_have = 1;
 		}
-		if (g_dbg_chg_temp > 50 || g_dbg_chg_temp < 0) s_chg_temp_stop = 1;
+		if (g_dbg_chg_temp > 50 || g_dbg_chg_temp <= 0) s_chg_temp_stop = 1;   /* 0: also a sensor at 0 V (force_get_tbat keeps 0) */
 		else if (g_dbg_chg_temp <= 47 && g_dbg_chg_temp >= 2) s_chg_temp_stop = 0;
 		if (g_dbg_chg_temp > 45 || g_dbg_chg_temp < 10) { in = 500; ich = 500; }
 	}
