@@ -119,7 +119,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/release/*.zip out/release/SHA256SUMS --draft \
             --title "Pico Advance ${GITHUB_REF_NAME#v}" \
-            --notes "Install steps: see the README. Most players need only the setup zip of their system: Pico Advance Setup prepares or updates the microSD card, adds the games with their cart labels, and (on Windows) installs Pico Advance on the console. The flash and sdcard zips hold the same files for an install by hand: flash.bat with SP Flash Tool v5 writes the bootloader (Windows), and the sdcard files go to the top of the card."
+            --notes-file tools/pico_advance/release_notes.md
 
   setup-app:
     needs: build   # its release packages go in the setup; on a tag, the draft release exists by then

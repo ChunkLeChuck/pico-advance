@@ -25,6 +25,10 @@ card out and the console starts its stock Android, untouched. Pico Advance is bu
 - **RetroAchievements**, which also work offline: unlocks are sent the next time Wi-Fi is on (a
   game needs Wi-Fi once, at its first start).
 - **Wi-Fi only when you want it.** It is off at every power on.
+- **Auto sleep and Battery care.** Put the console down and the screen goes off after 2 minutes;
+  any button wakes it, with the game paused. After 10 minutes on battery the game is saved and
+  the console switches off. Battery care stops charging at 90 %, for a battery that lasts
+  longer.
 - **The card stays in.** Connect the console to a computer while it is on the shelf, and the
   computer sees the SD card as a USB drive. Copy games, eject, and they are on the shelf. A
   charger never does this.
@@ -128,6 +132,7 @@ exit.
 | | |
 |---|---|
 | ![Settings](documentation/screenshots/pico-advance/settings.png) | ![Headphones](documentation/screenshots/pico-advance/headphones.png) |
+| ![Power: Battery care](documentation/screenshots/pico-advance/power-battery-care.png) | ![Power: Auto sleep](documentation/screenshots/pico-advance/power-auto-sleep.png) |
 
 - **Date & Time**: the clock that games with a clock in the cart use (Pokemon Ruby, Sapphire and
   Emerald, Boktai).
@@ -139,6 +144,9 @@ exit.
 - **Auto resume**: a game starts again where you left it.
 - **Link**: play with a second console over Bluetooth. Off by default, and not yet tested on two
   consoles.
+- **Power**: Battery care (charging stops at 90 %) and Auto sleep (the screen off after 2
+  minutes without a button, the console off after 10 on battery; on a charger it only stays
+  dark).
 
 ## USB drive
 
