@@ -1533,6 +1533,7 @@ static int s_chg_kicked;           /* a charger fault (the timer) restarted once
 static int s_bc_fresh;             /* the USB charger check ran in this boot */
 static int s_temp_have;            /* g_dbg_chg_temp read since the charger came in */
 static int s_chg_in_n;             /* ticks since the charger came in (to 3) */
+static int s_was_online;           /* a USB host had configured the console at the last tick */
 extern int mt_usb_online(void) __attribute__((weak));   /* mt_ssusb.c: a USB host configured the console */
 static volatile int s_chg_off;     /* powering off: the tick leaves the charger alone */
 volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc = -1, g_dbg_chg_role = -1, g_dbg_chg_bc = -1;   /* oem chg */
@@ -1564,7 +1565,7 @@ void ayaneo_charger_release(int final)
 void ayaneo_charger_tick(int chr, int pct)
 {
 	extern int ayaneo_get_batt_care(void);
-	int cc, role, en, bc, st, rp = 0, in, ich, held, stop;
+	int cc, role, en, bc, st, rp = 0, in, ich, held, stop, online;
 	if (s_chg_off) return;
 	if (!chr) {   /* out: 500 mA in for the next charger (it may be a PC port), charging on, the USB check off until it comes */
 		mt6360_field(0x13, 0xFC, 8 << 2);
@@ -1598,14 +1599,11 @@ void ayaneo_charger_tick(int chr, int pct)
 	en = ayaneo_mt6360_chg_reg(0x22);
 	bc = ayaneo_mt6360_chg_reg(0x27);
 	bc = (en < 0 || bc < 0) ? -1 : !(en & 0x80) ? 6 : (bc >> 4) & 7;
-	{	/* the link just went down (a quick replug, a host suspend): the host may be setting it up again */
-		static int was_online;
-		int online = mt_usb_online && mt_usb_online();
-		if (was_online && !online) s_chg_in_n = 0;
-		was_online = online;
-	}
+	online = mt_usb_online && mt_usb_online();   /* read once: the branch below must agree with the wait's reset */
+	if (s_was_online && !online) s_chg_in_n = 0;   /* the link just went down (a quick replug, a host suspend) */
+	s_was_online = online;
 	if (s_chg_in_n < 3) s_chg_in_n++;
-	if (mt_usb_online && mt_usb_online()) bc = -2;   /* left alone: no write while the link is up */
+	if (online) bc = -2;   /* left alone: no write while the link is up */
 	else if (s_chg_in_n < 3) bc = -1;   /* a host may still be setting the link up */
 	else {
 		if (en >= 0 && (en & 0x80) && (!s_bc_fresh || bc == 0)) { ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80)); bc = 6; }
