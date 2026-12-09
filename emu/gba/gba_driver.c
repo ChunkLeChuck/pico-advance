@@ -1655,6 +1655,10 @@ void ayaneo_charger_tick(int chr, int pct)
 		if (g_dbg_chg_temp > 45 || g_dbg_chg_temp < 10) { in = 500; ich = 500; }
 	}
 	st = ayaneo_mt6360_chg_reg(0x4A);   /* CHG_STAT: bits 7:6 1 = charging, 3 = fault; bit 5 = at the fast charge level */
+	if (st >= 0 && ((st >> 6) & 3) == 2) {   /* the charge ended at the top (termination): the gauge's count is full */
+		extern void ayaneo_gauge_set_full(void) __attribute__((weak));
+		if (ayaneo_gauge_set_full) ayaneo_gauge_set_full();
+	}
 	if (st >= 0 && ((st >> 6) & 3) == 1 && !(st & 0x20)) ich = 100;   /* pre-charge: stock sets ICHG to IPREC (150 mA: 100 in ICHG's steps) */
 	g_dbg_chg_in = in; g_dbg_chg_ich = ich;
 	if (!ayaneo_get_batt_care()) held = 0;

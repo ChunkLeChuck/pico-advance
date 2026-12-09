@@ -63,6 +63,8 @@ static struct { unsigned int t_s; short vbat, cur; signed char pct, chr; } s_his
 static unsigned int s_hist_n, s_hist_last_s;
 static unsigned int s_last_tick;
 static unsigned int s_up_ms, s_up_tick;   /* running uptime: the 13 MHz counter wraps every 330 s */
+#define GAUGE_RELAX_MS (60u * 60u * 1000u)
+static unsigned int s_relax_from_ms;      /* uptime of the last charge current sample, 0 = none */
 
 int ayaneo_gauge_sample(void)
 {
@@ -118,7 +120,15 @@ int ayaneo_gauge_sample(void)
 			long long d = (long long)cur * (long long)(dt / 13000u) * 100000LL / ((long long)GAUGE_QMAX_01MAH / 10 * 3600LL * 1000LL);
 			s_soc_cc_x1000 -= (int)d;
 		}
-		s_soc_cc_x1000 += (soc_x10 * 100 - s_soc_cc_x1000) / blend;
+		/* A charge current lifts the terminal voltage more than GAUGE_R_EFF_MOHM covers (2.4 A:
+		 * about 60 mV more, 2026-12-09), and after the charge the voltage relaxes for an hour or
+		 * so: then the count leads, and the voltage pulls with a time constant of an hour. The
+		 * charger's end of charge pins the count at full (ayaneo_gauge_set_full). */
+		if (ok && cur < -150) s_relax_from_ms = s_up_ms ? s_up_ms : 1u;
+		if (s_relax_from_ms && s_up_ms - s_relax_from_ms < GAUGE_RELAX_MS)
+			s_soc_cc_x1000 += (int)((long long)(soc_x10 * 100 - s_soc_cc_x1000) * (dt / 13000u) / 3600000LL);
+		else
+			s_soc_cc_x1000 += (soc_x10 * 100 - s_soc_cc_x1000) / blend;
 		if (s_soc_cc_x1000 > 100000) s_soc_cc_x1000 = 100000;
 		if (s_soc_cc_x1000 < 0) s_soc_cc_x1000 = 0;
 		s_soc_filt_x10 = (s_soc_cc_x1000 + 50) / 100;
