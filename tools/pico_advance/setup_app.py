@@ -19,7 +19,7 @@ except ImportError:   # no dropping on the window: the buttons, and dropping on 
     TkinterDnD = None
 
 FONT = "Segoe UI" if sys.platform == "win32" else "Helvetica"
-WRAP = 620
+WRAP = "465p"   # 620 pixels at 100 %: in points, so the text column grows with the screen's scaling as the font does
 
 
 def cache_dir():
@@ -42,7 +42,8 @@ class App:
         self.console = os.path.join(here(), "console")
         self.ver = sc.version(self.src) if os.path.isdir(self.src) else None
         root.title("Pico Advance %s Setup" % self.ver if self.ver else "Pico Advance Setup")
-        root.minsize(700, 640)
+        px = root.winfo_fpixels("1i") / 96   # the screen's scaling (1 at 100 %)
+        root.minsize(int(700 * px), int(640 * px))
         self.card = tk.StringVar(value="")
         self.buttons = []
         outer = ttk.Frame(root, padding=10)
@@ -54,7 +55,7 @@ class App:
         self.tab_console(tabs)
         box = ttk.Frame(outer)
         box.pack(fill="both", pady=(8, 0))
-        self.log = tk.Text(box, height=8, wrap="word", state="disabled", font=(FONT, 10))
+        self.log = tk.Text(box, height=5, wrap="word", state="disabled", font=(FONT, 10))
         bar = ttk.Scrollbar(box, command=self.log.yview)
         self.log.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
