@@ -8,10 +8,14 @@ Pico Advance turns the KONKR Pocket Advance into a dedicated Game Boy Advance: y
 - **Battery care.** Charging stops at 90 %, for a battery that lasts longer.
 - Low input lag (one frame of run-ahead), rewind, fast forward, save states, Bluetooth headphones, rumble, and RetroAchievements that also work offline.
 
-**Install**
+**Which file to download**
 
-Most players need only the setup of their computer: `pico-advance-…-setup-windows.zip`, `-setup-macos.zip` or `-setup-linux.tar.gz`. Extract it and open **PicoAdvanceSetup**. It prepares or updates the microSD card, adds the games with their cart labels, and (on Windows) installs Pico Advance on the console. The full steps are in the [README](https://github.com/ChunkLeChuck/pico-advance#install).
+Download only ONE file: the setup for your computer.
 
-The flash and sdcard zips hold the same files for an install by hand: `flash.bat` with SP Flash Tool v5 writes the bootloader (Windows), and the sdcard files go to the top of the card.
+- Windows 10 or 11: `pico-advance-…-setup-windows.zip`
+- Linux: `pico-advance-…-setup-linux.tar.gz`
+- Mac: `pico-advance-…-setup-macos.zip`
 
-`SHA256SUMS` lists the checksums of the flash and sdcard zips.
+Extract it and open **PicoAdvanceSetup**. It prepares the microSD card, adds your games with their cart labels, and installs Pico Advance on the console. The console install needs Windows, once. The full steps are in the [README](https://github.com/ChunkLeChuck/pico-advance#install).
+
+You do not need the other files. `pico-advance-…-flash.zip` and `pico-advance-…-sdcard.zip` are only for a manual install without the setup app: `flash.bat` with SP Flash Tool v5 writes the bootloader (Windows), and the sdcard files go to the top of the card. `SHA256SUMS` lists the checksums of those two zips.
