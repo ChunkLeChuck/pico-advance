@@ -1496,6 +1496,7 @@ static int mt6360_rw(unsigned char addr, unsigned char reg, int val)   /* val < 
 int ayaneo_mt6360_chg_reg(unsigned char reg) { return mt6360_rw(0x34, reg, -1); }
 int ayaneo_mt6360_chg_wr(unsigned char reg, unsigned char val) { return mt6360_rw(0x34, reg, val); }
 int ayaneo_mt6360_tcpc_reg(unsigned char reg) { return mt6360_rw(0x4E, reg, -1); }
+int ayaneo_mt6360_tcpc_wr(unsigned char reg, unsigned char val) { return mt6360_rw(0x4E, reg, val); }
 /* The MT6360 also drives its own red charger indicator (CHRIND on ISINK1, PMU RGB_EN 0x80:
  * bit 3 = CHRIND under software control, bit 7 = ISINK1 on). Stock Android's rgbled driver
  * takes ISINK1 over the same way; here the AW2033 is the only power LED, so the hardware
@@ -1534,6 +1535,8 @@ static int s_bc_fresh;             /* the USB charger check ran in this boot */
 static int s_temp_have;            /* g_dbg_chg_temp read since the charger came in */
 static int s_chg_in_n;             /* ticks since the charger came in (to 3) */
 static int s_was_online;           /* a USB host had configured the console at the last tick */
+static int s_chg_was_in;           /* a charger was in at the last tick */
+volatile int g_dbg_chg_last[6] = { -1, -1, -1, -1, -1, -1 };   /* oem chg: in, ich, bc, cc, role, temp at the last tick of the last session */
 extern int mt_usb_online(void) __attribute__((weak));   /* mt_ssusb.c: a USB host configured the console */
 static volatile int s_chg_off;     /* powering off: the tick leaves the charger alone */
 volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc = -1, g_dbg_chg_role = -1, g_dbg_chg_bc = -1;   /* oem chg */
@@ -1568,6 +1571,11 @@ void ayaneo_charger_tick(int chr, int pct)
 	int cc, role, en, bc, st, rp = 0, in, ich, held, stop, online;
 	if (s_chg_off) return;
 	if (!chr) {   /* out: 500 mA in for the next charger (it may be a PC port), charging on, the USB check off until it comes */
+		if (s_chg_was_in) {   /* the session that just ended, for oem chg (its charger had no PC to read it on) */
+			g_dbg_chg_last[0] = g_dbg_chg_in; g_dbg_chg_last[1] = g_dbg_chg_ich; g_dbg_chg_last[2] = g_dbg_chg_bc;
+			g_dbg_chg_last[3] = g_dbg_chg_cc; g_dbg_chg_last[4] = g_dbg_chg_role; g_dbg_chg_last[5] = g_dbg_chg_temp;
+			s_chg_was_in = 0;
+		}
 		mt6360_field(0x13, 0xFC, 8 << 2);
 		if (s_chg_stopped) { s_chg_held = s_chg_stopped = 0; mt6360_field(0x12, 0x01, 0x01); }
 		mt6360_field(0x22, 0x80, 0x00);
@@ -1599,6 +1607,7 @@ void ayaneo_charger_tick(int chr, int pct)
 	en = ayaneo_mt6360_chg_reg(0x22);
 	bc = ayaneo_mt6360_chg_reg(0x27);
 	bc = (en < 0 || bc < 0) ? -1 : !(en & 0x80) ? 6 : (bc >> 4) & 7;
+	s_chg_was_in = 1;
 	online = mt_usb_online && mt_usb_online();   /* read once: the branch below must agree with the wait's reset */
 	if (s_was_online && !online) s_chg_in_n = 0;   /* the link just went down (a quick replug, a host suspend) */
 	s_was_online = online;

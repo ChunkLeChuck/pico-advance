@@ -2494,6 +2494,12 @@ static void cmd_chg(const char *arg, void *data, unsigned sz)
 			 ayaneo_charger_held(), g_dbg_chg_temp, ayaneo_mt6360_chg_reg(0x12) & 0xff, ayaneo_mt6360_chg_reg(0x13) & 0xff,
 			 ayaneo_mt6360_chg_reg(0x17) & 0xff, ayaneo_mt6360_chg_reg(0x1C) & 0xff);
 		fastboot_info(lbuf);
+		{
+			extern volatile int g_dbg_chg_last[6];
+			snprintf(lbuf, sizeof lbuf, "chg: last in=%d ich=%d bc=%d cc=%02x role=%02x t=%d", g_dbg_chg_last[0],
+				 g_dbg_chg_last[1], g_dbg_chg_last[2], g_dbg_chg_last[3] & 0xff, g_dbg_chg_last[4] & 0xff, g_dbg_chg_last[5]);
+			fastboot_info(lbuf);
+		}
 	}
 	fastboot_okay("");
 }
@@ -2527,6 +2533,31 @@ static void cmd_chgw(const char *arg, void *data, unsigned sz)
 	n = snprintf(lbuf, sizeof lbuf, "chgw %02x<-%02x rc=%d rd=%02x |", reg, val, rc, ayaneo_mt6360_chg_reg((unsigned char)reg) & 0xff);
 	for (i = 0x80; i < 0x90; i++) n += snprintf(lbuf + n, sizeof lbuf - n, " %02x", ayaneo_mt6360_chg_reg((unsigned char)i) & 0xff);
 	fastboot_info(lbuf);
+	fastboot_okay("");
+}
+
+/* oem tcpc:REG[,VAL] - the MT6360's Type-C port controller (I2C5 0x4E): write VAL to REG first if
+ * given, then read 16 registers from REG (hex) */
+static void cmd_tcpc(const char *arg, void *data, unsigned sz)
+{
+	extern int ayaneo_mt6360_tcpc_reg(unsigned char reg);
+	extern int ayaneo_mt6360_tcpc_wr(unsigned char reg, unsigned char val);
+	unsigned reg = 0x10, val, i; int n, rc = 0;
+	(void)data; (void)sz;
+	if (arg && *arg == ':') arg++;
+	if (arg && *arg) {
+		char *e;
+		reg = strtoul(arg, &e, 16) & 0xff;
+		if (*e == ',') { val = strtoul(e + 1, 0, 16); rc = ayaneo_mt6360_tcpc_wr((unsigned char)reg, (unsigned char)val); }
+	}
+	if (reg > 0xf0) reg = 0xf0;
+	n = snprintf(lbuf, sizeof lbuf, "%02x:", reg);
+	for (i = 0; i < 16; i++) {
+		int v = ayaneo_mt6360_tcpc_reg((unsigned char)(reg + i));
+		n += snprintf(lbuf + n, sizeof lbuf - n, v < 0 ? " --" : " %02x", v & 0xff);
+	}
+	fastboot_info(lbuf);
+	if (rc) fastboot_info("tcpc: write failed");
 	fastboot_okay("");
 }
 
@@ -3458,6 +3489,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem chrind", cmd_chrind, 1, 0);
 	fastboot_register("oem chgw", cmd_chgw, 1, 0);
 	fastboot_register("oem chgr", cmd_chgr, 1, 0);   /* after "oem chg": the newest name is matched first */
+	fastboot_register("oem tcpc", cmd_tcpc, 1, 0);
 	fastboot_register("oem pmicw", cmd_pmicw, 1, 0);
 	fastboot_register("oem gauge", cmd_gauge, 1, 0);
 	fastboot_register("oem serialinfo", cmd_serialinfo, 1, 0);
