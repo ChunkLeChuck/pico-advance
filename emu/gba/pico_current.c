@@ -671,7 +671,7 @@ enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK
  * Link screen (pico_link_ui), which are worked here. Past every shared setting (PS_N), so
  * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
-       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA };
+       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 #else
 enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
@@ -684,7 +684,7 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 #if defined(PICO_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About;
 			     * the rest keep their defaults. No Android row: the boot's key combination stays
 			     * the way there */
-	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_ABOUT, -1 },
+	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_CARE, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -2912,6 +2912,11 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						extern int ayaneo_get_link(void);
 						extern void ayaneo_set_link(int v);
 						if (it == SET_PA_LINK && flip) { ayaneo_set_link(!ayaneo_get_link()); ayaneo_menu_settings_persist(); }
+						if (it == SET_PA_CARE && flip) {
+							extern int ayaneo_get_batt_care(void);
+							extern void ayaneo_set_batt_care(int v);
+							ayaneo_set_batt_care(!ayaneo_get_batt_care()); ayaneo_menu_settings_persist();
+						}
 						if (it == SET_PA_LOPEN && (ea || rt) && ayaneo_get_link()) {	/* Play together, Send: the shelf's cart */
 							lui_open_home_game(s_roms, s_nrom, pa_rom(P.goal));
 							s_pa_link = 1; S.dip = .45f;
@@ -4357,6 +4362,10 @@ static void pa_settings_paint(void)
 		else if (k == SET_PA_REWIND) { lab[i] = "Rewind"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_rewind() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_FF) { lab[i] = "Fast forward"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_ff_on() ? "On" : "Off"); steps[i] = 1; }
 		else if (k == SET_PA_TURBO) { lab[i] = "Turbo"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_turbo() ? "On" : "Off"); steps[i] = 1; }
+		else if (k == SET_PA_CARE) {
+			extern int ayaneo_get_batt_care(void);
+			lab[i] = "Battery care"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_batt_care() ? "On" : "Off"); steps[i] = 1;
+		}
 		else if (k == SET_PA_CTRL) lab[i] = "Controls";
 		else if (k == SET_PA_LINKS || k == SET_PA_LINK) {	/* the page's row shows the switch too */
 			lab[i] = "Link";
@@ -4388,6 +4397,7 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_REWIND) snprintf(note, sizeof note, "%s", "Off: L2 does nothing");
 	else if (it == SET_PA_FF) snprintf(note, sizeof note, "%s", "Off: R2 does nothing");
 	else if (it == SET_PA_TURBO) snprintf(note, sizeof note, "%s", "On: X fires A, Y fires B");
+	else if (it == SET_PA_CARE) snprintf(note, sizeof note, "%s", "On: charging stops at 90%");
 	else if (it == SET_PA_LINK) snprintf(note, sizeof note, "%s", "Off: Bluetooth stays off");
 	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "Off: games start from their own save");
 	else if (it == SET_PA_LOPEN) snprintf(note, sizeof note, "%s", ayaneo_get_link() ? "With the cart on the shelf" : "Turn Link on first");

@@ -1471,23 +1471,31 @@ void ayaneo_ramcon_info(char *out, int n)
 }
 #endif
 #ifdef KONKR_KPA
-int ayaneo_mt6360_chg_reg(unsigned char reg)
+/* One lock for the MT6360 on I2C5 (its charger at 0x34, its Type-C port at 0x4E): the LED thread,
+ * the menu, the charging screen and fastboot all reach it, and mt_i2c.c takes no lock of its own. */
+#include <kernel/mutex.h>
+static mutex_t s_mt6360_lock;
+static volatile int s_mt6360_lock_up;
+static int mt6360_rw(unsigned char addr, unsigned char reg, int val)   /* val < 0: a read */
 {
-	mt_i2c i2c; unsigned char b[2];
+	mt_i2c i2c; unsigned char b[2]; int rc;
+	if (!s_mt6360_lock_up) {
+		enter_critical_section();
+		if (!s_mt6360_lock_up) { mutex_init(&s_mt6360_lock); s_mt6360_lock_up = 1; }
+		exit_critical_section();
+	}
 	memset(&i2c, 0, sizeof i2c);
-	i2c.id = I2C5; i2c.addr = 0x34; i2c.mode = FS_MODE; i2c.speed = 400; i2c.pushpull = true;
-	b[0] = reg;
-	if (i2c_write_read(&i2c, b, 1, 1) < 0) return -1;
-	return b[0];
+	i2c.id = I2C5; i2c.addr = addr; i2c.mode = FS_MODE; i2c.speed = 400; i2c.pushpull = true;
+	b[0] = reg; b[1] = (unsigned char)val;
+	mutex_acquire(&s_mt6360_lock);
+	if (val < 0) rc = i2c_write_read(&i2c, b, 1, 1) < 0 ? -1 : b[0];
+	else rc = i2c_write(&i2c, b, 2) < 0 ? -1 : 0;
+	mutex_release(&s_mt6360_lock);
+	return rc;
 }
-int ayaneo_mt6360_chg_wr(unsigned char reg, unsigned char val)
-{
-	mt_i2c i2c; unsigned char b[2];
-	memset(&i2c, 0, sizeof i2c);
-	i2c.id = I2C5; i2c.addr = 0x34; i2c.mode = FS_MODE; i2c.speed = 400; i2c.pushpull = true;
-	b[0] = reg; b[1] = val;
-	return i2c_write(&i2c, b, 2) < 0 ? -1 : 0;
-}
+int ayaneo_mt6360_chg_reg(unsigned char reg) { return mt6360_rw(0x34, reg, -1); }
+int ayaneo_mt6360_chg_wr(unsigned char reg, unsigned char val) { return mt6360_rw(0x34, reg, val); }
+int ayaneo_mt6360_tcpc_reg(unsigned char reg) { return mt6360_rw(0x4E, reg, -1); }
 /* The MT6360 also drives its own red charger indicator (CHRIND on ISINK1, PMU RGB_EN 0x80:
  * bit 3 = CHRIND under software control, bit 7 = ISINK1 on). Stock Android's rgbled driver
  * takes ISINK1 over the same way; here the AW2033 is the only power LED, so the hardware
@@ -1505,8 +1513,62 @@ static int charger_status(void)
 	int v = ayaneo_mt6360_chg_reg(0x4A);
 	return v < 0 ? -1 : ((v >> 6) & 3);
 }
+/* The charger's setup (2026-12-09). Pico Advance had no charger driver, and the MT6360 kept the
+ * values it was left with: a 500 mA input limit, a 500 mA charge current and a 4 h charge timer.
+ * On the shelf the console used more than 500 mA, so the battery ran down on a charger. The
+ * values here are stock LK's (mtk_charger.c): the input limit by the charger, the charge current
+ * 2000 mA (500 mA from a 500 mA input), and a 12 h timer. The input limit comes from a USB-C
+ * charger's advertised current on CC (3.0 A, 1.5 A), else from the preloader's USB check at boot
+ * while the charger has stayed in since (a wall charger 3200 mA), else 500 mA, the USB default.
+ * The chip holds the input at 4.5 V (MIVR) if a charger gives less. The charge voltage (4.35 V,
+ * the pack profile's top) stays the chip's. Battery care stops the charge at 90 % and starts it
+ * again from 85 %. Each second while the console runs or charges off; a register is written only
+ * when it differs. */
+static int s_chg_boot_type = -2;   /* the preloader's charger type; -1 once the charger was out */
+static int s_chg_held;             /* Battery care holds the charge */
+volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc = -1, g_dbg_chg_role = -1;   /* oem chg */
+int ayaneo_charger_held(void) { return s_chg_held; }
+int ayaneo_charger_boot_type(void) { return s_chg_boot_type; }
+static void mt6360_field(unsigned char reg, unsigned char mask, unsigned char val)
+{
+	int v = ayaneo_mt6360_chg_reg(reg);
+	if (v >= 0 && (v & mask) != val) ayaneo_mt6360_chg_wr(reg, (unsigned char)((v & ~mask) | val));
+}
+void ayaneo_charger_tick(int chr, int pct)
+{
+	extern BOOT_ARGUMENT *g_boot_arg;
+	extern int ayaneo_get_batt_care(void);
+	int cc, role, rp = 0, in, ich;
+	if (s_chg_boot_type == -2) s_chg_boot_type = g_boot_arg ? (int)g_boot_arg->charger_type : 0;
+	if (!chr) { s_chg_boot_type = -1; s_chg_held = 0; return; }
+	/* TCPCI: ROLE_CONTROL 0x1A (CC1 bits 1:0, CC2 bits 3:2, 2 = Rd; bit 6 DRP), CC_STATUS 0x1D
+	 * (CC1 bits 1:0, CC2 bits 3:2; as a sink 1 default, 2 1.5 A, 3 3.0 A; bit 4 = Rd after DRP) */
+	role = ayaneo_mt6360_tcpc_reg(0x1A);
+	cc = ayaneo_mt6360_tcpc_reg(0x1D);
+	g_dbg_chg_role = role; g_dbg_chg_cc = cc;
+	if (role >= 0 && cc >= 0) {
+		int drp = role & 0x40;
+		if (drp ? (cc & 0x10) : (role & 3) == 2) rp = cc & 3;
+		if ((drp ? (cc & 0x10) : ((role >> 2) & 3) == 2) && ((cc >> 2) & 3) > rp) rp = (cc >> 2) & 3;
+	}
+	if (rp == 3) in = 3000;
+	else if (rp == 2) in = 1500;
+	else if (s_chg_boot_type == 4) in = 3200;   /* STANDARD_CHARGER (CHARGER_TYPE, platform/mt_pmic.h): a wall charger */
+	else in = 500;
+	ich = in > 500 ? 2000 : 500;
+	g_dbg_chg_in = in; g_dbg_chg_ich = ich;
+	if (!ayaneo_get_batt_care()) s_chg_held = 0;
+	else if (pct >= 90) s_chg_held = 1;
+	else if (pct >= 0 && pct <= 85) s_chg_held = 0;
+	mt6360_field(0x13, 0xFC, (unsigned char)(((in - 100) / 50) << 2));    /* AICR: 100 mA + 50 mA steps */
+	mt6360_field(0x17, 0xFC, (unsigned char)(((ich - 100) / 100) << 2));  /* ICHG: 100 mA + 100 mA steps */
+	mt6360_field(0x1C, 0xE0, 4 << 5);                                     /* charge timer: 4 h + 2 h steps = 12 h */
+	mt6360_field(0x12, 0x0D, (unsigned char)(0x08 | (s_chg_held ? 0 : 1)));   /* the input limit is AICR's; CHG_EN */
+}
 #else
 static int charger_status(void) { return -1; }
+void ayaneo_charger_tick(int chr, int pct) { (void)chr; (void)pct; }
+int ayaneo_charger_held(void) { return 0; }
 #endif
 static int battery_read(int *charging)
 {
@@ -1560,7 +1622,7 @@ int gba_battery_last(int *charging)
 static void set_charge_led(int charging, int pct)
 {
 	static int prev = -1;
-	int state = !charging ? 0 : (pct >= 97 ? 2 : 1);
+	int state = !charging ? 0 : (pct >= 97 || ayaneo_charger_held() ? 2 : 1);
 	if (state == prev)
 		return;
 	prev = state;
@@ -1607,7 +1669,8 @@ static int led_thread(void *arg)
 	for (;;) {
 		if ((tick & 1) == 0) chr = pmic_upmu_get_rgs_chrdet() ? 1 : 0;   /* every second, cheap */
 		if (pct < 0 || (tick % 20) == 0) pct = battery_read(&chr);   /* every 10 s: the gauge filter and the time estimate feed on it */
-		if (chr)              state = (pct >= 97) ? 1 : 3;             /* full (charger done or 97 %+): green only; charging: red + green */
+		if ((tick & 1) == 0) ayaneo_charger_tick(chr, pct);   /* every second: the charger's setup, Battery care */
+		if (chr)              state = (pct >= 97 || ayaneo_charger_held()) ? 1 : 3;   /* full (charger done, 97 %+ or Battery care holding): green only; charging: red + green */
 #if defined(PICO_ADVANCE)
 		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more =
 		 * green for the first 10 s after power on (tick counts half seconds) */
@@ -1697,6 +1760,7 @@ void ayaneo_power_off_now(void)
 	{ extern void ayaneo_rumble_stop(void); ayaneo_rumble_stop(); }   /* the motor off */
 #if defined(KONKR_KPA)
 	{ extern void pico_bt_power_off_if_on(void); pico_bt_power_off_if_on(); }   /* Bluetooth off */
+	mt6360_field(0x12, 0x01, 0x01);   /* charging on again (Battery care may hold it): off, the chip charges alone */
 #endif
 #if defined(PICO_REC)
 	{	/* oem rec:power: the shutdown clip ends here, and the console stays on for its download
@@ -4651,6 +4715,7 @@ void ayaneo_gbc_charging_screen(void)
 	ayaneo_apply_backlight(40);
 	mtk_wdt_disable();
 	pct = battery_read(&dummy);
+	ayaneo_charger_tick(upmu_is_chr_det(), pct);
 	t_idle0 = t_bat0 = gpt4_get_current_tick();
 
 	for (;;) {
@@ -4661,7 +4726,7 @@ void ayaneo_gbc_charging_screen(void)
 		loops++;
 		{ extern unsigned int ayaneo_bb_uptime_ms(void); ayaneo_bb_uptime_ms(); }   /* keep the wrap safe uptime running */
 
-		if (now - t_bat0 >= 13000000u) { pct = battery_read(&dummy); chg_st = charger_status(); t_bat0 = now; }
+		if (now - t_bat0 >= 13000000u) { pct = battery_read(&dummy); ayaneo_charger_tick(chr, pct); chg_st = charger_status(); t_bat0 = now; }
 		set_charge_led(chr, pct);
 
 		/* unplugged for 300 ms: off (KPOC exists only to charge) */
@@ -4706,7 +4771,7 @@ void ayaneo_gbc_charging_screen(void)
 			text_center(buf, pitch, cx, cy - 96, 6, 0xFFFFFFFFu, line);
 			text_center(buf, pitch, cx, cy + 24, 3,
 				    chr ? 0xFF60D080u : 0xFFD08060u,
-				    chr ? (chg_st == 2 ? "Charged" : "Charging") : "On battery");
+				    chr ? (chg_st == 2 || ayaneo_charger_held() ? "Charged" : "Charging") : "On battery");
 			text_center(buf, pitch, cx, cy + 96, 1, 0xFF808890u,
 				    "Tap POWER for status  -  hold to start  -  unplug for off");
 			if (holding) {   /* hold progress bar */

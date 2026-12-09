@@ -139,10 +139,12 @@ int ayaneo_gauge_sample(void)
 			s_hist_n++; s_hist_last_s = t_s;
 		}
 	}
-	{
+	{	/* only up while charging, only down otherwise; Battery care holding the charge is not
+		 * charging (the console may run the battery down on a weak charger) */
+		extern int ayaneo_charger_held(void) __attribute__((weak));
 		int p = (s_soc_filt_x10 + 5) / 10;
 		if (s_pct_shown < 0) s_pct_shown = p;
-		else if (chr) { if (p > s_pct_shown) s_pct_shown = p; }
+		else if (chr && !(ayaneo_charger_held && ayaneo_charger_held())) { if (p > s_pct_shown) s_pct_shown = p; }
 		else          { if (p < s_pct_shown) s_pct_shown = p; }
 	}
 	return s_pct_shown;

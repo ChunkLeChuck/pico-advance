@@ -2483,6 +2483,17 @@ static void cmd_chg(const char *arg, void *data, unsigned sz)
 		 ayaneo_mt6360_chg_reg(0x00) & 0xff, ayaneo_mt6360_chg_reg(0x01) & 0xff, ayaneo_mt6360_chg_reg(0x4A) & 0xff,
 		 ayaneo_mt6360_chg_reg(0x4B) & 0xff, ayaneo_mt6360_chg_reg(0x4C) & 0xff, ayaneo_mt6360_chg_reg(0x4D) & 0xff, ayaneo_mt6360_chg_reg(0x4E) & 0xff);
 	fastboot_info(lbuf);
+	{	/* the charger's setup as ayaneo_charger_tick last made it (gba_driver.c) */
+		extern volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc, g_dbg_chg_role;
+		extern int ayaneo_charger_held(void), ayaneo_charger_boot_type(void), ayaneo_get_batt_care(void);
+		snprintf(lbuf, sizeof lbuf, "chg: in=%d ich=%d boot=%d cc=%02x role=%02x", g_dbg_chg_in, g_dbg_chg_ich,
+			 ayaneo_charger_boot_type(), g_dbg_chg_cc & 0xff, g_dbg_chg_role & 0xff);
+		fastboot_info(lbuf);
+		snprintf(lbuf, sizeof lbuf, "chg: care=%d held=%d 12=%02x 13=%02x 17=%02x 1c=%02x", ayaneo_get_batt_care(),
+			 ayaneo_charger_held(), ayaneo_mt6360_chg_reg(0x12) & 0xff, ayaneo_mt6360_chg_reg(0x13) & 0xff,
+			 ayaneo_mt6360_chg_reg(0x17) & 0xff, ayaneo_mt6360_chg_reg(0x1C) & 0xff);
+		fastboot_info(lbuf);
+	}
 	fastboot_okay("");
 }
 
@@ -2586,15 +2597,18 @@ static void cmd_awdump(const char *arg, void *data, unsigned sz)
 }
 
 /* oem gauge - battery gauge internals (ayaneo_gauge.c) as the LED thread last sampled them (every
- * 10 s). No sample here: one from this thread beside the LED thread's stopped fastboot answering
- * (2026-12-09). */
+ * 10 s). No sample here while that thread runs: one from this thread beside it stopped fastboot
+ * answering (2026-12-09). Without it (fastboot mode: no LED thread) a sample here. */
 static void cmd_gauge(const char *arg, void *data, unsigned sz)
 {
+	extern int ayaneo_gauge_sample(void);
 	extern int ayaneo_gauge_report(char *out, int n);
 	extern void ayaneo_gauge_hist(void (*emit)(const char *line), char *buf, int n);
+	extern volatile int g_dbg_led_pct;
 	(void)data; (void)sz;
 	if (arg && *arg == ':') arg++;
 	if (arg && arg[0] == 'h') { ayaneo_gauge_hist(fastboot_info, lbuf, sizeof lbuf); fastboot_okay(""); return; }
+	if (g_dbg_led_pct < 0) ayaneo_gauge_sample();
 	ayaneo_gauge_report(lbuf, sizeof lbuf);
 	fastboot_info(lbuf);
 	ayaneo_gauge_report(lbuf, -(int)sizeof lbuf);
