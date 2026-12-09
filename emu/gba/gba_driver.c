@@ -1598,6 +1598,12 @@ void ayaneo_charger_tick(int chr, int pct)
 	en = ayaneo_mt6360_chg_reg(0x22);
 	bc = ayaneo_mt6360_chg_reg(0x27);
 	bc = (en < 0 || bc < 0) ? -1 : !(en & 0x80) ? 6 : (bc >> 4) & 7;
+	{	/* the link just went down (a quick replug, a host suspend): the host may be setting it up again */
+		static int was_online;
+		int online = mt_usb_online && mt_usb_online();
+		if (was_online && !online) s_chg_in_n = 0;
+		was_online = online;
+	}
 	if (s_chg_in_n < 3) s_chg_in_n++;
 	if (mt_usb_online && mt_usb_online()) bc = -2;   /* left alone: no write while the link is up */
 	else if (s_chg_in_n < 3) bc = -1;   /* a host may still be setting the link up */

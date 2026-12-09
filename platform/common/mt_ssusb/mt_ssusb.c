@@ -2589,13 +2589,6 @@ int udc_request_queue(struct udc_endpoint *ept, struct udc_request *req) {
 	u8 *pbuf;
 #endif
 
-#ifdef SUPPORT_QMU
-	/* don't dump debug message here, will cause ISR fail */
-	/* work around for abnormal disconnect line during qmu transfer */
-	if (!usb_online)
-		return 0;
-#endif
-
 #if DBG_USB_GENERAL
 	DBG_I("%s: ept %d %s queue req=%p, req->length=%x\n",
 	      __func__, ept->num, ept->in ? "in" : "out", req, req->length);
@@ -2604,6 +2597,16 @@ int udc_request_queue(struct udc_endpoint *ept, struct udc_request *req) {
 #endif
 
 	enter_critical_section();
+#ifdef SUPPORT_QMU
+	/* work around for abnormal disconnect line during qmu transfer: no host, no transfer. A
+	 * failure, not 0: with 0 the caller waited for a completion that never came (fastboot
+	 * without answers after any replug, 2026-12-09). Inside the critical section, so a suspend
+	 * cannot come between the check and ept->req. */
+	if (!usb_online) {
+		exit_critical_section();
+		return -1;
+	}
+#endif
 	ept->req = req;
 	ept->status = 0;    /* ACTIVE */
 

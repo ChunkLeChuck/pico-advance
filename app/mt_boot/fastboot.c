@@ -448,6 +448,10 @@ again:
 		g_fb_fail_where = 2;			/* a write */
 		fastboot_state = STATE_COMMAND;
 		thread_sleep(50);
+		{	/* a cable pull: listen again once a host has configured the console (below) */
+			extern int mt_usb_online(void) __attribute__((weak));
+			while (mt_usb_online && !mt_usb_online()) thread_sleep(50);
+		}
 	}
 #endif
 	while (fastboot_state != STATE_ERROR) {
@@ -463,9 +467,9 @@ again:
 			g_fb_fail_where = 1;			/* a read */
 			fastboot_state = STATE_COMMAND;		/* and listen again */
 			thread_sleep(50);
-			{	/* a cable pull fails the read; the UDC then takes a read without queuing it until
-				 * a host configures it again, and usb_read waited forever (2026-12-09: no answer
-				 * after any replug). Listen again once a host has configured the console. */
+			{	/* a cable pull fails the read, and every read fails until a host configures the
+				 * console again (udc_request_queue, mt_ssusb.c): listen again only then, so the
+				 * 100 failures are not spent in 5 s */
 				extern int mt_usb_online(void) __attribute__((weak));
 				while (mt_usb_online && !mt_usb_online()) thread_sleep(50);
 			}
