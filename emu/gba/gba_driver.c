@@ -1634,6 +1634,11 @@ void ayaneo_charger_tick(int chr, int pct)
 	else if (rp == 2) in = 1500;
 	else if (bc == 4) in = 3200;   /* stock LK's ac_charger_input_current */
 	else if (bc == 5) in = 1500;   /* BC1.2's charging port current */
+	/* a non-standard charger (an Apple or Anker PowerIQ signature on the data lines): stock
+	 * takes 500 mA, but such ports give 1 to 2.4 A; both seen on 2026-12-09 (an Anker bank, a
+	 * 20 W wall charger) are of this kind. 1500 mA: a port that cannot keep up sags to the
+	 * charger's input voltage floor (MIVR, 0x16: 4.5 V from stock init) and the draw backs off. */
+	else if (bc == 3) in = 1500;
 	else in = 500;
 	ich = in > 500 ? 2000 : 500;
 	{	/* the battery's temperature (sw JEITA, stock LK's mtk_charger.c and the JEITA guideline):
