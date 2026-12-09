@@ -4847,13 +4847,16 @@ void ayaneo_gbc_charging_screen(void)
 	int chg_st = -1;
 
 	ayaneo_settings_load();
-#if defined(AYANEO_GBA_SD)
+#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
 	/* the SD build keeps the settings on the card only, read by the SD gate after this screen:
 	 * Battery care stayed off here and the charge went past 90 % while off (2026-12-09). Read
-	 * them now (the gate mounts and reads again; the host init is done once). */
+	 * them now; the gate mounts and reads again, after a fresh host init (the card may have
+	 * been swapped meanwhile). The strobe stays off: no pacer runs here. */
 	{
 		extern int gba_sd_card_present(void);
+		extern void disp_pwm_strobe_mode(int on);
 		if (gba_sd_card_present() && gba_sd_mount(&s_sd_vol) == 0) gba_sd_settings_load(&s_sd_vol);
+		disp_pwm_strobe_mode(0);
 	}
 #endif
 #ifdef KONKR_KPA
@@ -4895,7 +4898,11 @@ void ayaneo_gbc_charging_screen(void)
 				a[0] = (now - t_hold0) / 13000u; a[1] = pk_reads; a[2] = pk_runs; a[3] = loops;
 				a[4] = g_dbg_pwrap_waits; a[5] = g_dbg_pwrap_fails; a[6] = (unsigned)pct; a[7] = (unsigned)chr;
 				ayaneo_bb_note(2, "charging screen: power held, starting", a, 8);
-				ayaneo_apply_persisted_brightness(); return;
+				ayaneo_apply_persisted_brightness();
+#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
+				gba_sd_hw_forget();   /* the SD gate identifies the card afresh (it may have been swapped) */
+#endif
+				return;
 			}
 			holding = 1 + (int)((now - t_hold0) / 1300000u);   /* tenths of the way */
 		} else {

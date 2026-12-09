@@ -196,6 +196,10 @@ int gba_sd_hw_init(void)
 	return 0;
 }
 
+/* The next gba_sd_hw_init identifies the card again: the off-charging screen reads the settings
+ * and the card may be swapped before the SD gate runs */
+void gba_sd_hw_forget(void) { s_sd_hw_inited = 0; }
+
 /* Card detect: msdc1 cd-gpios = GPIO8, cd_level 0 (the pin reads 0 with a card inserted,
  * measured on the Konkr). Internal pull up so an empty slot reads 1. Instant, no host init. */
 int gba_sd_card_present(void)

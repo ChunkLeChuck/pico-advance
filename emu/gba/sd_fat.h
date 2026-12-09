@@ -14,6 +14,7 @@
 int gba_sd_mount(fat_vol *v);
 /* Bring up the external microSD host (msdc1) once; 0 = card present + identified. */
 int gba_sd_hw_init(void);
+void gba_sd_hw_forget(void);
 /* Raw return code of the last microSD host init (mmc error code) - diagnostics. */
 int gba_sd_hw_rc(void);
 /* Raw sector read from the microSD (call gba_sd_hw_init first). */
