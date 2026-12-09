@@ -158,7 +158,8 @@ jobs:
           python -m pip install pillow tkinterdnd2 pyinstaller
           python -m pip list | grep -iE 'pillow|tkinterdnd2|pyinstaller'
           python -c "import sys; sys.path.insert(0, 'tools/pico_advance'); import setup_app, make_labels"
-          (cd rel && shasum -a 256 -c SHA256SUMS)   # (shasum: on all three runners)
+          # sha256sum on Linux and in Windows' Git Bash; macOS may have only shasum
+          if command -v sha256sum > /dev/null; then (cd rel && sha256sum -c SHA256SUMS); else (cd rel && shasum -a 256 -c SHA256SUMS); fi
           ver=$(cd rel && ls pico-advance-*-sdcard.zip | sed 's/^pico-advance-//; s/-sdcard\.zip$//')
           s=stage/pico-advance-$ver-setup
           mkdir -p "$s" out
