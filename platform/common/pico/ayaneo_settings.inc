@@ -145,6 +145,11 @@ void ayaneo_set_link(int v) { s_link = v ? 1 : 0; }
 static int  s_batt_care;
 int  ayaneo_get_batt_care(void)  { return s_batt_care; }
 void ayaneo_set_batt_care(int v) { s_batt_care = v ? 1 : 0; }
+/* Auto sleep (Pico Advance's Settings, Power), On by default: the screen off after 2 minutes with
+ * no button, the console off after 10 (pico_sleep_tick, gba_driver.c). b[187]: 0 never written, 1 Off, 2 On. */
+static int  s_auto_sleep = 1;
+int  ayaneo_get_auto_sleep(void)  { return s_auto_sleep; }
+void ayaneo_set_auto_sleep(int v) { s_auto_sleep = v ? 1 : 0; }
 static char s_resume_name[100];
 static int  s_resume_set;
 #define AYANEO_RESUME_MAGIC 0x52455355u   /* "RESU" */
@@ -288,6 +293,7 @@ static void resume_fields_write(unsigned char *b)
 	b[184] = (unsigned char)(s_menu_lang + 1u);   /* 0 = never written -> English */
 	b[185] = (unsigned char)(s_tz_q + 64);         /* 0 = never written -> UTC */
 	b[186] = (unsigned char)(s_clock12 + 1u);      /* 0 = never written -> 24 hour */
+	b[187] = (unsigned char)(s_auto_sleep ? 2u : 1u);   /* 0 = never written -> On */
 	/* the NES's: bit 7 marks each byte written (0 on a card from before, which keeps the defaults) */
 	b[188] = (unsigned char)(0x80u | (unsigned)(s_nes_aspect & 7) | ((unsigned)(s_nes_filter & 7) << 3));
 	b[189] = (unsigned char)(0x80u | (unsigned)(s_nes_region & 3) | ((unsigned)(s_nes_slot & 3) << 2));
@@ -315,6 +321,7 @@ static void resume_fields_read(const unsigned char *b, int len)
 	if (len >= 185 && b[184] && b[184] <= 64u) s_menu_lang = (unsigned char)(b[184] - 1u);
 	if (len >= 186 && b[185] >= 16u && b[185] <= 120u) s_tz_q = (signed char)((int)b[185] - 64);
 	if (len >= 187 && (b[186] == 1u || b[186] == 2u)) s_clock12 = (unsigned char)(b[186] - 1u);
+	if (len >= 188 && (b[187] == 1u || b[187] == 2u)) s_auto_sleep = (b[187] == 2u);
 	if (len >= 176) { s_cpu_manual[0] = b[172] & 15; s_cpu_manual[1] = b[173] & 15; s_cpu_manual[2] = b[174] & 15; s_cpu_manual[3] = b[175] & 15; }
 	if (len >= 191) {	/* the NES's, where this card has them written */
 		if (b[188] & 0x80u) { s_nes_aspect = (b[188] & 7) > 5 ? 0 : (b[188] & 7); s_nes_filter = ((b[188] >> 3) & 7) > 5 ? 0 : ((b[188] >> 3) & 7); }

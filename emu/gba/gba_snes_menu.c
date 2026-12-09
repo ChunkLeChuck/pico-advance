@@ -800,6 +800,9 @@ void gba_menu_read_input(snes_input *in)
 	if (jd & 0x01u) raw |= DU;
 	if (jd & 0x02u) raw |= DD;
 	deb = ayaneo_menu_debounce(raw, mhist);
+#if defined(PICO_ADVANCE)
+	{ extern int pico_sleep_swallow(void); if (pico_sleep_swallow()) deb = 0; }   /* Auto sleep: the screen off, or the press that woke it */
+#endif
 	in->left = !!(deb & DL); in->right = !!(deb & DR);
 	in->up = !!(deb & DU); in->down = !!(deb & DD);
 	in->a = !!(deb & DA); in->b = !!(deb & DB);
@@ -827,6 +830,9 @@ void gba_menu_read_input(snes_input *in)
 		if (g_dbg_key >= 0 && g_dbg_key < 12) *b[g_dbg_key] = 1;
 		g_dbg_key_hold--;
 	}
+#if defined(PICO_ADVANCE)
+	{ extern int pico_sleep_swallow(void); if (pico_sleep_swallow()) memset(in, 0, sizeof *in); }   /* (an injected key too) */
+#endif
 }
 
 static void reverse_punch_shrink(void);
@@ -1183,7 +1189,13 @@ void gba_menu_present(void)
 		 * minutes. Back at once when nobody else is ready. */
 		thread_yield();
 	}
+#if defined(PICO_ADVANCE)
+	extern int pico_sleep_tick(int busy), lui_busy_screen(void);
+	/* Auto sleep on the shelf: the screen off, then off on battery (busy: a link screen) */
+	if (ayaneo_power_hold(0, 0) || pico_sleep_tick(lui_busy_screen()) == 2) {
+#else
 	if (ayaneo_power_hold(0, 0)) {
+#endif
 		/* Powering off from the menu: the next boot lands on the menu, whatever record a game
 		 * left, and a volume or brightness change still waiting for its deferred write is
 		 * saved too; the write is waited for (the writer thread only runs while we sleep). */

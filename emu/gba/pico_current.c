@@ -665,13 +665,13 @@ enum { SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_BIOS, SET_RES
        SET_LANGUAGE, SET_CLOCK, SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12,
        SET_ABOUT, SET_N };
 #if defined(PICO_ADVANCE)
-enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK, SPAGE_N };
+enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK, SPAGE_POWER, SPAGE_N };
 /* Pico Advance's own rows: Wi-Fi and RetroAchievements open a page of pico_net_ui, Controls its page
  * of the rumble's strength, rewind, fast forward and turbo, Link its page of the switch and the
  * Link screen (pico_link_ui), which are worked here. Past every shared setting (PS_N), so
  * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
-       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE };
+       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 #else
 enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
@@ -684,7 +684,7 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 #if defined(PICO_ADVANCE)   /* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About;
 			     * the rest keep their defaults. No Android row: the boot's key combination stays
 			     * the way there */
-	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_CARE, SET_ABOUT, -1 },
+	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_POWER, SET_ABOUT, -1 },
 #else
 	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
 	  SET_BOOT_OS, SET_ABOUT, -1 },
@@ -695,12 +695,13 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 #if defined(PICO_ADVANCE)
 	{ SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO, -1 },
 	{ SET_PA_LINK, SET_PA_LOPEN, -1 },
+	{ SET_PA_CARE, SET_PA_SLEEP, -1 },
 #endif
 };
 /* the row of the main list that opens a page, and the page a row opens (or -1) */
 #if defined(PICO_ADVANCE)
-static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link" };
-static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL, SET_PA_LINKS };
+static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link", "Power" };
+static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL, SET_PA_LINKS, SET_PA_POWER };
 #else
 static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time" };
 static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK };
@@ -1894,11 +1895,17 @@ static void pa_letter(int dir)
 	P.goal += k;
 }
 
+/* the lines as the shelf reads them: none while Auto sleep has the screen off, or holds the press that woke it */
+static unsigned pa_raw(void)
+{
+	extern int pico_sleep_swallow(void);	/* (pico_igm.h comes later in this file) */
+	return pico_sleep_swallow() ? 0 : pico_input_raw();
+}
 /* a line pressed now: two reads down in a row (a glitch never starts a game); held as the menu
  * starts (the top button from an eject, the menu key from closing a game), it counts once let go */
 static int pa_line_edge(int line, int *run)
 {
-	if (!((pico_input_raw() >> line) & 1u)) { *run = 0; return 0; }
+	if (!((pa_raw() >> line) & 1u)) { *run = 0; return 0; }
 	if (*run < 99) (*run)++;
 	return *run == 2;
 }
@@ -1914,14 +1921,14 @@ static void keys_hold(void);
 #define PA_KEYS (1u << PB_L | 1u << PB_R | 1u << PB_L2 | 1u << PB_R2 | 1u << PB_LEFT | 1u << PB_RIGHT)
 static unsigned s_pa_raw;   /* the shelf's keys at the last read: two reads down in a row press one */
 static unsigned s_pa_wait;  /* held when Settings closed or the shelf started: nothing until let go */
-static void pa_keys_wait(void) { s_pa_wait = s_pa_raw = pico_input_raw() & PA_KEYS; }
+static void pa_keys_wait(void) { s_pa_wait = s_pa_raw = pa_raw() & PA_KEYS; }
 /* the keys on the shelf (nothing while a cart moves), and no other key does anything here: L1
  * and R1 or the D-pad's left and right roll it, L2 and R2 jump a letter, the top button puts the
  * cart in, the menu key opens Settings. 1 when the menu layer is to be drawn again (Settings
  * opened, a cart tried: its note). */
 static int pa_keys(const snes_input *in, int etop, int emenu, float dt)
 {
-	unsigned lines = pico_input_raw() & PA_KEYS, down;
+	unsigned lines = pa_raw() & PA_KEYS, down;
 	int rt, lf, dir, ins = etop, l2, r2;
 	s_pa_wait &= lines;
 	down = lines & s_pa_raw & ~s_pa_wait;
@@ -2917,6 +2924,11 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 							extern void ayaneo_set_batt_care(int v);
 							ayaneo_set_batt_care(!ayaneo_get_batt_care()); ayaneo_menu_settings_persist();
 						}
+						if (it == SET_PA_SLEEP && flip) {
+							extern int ayaneo_get_auto_sleep(void);
+							extern void ayaneo_set_auto_sleep(int v);
+							ayaneo_set_auto_sleep(!ayaneo_get_auto_sleep()); ayaneo_menu_settings_persist();
+						}
 						if (it == SET_PA_LOPEN && (ea || rt) && ayaneo_get_link()) {	/* Play together, Send: the shelf's cart */
 							lui_open_home_game(s_roms, s_nrom, pa_rom(P.goal));
 							s_pa_link = 1; S.dip = .45f;
@@ -3146,6 +3158,7 @@ static struct {
 	unsigned int fig_tick;
 	int fig_page;
 } G;
+static int s_igm_pause;		/* the menu up is Auto sleep's pause (pico_igm_open_pause): "Paused", B plays on */
 
 /* a hash of each row of the last picture: only the rows that came out different are handed on */
 static uint32_t s_igm_rowh[1024];
@@ -3391,7 +3404,7 @@ void pico_igm_open(const struct igm_core *c)
 	s_uw = (float)W / g_s;
 	s_p = s_uw * .048f > 38 ? s_uw * .048f : 38;
 	G.c = c;
-	G.up = 1; G.closing = 0; G.latch = 0;
+	G.up = 1; G.closing = 0; G.latch = 0; s_igm_pause = 0;
 	G.show = 0; G.show_time = 0;
 	G.dir = 1; G.page_t = 1;
 	{	/* come back to the page and row we left, but start fresh for a different game */
@@ -3432,6 +3445,11 @@ void pico_igm_open(const struct igm_core *c)
 	g_dbg_igm_open_us = (gpt4_get_current_tick() - t_open) / 13u;
 }
 volatile unsigned int g_dbg_igm_open_us, g_dbg_igm_open_part[2], g_dbg_igm_glass_us;   /* oem diag: the last opening's setup, the glass */
+void pico_igm_open_pause(const struct igm_core *c)
+{
+	pico_igm_open(c);
+	s_igm_pause = G.up;
+}
 void pico_igm_dismiss(void)
 {
 	if (CLASSIC_IGM) { pico_classic_igm_dismiss(); return; }
@@ -3528,6 +3546,11 @@ int pico_igm_frame(unsigned int keys)
 		}
 	}
 	if (G.closing || G.show < .6f) { G.prev_keys = (int)keys; return -1; }
+	if (s_igm_pause) {	/* Auto sleep's pause: B plays on, no other key does anything */
+		if ((keys & IGM_K_B) && !(G.prev_keys & IGM_K_B)) { G.closing = 1; G.latch = 2; G.dirty = 1; }
+		G.prev_keys = (int)keys;
+		return -1;
+	}
 	if (pico_input_busy()) {	/* the Controls page listens for a button: the keys are its */
 		pico_input_listen();
 		G.prev_keys = (int)keys;
@@ -4133,20 +4156,23 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	char vb[9][96];
 	const char *val[9], *lab[9];
 	unsigned char steps[9];
-	int n = igm_lines(G.page, s_igm_ln), sel = G.sel[G.page], i, up = G.show >= .5f;
-	int blink = pg_blink(), dim = (int)(128 * igm_ease(G.show));
-	int toast = G.toast[0] && G.toast_t < 2.2f;
+	int pause = s_igm_pause;	/* Auto sleep's pause: one line, no focus */
+	int n = pause ? 1 : igm_lines(G.page, s_igm_ln), sel = pause ? -1 : G.sel[G.page], i, up = G.show >= .5f;
+	int blink = pause ? 0 : pg_blink(), dim = (int)(128 * igm_ease(G.show));
+	int toast = !pause && G.toast[0] && G.toast_t < 2.2f;
 	uint32_t sig = 2166136261u;
 	if (n > 9) n = 9;	/* Pico Advance's page has nine */
 	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
 		const igm_line *l = &s_igm_ln[i];
-		const char *v = val[i] = pg_value(i, vb[i]);
+		const char *v;
+		if (pause) { val[i] = 0; lab[i] = "Press B to continue"; steps[i] = 0; continue; }
+		v = val[i] = pg_value(i, vb[i]);
 		lab[i] = l->label;
 		steps[i] = l->kind == IGM_VALUE || ((l->item == G.c->save_item || l->item == G.c->load_item) && G.c->slot_item >= 0);
 		for (; v && *v; v++) sig = (sig ^ (uint8_t)*v) * 16777619u;
 		sig = (sig ^ 0xFFu) * 16777619u;
 	}
-	sig = (sig ^ (uint32_t)(sel | blink << 8 | toast << 9 | up << 10)) * 16777619u;
+	sig = (sig ^ (uint32_t)((sel & 0xFF) | blink << 8 | toast << 9 | up << 10 | pause << 11)) * 16777619u;
 	sig = (sig ^ (uint32_t)dim) * 16777619u;
 	if (toast) for (i = 0; G.toast[i]; i++) sig = (sig ^ (uint8_t)G.toast[i]) * 16777619u;
 	if (sig == s_sig && !G.dirty) return 0;
@@ -4157,7 +4183,7 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* the game, darkened by half */
 	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
 	if (!up) return 1;	/* the label comes and goes at once, as a GBA menu did; the dark fades */
-	pg_panel("PICO ADVANCE", n, lab, val, steps, sel, blink, toast ? G.toast : 0);
+	pg_panel(pause ? "Paused" : "PICO ADVANCE", n, lab, val, steps, sel, blink, toast ? G.toast : 0);
 	return 1;
 }
 /* Pico Advance's Settings over the shelf (opened by the menu key), in the in-game menu's look:
@@ -4366,6 +4392,11 @@ static void pa_settings_paint(void)
 			extern int ayaneo_get_batt_care(void);
 			lab[i] = "Battery care"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_batt_care() ? "On" : "Off"); steps[i] = 1;
 		}
+		else if (k == SET_PA_SLEEP) {
+			extern int ayaneo_get_auto_sleep(void);
+			lab[i] = "Auto sleep"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_auto_sleep() ? "On" : "Off"); steps[i] = 1;
+		}
+		else if (k == SET_PA_POWER) lab[i] = "Power";
 		else if (k == SET_PA_CTRL) lab[i] = "Controls";
 		else if (k == SET_PA_LINKS || k == SET_PA_LINK) {	/* the page's row shows the switch too */
 			lab[i] = "Link";
@@ -4398,6 +4429,7 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_FF) snprintf(note, sizeof note, "%s", "Off: R2 does nothing");
 	else if (it == SET_PA_TURBO) snprintf(note, sizeof note, "%s", "On: X fires A, Y fires B");
 	else if (it == SET_PA_CARE) snprintf(note, sizeof note, "%s", "On: charging stops at 90%");
+	else if (it == SET_PA_SLEEP) snprintf(note, sizeof note, "%s", "Screen off 2 min, power off 10 min");
 	else if (it == SET_PA_LINK) snprintf(note, sizeof note, "%s", "Off: Bluetooth stays off");
 	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "Off: games start from their own save");
 	else if (it == SET_PA_LOPEN) snprintf(note, sizeof note, "%s", ayaneo_get_link() ? "With the cart on the shelf" : "Turn Link on first");

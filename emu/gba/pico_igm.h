@@ -49,6 +49,12 @@ struct igm_core {
 int  pico_igm_on(void);
 /* the menu opens (the core sets its own open flag) */
 void pico_igm_open(const struct igm_core *c);
+/* the same, as Auto sleep's pause: a "Paused" label, B (or the menu key) closes it */
+void pico_igm_open_pause(const struct igm_core *c);
+/* Auto sleep (gba_driver.c): once a frame, 1 while the screen is off, 2 to power off now; and
+ * whether the buttons are kept from the menus and the game (the screen off, or the press that woke it) */
+int  pico_sleep_tick(int busy);
+int  pico_sleep_swallow(void);
 /* a tap of the menu key while open: the menu closes, animated */
 void pico_igm_dismiss(void);
 /* once a frame while the core's open flag is set: -1 still open, else it has closed and the

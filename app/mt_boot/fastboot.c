@@ -502,6 +502,8 @@ again:
 				if ((!cmd->forbidden_when_lock_on) || (0 != get_unlocked_status()) || 1)
 #endif
 				{
+					{ extern void pico_sleep_poke(void) __attribute__((weak));   /* Auto sleep: a command is someone at the console */
+					  if (pico_sleep_poke) pico_sleep_poke(); }
 					cmd->handle((const char*) buffer + cmd->prefix_len, (void*) download_base, download_size);
 				}
 				if (fastboot_state == STATE_COMMAND) {

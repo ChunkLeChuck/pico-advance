@@ -418,8 +418,13 @@ static void update_buttons(void)
 {
 	unsigned raw, m;
 	const unsigned combo = (1u << PB_SELECT) | (1u << PB_START) | (1u << PB_L) | (1u << PB_R);
+#if defined(PICO_ADVANCE)
+	int held = pico_sleep_swallow();	/* Auto sleep: the screen off, or the press that woke it: no key, no hotkey */
+#else
+	const int held = 0;
+#endif
 
-	pico_input_frame(s_menu_open);
+	pico_input_frame(s_menu_open || held);
 	raw = pico_input_raw();
 	m = pico_input_gba_keys();
 
@@ -444,7 +449,7 @@ static void update_buttons(void)
 #else
 	s_fast_forward = pico_input_hot_down(PH_FF) || pico_input_hot_down(PH_FF_HOLD);	/* held = fast-forward */
 #endif
-	if (s_menu_open)
+	if (s_menu_open || held)
 		m = 0;
 	{	/* oem gbakey: GBA keys ORed into the game's for a number of frames (tests, screenshots) */
 		extern volatile unsigned int g_dbg_gba_keys, g_dbg_gba_key_frames;
@@ -2506,21 +2511,75 @@ static struct igm_core s_gba_igm = {
 	gba_igm_opt_n, gba_igm_opt_label, gba_igm_opt_value, gba_igm_opt_change,
 	GBA_CONSOLE_GBA, 0, GBA_HOT,
 };
+#if defined(PICO_ADVANCE)
+/* Auto sleep (Settings, Power; On by default): 2 minutes with no button, the screen off (in a game,
+ * the game paused under "Paused" first, gba_auto_sleep); a press lights it again, and that press
+ * does nothing else. 10 minutes with no button, on battery: off, a game saved first as the power
+ * key saves it. On a charger it stays dark. Once a frame, from the game loop and the shelf (busy:
+ * a link session, a tilt cartridge: no sleep). Returns 1 while dark (the game must be paused),
+ * 2 to power off now. */
+#define SLEEP_DARK_MS (2u * 60u * 1000u)
+#define SLEEP_OFF_MS  (10u * 60u * 1000u)
+static unsigned int s_sleep_last;   /* current_time() of the last button (0: not started) */
+static int s_sleep_dark, s_sleep_held, s_sleep_chr = -1;
+static volatile int s_sleep_poke;
+static unsigned int s_sleep_chr_ms, s_sleep_tick_ms;
+void pico_sleep_poke(void) { s_sleep_poke = 1; }   /* a fastboot command: someone is at the console */
+int pico_sleep_swallow(void) { return s_sleep_dark || s_sleep_held; }
+int pico_sleep_tick(int busy)
+{
+	extern int ayaneo_get_auto_sleep(void), ayaneo_get_strobe(void), pmic_detect_powerkey(void);
+	extern void ayaneo_apply_backlight(int level), ayaneo_apply_persisted_brightness(void), disp_pwm_strobe_mode(int on);
+	extern unsigned int pmic_upmu_get_rgs_chrdet(void);   /* (upmu_is_chr_det prints to the UART) */
+	unsigned int now = (unsigned int)current_time();
+	int in = pico_input_raw() || pmic_detect_powerkey() || s_sleep_poke;   /* (an oem key comes with its command's poke) */
+	s_sleep_poke = 0;
+	/* a loop that drew by itself for a while (a link start, a transfer): the time counts from now */
+	if (now - s_sleep_tick_ms > 5000u) s_sleep_last = 0;
+	s_sleep_tick_ms = now;
+	if (now - s_sleep_chr_ms >= 1000u || s_sleep_chr < 0) {	/* the charger put in or taken out: a wake too */
+		int c = pmic_upmu_get_rgs_chrdet() ? 1 : 0;
+		if (s_sleep_chr >= 0 && c != s_sleep_chr) in = 1;
+		s_sleep_chr = c; s_sleep_chr_ms = now;
+	}
+	if (!in) s_sleep_held = 0;
+	if (in || !s_sleep_last || busy || !ayaneo_get_auto_sleep()) {
+		s_sleep_last = now ? now : 1u;
+		if ((in || busy) && s_sleep_dark) {	/* (busy: a link game starting from a dark wait) */
+			s_sleep_dark = 0; s_sleep_held = in;
+			disp_pwm_strobe_mode(ayaneo_get_strobe());
+			ayaneo_apply_persisted_brightness();
+		}
+		return 0;
+	}
+	if (now - s_sleep_last >= SLEEP_OFF_MS && !s_sleep_chr) return 2;
+	if (now - s_sleep_last >= SLEEP_DARK_MS && !s_sleep_dark) {
+		s_sleep_dark = 1;
+		disp_pwm_strobe_mode(0);	/* the strobe's per frame restart would light it again */
+		ayaneo_apply_backlight(0);
+	}
+	return s_sleep_dark;
+}
+#endif
 static int s_gba_igm_on;   /* the menu open now is the Current theme's */
+/* the menu opens over the paused game (pause: Auto sleep's "Paused" label): 1; -1 hardcore said
+ * not yet (its card says so); 0 the theme's menu is not there */
+static int gba_igm_open(int pause)
+{
+	if (!ra_may_pause()) return -1;	/* hardcore: too soon after the last pause */
+	s_gba_igm_on = pico_igm_on();
+	if (!s_gba_igm_on) return 0;
+	s_menu_open = 1; s_menu_status[0] = 0; s_menu_page = 0;
+	s_gba_igm.game = gba_sd_current_uname();
+	battery_poll(BATTERY_MENU_FRAMES);
+	if (pause) pico_igm_open_pause(&s_gba_igm);
+	else pico_igm_open(&s_gba_igm);
+	return 1;
+}
 static void gba_igm_toggle(void)
 {
 	if (s_menu_open && s_gba_igm_on) { pico_igm_dismiss(); return; }
-	if (!s_menu_open) {
-		if (!ra_may_pause()) return;	/* hardcore: too soon after the last pause */
-		s_gba_igm_on = pico_igm_on();
-		if (s_gba_igm_on) {
-			s_menu_open = 1; s_menu_status[0] = 0; s_menu_page = 0;
-			s_gba_igm.game = gba_sd_current_uname();
-			battery_poll(BATTERY_MENU_FRAMES);
-			pico_igm_open(&s_gba_igm);
-			return;
-		}
-	}
+	if (!s_menu_open && gba_igm_open(0)) return;
 	menu_toggle();
 }
 static void gba_igm_tick(unsigned char *state)
@@ -2536,6 +2595,9 @@ static void gba_igm_tick(unsigned char *state)
 	if (PRESSED(GPIO_LB))    k |= IGM_K_L;
 	if (PRESSED(GPIO_RB))    k |= IGM_K_R;
 	{ extern unsigned int ayaneo_joypad_dpad(void); k |= ayaneo_joypad_dpad() & (IGM_K_UP | IGM_K_DOWN | IGM_K_LEFT | IGM_K_RIGHT); }
+#if defined(PICO_ADVANCE)
+	if (pico_sleep_swallow()) k = 0;	/* the screen is off, or the press that woke it is held */
+#endif
 	(void)state;
 	battery_poll(BATTERY_MENU_FRAMES);
 	r = pico_igm_frame(k);
@@ -2545,6 +2607,18 @@ static void gba_igm_tick(unsigned char *state)
 		(void)r;
 	}
 }
+#if defined(PICO_ADVANCE)
+/* Auto sleep in a game (pico_sleep_tick): dark, the game paused under "Paused" (B plays on); off, saved first */
+static void gba_auto_sleep(unsigned char *scratch)
+{
+	static unsigned int s_try;
+	int tilt = g_core->version >= GBA_CORE_ABI_V4 && g_core->motion_wanted && g_core->motion_wanted();
+	int r = pico_sleep_tick(s_gba_np || tilt);
+	if (r == 2) save_and_poweroff(scratch);		/* no return */
+	if (r != 1) s_try = 0;
+	else if (!s_menu_open && s_try++ % 1800u == 0) gba_igm_open(1);	/* (hardcore's wait between pauses: again in 30 s) */
+}
+#endif
 #else
 static const int s_gba_igm_on = 0;
 static void gba_igm_toggle(void) { menu_toggle(); }
@@ -4566,18 +4640,29 @@ static int emu_thread(void *arg)
 			}
 			/* the power LED is handled by led_thread (all cores) */
 			check_power(scratch);
+#if defined(PICO_ADVANCE)
+			gba_auto_sleep(scratch);
+#endif
 			if (!s_menu_open)
 				battery_poll(BATTERY_GAMEPLAY_FRAMES);	/* ~once/10 min, no pause */
 			frame++;
 			{ extern void ayaneo_fps_tick(void); extern void ayaneo_hud_bench(int on); ayaneo_fps_tick(); ayaneo_hud_bench(s_benchmark); }
 
+#if defined(PICO_ADVANCE)
+			if (aya_edge() && !pico_sleep_swallow())	/* (the press that woke the screen is not a menu key) */
+#else
 			if (aya_edge())
+#endif
 				gba_igm_toggle();
 			/* Hold AYA ~1.5 s to exit straight back to the ROM selector (matches SNES/GBC).
 			 * A tap still just toggles the menu above; only a sustained hold requests Close. */
 			{
 				static int aya_hold;
+#if defined(PICO_ADVANCE)
+				if (PRESSED(GPIO_AYA) && !pico_sleep_swallow()) { if (++aya_hold >= 90) { s_close_req = 1; aya_hold = 0; } }
+#else
 				if (PRESSED(GPIO_AYA)) { if (++aya_hold >= 90) { s_close_req = 1; aya_hold = 0; } }
+#endif
 				else aya_hold = 0;
 			}
 			if (s_menu_open && s_gba_igm_on)

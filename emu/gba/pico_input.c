@@ -523,6 +523,8 @@ int pico_input_hot_down(int hk)
 	i = job_index(J_HOT, hk);
 	if (i < 0 || !S.map[i]) return 0;
 	if (Lst.on && S.live) return 0;		/* the Controls page is listening */
+	{ extern int pico_sleep_swallow(void) __attribute__((weak));   /* Auto sleep: the screen off, or the press that woke it */
+	  if (pico_sleep_swallow && pico_sleep_swallow()) return 0; }
 	m = pico_input_raw();
 	return (m & S.map[i]) == S.map[i];
 }
