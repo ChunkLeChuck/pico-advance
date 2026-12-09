@@ -332,6 +332,7 @@ static unsigned next_string_id = 1;
  * charger never does), and the interface announced as USB mass storage (udc_pico_role) */
 volatile unsigned int g_usb_addr_n;
 static volatile int s_pico_storage;
+static unsigned char s_pico_product[2];	/* the product string's index: fastboot's, the drive's */
 #ifdef SUPPORT_U3
 static struct udc_descriptor *desc_list_u3 = 0;
 static unsigned next_string_id_u3 = 1;
@@ -2874,6 +2875,8 @@ int udc_start(void) {
 	data[16] = udc_string_desc_alloc(the_device->serialno);
 	data[17] = 1;       /* number of configurations */
 	udc_descriptor_register(desc);
+	s_pico_product[0] = data[15];
+	s_pico_product[1] = udc_string_desc_alloc("Pico Advance");	/* the USB drive's name (udc_pico_role) */
 
 #ifdef SUPPORT_U3
 	/* create our device descriptor - USB3 */
@@ -3022,7 +3025,10 @@ void udc_pico_role(int storage)
 	enter_critical_section();
 	s_pico_storage = storage;
 	for (d = desc_list; d; d = d->next) {
-		if (d->tag == (TYPE_DEVICE << 8) && d->len >= 12) memcpy(d->data + 10, &pid, sizeof pid);
+		if (d->tag == (TYPE_DEVICE << 8) && d->len >= 16) {
+			memcpy(d->data + 10, &pid, sizeof pid);
+			if (s_pico_product[1]) d->data[15] = s_pico_product[storage ? 1 : 0];	/* "Pico Advance" in Eject */
+		}
 		else if (d->tag == (TYPE_CONFIGURATION << 8) && d->len >= 9 + 9) {
 			d->data[9 + 5] = storage ? 0x08 : the_gadget->ifc_class;	/* mass storage */
 			d->data[9 + 6] = storage ? 0x06 : the_gadget->ifc_subclass;	/* SCSI */
