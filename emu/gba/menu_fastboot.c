@@ -2484,13 +2484,14 @@ static void cmd_chg(const char *arg, void *data, unsigned sz)
 		 ayaneo_mt6360_chg_reg(0x4B) & 0xff, ayaneo_mt6360_chg_reg(0x4C) & 0xff, ayaneo_mt6360_chg_reg(0x4D) & 0xff, ayaneo_mt6360_chg_reg(0x4E) & 0xff);
 	fastboot_info(lbuf);
 	{	/* the charger's setup as ayaneo_charger_tick last made it (gba_driver.c) */
-		extern volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc, g_dbg_chg_role;
-		extern int ayaneo_charger_held(void), ayaneo_charger_boot_type(void), ayaneo_get_batt_care(void);
-		snprintf(lbuf, sizeof lbuf, "chg: in=%d ich=%d boot=%d cc=%02x role=%02x", g_dbg_chg_in, g_dbg_chg_ich,
-			 ayaneo_charger_boot_type(), g_dbg_chg_cc & 0xff, g_dbg_chg_role & 0xff);
+		extern volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc, g_dbg_chg_role, g_dbg_chg_bc;
+		extern int ayaneo_charger_held(void), ayaneo_get_batt_care(void);
+		snprintf(lbuf, sizeof lbuf, "chg: in=%d ich=%d bc=%d cc=%02x role=%02x", g_dbg_chg_in, g_dbg_chg_ich,
+			 g_dbg_chg_bc, g_dbg_chg_cc & 0xff, g_dbg_chg_role & 0xff);
 		fastboot_info(lbuf);
-		snprintf(lbuf, sizeof lbuf, "chg: care=%d held=%d 12=%02x 13=%02x 17=%02x 1c=%02x", ayaneo_get_batt_care(),
-			 ayaneo_charger_held(), ayaneo_mt6360_chg_reg(0x12) & 0xff, ayaneo_mt6360_chg_reg(0x13) & 0xff,
+		extern volatile int g_dbg_chg_temp;
+		snprintf(lbuf, sizeof lbuf, "chg: care=%d held=%d t=%d 12=%02x 13=%02x 17=%02x 1c=%02x", ayaneo_get_batt_care(),
+			 ayaneo_charger_held(), g_dbg_chg_temp, ayaneo_mt6360_chg_reg(0x12) & 0xff, ayaneo_mt6360_chg_reg(0x13) & 0xff,
 			 ayaneo_mt6360_chg_reg(0x17) & 0xff, ayaneo_mt6360_chg_reg(0x1C) & 0xff);
 		fastboot_info(lbuf);
 	}
