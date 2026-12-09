@@ -1537,6 +1537,7 @@ static int s_bc_fresh;             /* the USB charger check ran in this boot */
 static int s_temp_have;            /* g_dbg_chg_temp read since the charger came in */
 static int s_chg_in_n;             /* ticks since the charger came in (to 3) */
 static int s_was_online;           /* a USB host had configured the console at the last tick */
+static int s_bc_lines_n;           /* ticks the USB charger check has held the data lines this plug-in (to 5) */
 static int s_chg_was_in;           /* a charger was in at the last tick */
 volatile int g_dbg_chg_last[6] = { -1, -1, -1, -1, -1, -1 };   /* oem chg: in, ich, bc, cc, role, temp at the last tick of the last session */
 extern int mt_usb_online(void) __attribute__((weak));   /* mt_ssusb.c: a USB host configured the console */
@@ -1593,6 +1594,7 @@ void ayaneo_charger_tick(int chr, int pct)
 		if (s_chg_stopped) { s_chg_held = s_chg_stopped = 0; mt6360_field(0x12, 0x01, 0x01); }
 		mt6360_field(0x22, 0x80, 0x00);
 		if (mt_usb_bc12_lines) mt_usb_bc12_lines(0);
+		s_bc_lines_n = 0;
 		g_dbg_chg_bc = -1;
 		s_chg_kicked = 0;
 		s_temp_have = 0;   /* a fresh temperature at the plug-in: the battery may have warmed meanwhile */
@@ -1631,13 +1633,16 @@ void ayaneo_charger_tick(int chr, int pct)
 	else {
 		if (en >= 0 && (en & 0x80) && (!s_bc_fresh || bc == 0)) { ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80)); bc = 6; }
 		else if (en >= 0 && !(en & 0x80)) {
-			if (mt_usb_bc12_lines) mt_usb_bc12_lines(1);   /* the USB pull-up off and the PHY aside for the check */
+			if (mt_usb_bc12_lines && s_bc_lines_n < 5) mt_usb_bc12_lines(1);   /* the USB pull-up off and the PHY aside for the check */
 			ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en | 0x80));
 			bc = 1;   /* running */
 		}
 		if (en >= 0) s_bc_fresh = 1;
 	}
-	if (bc != 1 && bc != 6 && mt_usb_bc12_lines) mt_usb_bc12_lines(0);   /* no check running: the lines back to the USB link */
+	/* no check running: the lines back to the USB link; a check that holds them 5 ticks (no
+	 * result, or no VBUS seen again and again) gives them back for the rest of the plug-in */
+	if (bc == 1 || bc == 6) { if (s_bc_lines_n < 5) s_bc_lines_n++; }
+	if ((bc != 1 && bc != 6) || s_bc_lines_n >= 5) { if (mt_usb_bc12_lines) mt_usb_bc12_lines(0); }
 	g_dbg_chg_bc = bc;
 	if (rp == 3) in = 3000;
 	else if (rp == 2) in = 1500;
