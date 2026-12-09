@@ -51,6 +51,8 @@ int  pico_igm_on(void);
 void pico_igm_open(const struct igm_core *c);
 /* the same, as Auto sleep's pause: a "Paused" label, B (or the menu key) closes it */
 void pico_igm_open_pause(const struct igm_core *c);
+/* that pause is up (the core holds the game: the in-game menu itself lets it run) */
+int  pico_igm_paused(void);
 /* Auto sleep (gba_driver.c): once a frame, 1 while the screen is off, 2 to power off now; and
  * whether the buttons are kept from the menus and the game (the screen off, or the press that woke it) */
 int  pico_sleep_tick(int busy);

@@ -3450,6 +3450,7 @@ void pico_igm_open_pause(const struct igm_core *c)
 	pico_igm_open(c);
 	s_igm_pause = G.up;
 }
+int pico_igm_paused(void) { return s_igm_pause && G.up; }
 void pico_igm_dismiss(void)
 {
 	if (CLASSIC_IGM) { pico_classic_igm_dismiss(); return; }

@@ -4120,6 +4120,7 @@ static int emu_thread(void *arg)
 		 * always ready before each vsync.
 		 */
 		int ff_prev = 0;
+		int frozen_prev = 0;	/* Auto sleep's pause held the game last frame */
 
 #ifdef AYANEO_GBA_SD
 		/* SD flow: the core is currently running the SD card's BIOS (no cart), so
@@ -4487,7 +4488,16 @@ static int emu_thread(void *arg)
 				                preempt_effective_depth() > 0;
 				gba_core_skip_render(s_cskip_frame && cskip_now());
 				lp_mark(1);
+#if defined(PICO_ADVANCE)
+				{	/* Auto sleep's pause holds the game (the in-game menu lets it run on): no
+					 * frame, and the sound silent until B lets it go on */
+					int frozen = s_menu_open && s_gba_igm_on && pico_igm_paused();
+					if (frozen != frozen_prev) { ayaneo_gbc_audio_pause(frozen || ff_prev); frozen_prev = frozen; }
+					if (!frozen) run_one_frame();
+				}
+#else
 				run_one_frame();	/* runs one GBA frame + submits its audio */
+#endif
 				gba_core_skip_render(0);
 				/* committed GBA cycles this display frame = one full frame (280896);
 				 * run-ahead re-enters as a full frame (no priming stub) so no skew. */
@@ -4596,7 +4606,7 @@ static int emu_thread(void *arg)
 				 * when nearly full, one load of the state the game is in gives the core its chance,
 				 * with the fresh start every load needs. */
 				static unsigned hk;
-				if (g_core && g_core->heap_used && ++hk >= 60u) {
+				if (g_core && g_core->heap_used && !frozen_prev && ++hk >= 60u) {	/* (not while held: no frame frees it) */
 					hk = 0;
 					if (g_core->heap_used() + (2u << 20) > s_core_heap_size &&
 					    gba_core_state_size() + (128u << 10) <= GBA_DRV_RESERVE) {
@@ -4624,7 +4634,7 @@ static int emu_thread(void *arg)
 
 			uncapped = s_fast_forward || s_benchmark;   /* FF keeps audio playing (sped up) */
 			if (uncapped != ff_prev) {
-				ayaneo_gbc_audio_pause(uncapped);
+				ayaneo_gbc_audio_pause(uncapped || frozen_prev);	/* (Auto sleep's pause keeps it silent) */
 				ff_prev = uncapped;
 			}
 
