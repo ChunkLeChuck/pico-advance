@@ -1564,18 +1564,22 @@ void ayaneo_charger_release(int final)
 	}
 	mt6360_field(0x12, 0x01, s_chg_temp_stop ? 0x00 : 0x01);
 	s_chg_stopped = s_chg_temp_stop;
+	ayaneo_mt6360_tcpc_wr(0x8F, 0x52);   /* the Type-C controller back to shipping mode for the power-off, as stock Android's shutdown does */
 }
 void ayaneo_charger_tick(int chr, int pct)
 {
 	extern int ayaneo_get_batt_care(void);
-	int cc, role, en, bc, st, rp = 0, in, ich, held, stop, online;
+	int cc, role, en, bc, st, rp = 0, in, ich, held, stop, online, woke;
 	if (s_chg_off) return;
 	/* the Type-C controller comes up in shipping mode and senses no CC there (CC_STATUS 00 on
 	 * every cable, 2026-12-09): out of it as Linux's tcpci_mt6360.c does, MODE_CTRL2 (0x8F) 0x7A:
 	 * shipping off (bit 5), auto-idle on (bit 3). Checked each tick: a reset of the controller
-	 * puts it back. The CC reading comes at the next tick. */
+	 * puts it back. Rd on both CC first: stock pd_reset_adapter (tcpc_subpmic.c) leaves CC open
+	 * (0x1A 0x0F) behind shipping mode, and awake that is no sink at all. The CC reading comes
+	 * at the next tick. */
 	st = ayaneo_mt6360_tcpc_reg(0x8F);
-	if (st >= 0 && !(st & 0x20)) ayaneo_mt6360_tcpc_wr(0x8F, 0x7A);
+	woke = st >= 0 && !(st & 0x20);
+	if (woke) { ayaneo_mt6360_tcpc_wr(0x1A, 0x0A); ayaneo_mt6360_tcpc_wr(0x8F, 0x7A); }
 	if (!chr) {   /* out: 500 mA in for the next charger (it may be a PC port), charging on, the USB check off until it comes */
 		if (s_chg_was_in) {   /* the session that just ended, for oem chg (its charger had no PC to read it on) */
 			g_dbg_chg_last[0] = g_dbg_chg_in; g_dbg_chg_last[1] = g_dbg_chg_ich; g_dbg_chg_last[2] = g_dbg_chg_bc;
@@ -1597,7 +1601,7 @@ void ayaneo_charger_tick(int chr, int pct)
 	role = ayaneo_mt6360_tcpc_reg(0x1A);
 	cc = ayaneo_mt6360_tcpc_reg(0x1D);
 	g_dbg_chg_role = role; g_dbg_chg_cc = cc;
-	if (role >= 0 && cc >= 0 && !(role & 0x80) && !(cc & 0xE0)) {
+	if (!woke && role >= 0 && cc >= 0 && !(role & 0x80) && !(cc & 0xE0)) {   /* woke this tick: not settled yet */
 		int drp = role & 0x40;
 		if (drp ? (cc & 0x10) : (role & 3) == 2) rp = cc & 3;
 		if ((drp ? (cc & 0x10) : ((role >> 2) & 3) == 2) && ((cc >> 2) & 3) > rp) rp = (cc >> 2) & 3;
