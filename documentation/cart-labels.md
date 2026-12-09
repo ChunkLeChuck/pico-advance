@@ -3,26 +3,22 @@
 Each cart on the shelf shows the label in `roms/gba/boxart/<game>.ART`, where `<game>` is the
 game's file name without its extension. A game without one shows its name.
 
-## The label program
+## Pico Advance Setup's Games page
 
-**PicoAdvanceLabels** finds each game's label scan by the game's CRC32 on
-[slot](https://github.com/slot-cfw/slot)'s art server, so file names do not matter. Each label
-also gets the colour of the game's real cart (from the game code in the ROM): the clear Pokemon
-Ruby, Sapphire and Emerald, the red FireRed, and so on.
+The Games page of **Pico Advance Setup** (see the README's Install) finds each game's label scan
+by the game's CRC32 on [slot](https://github.com/slot-cfw/slot)'s art server, so file names do
+not matter. Each label also gets the colour of the game's real cart (from the game code in the
+ROM): the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed, and so on.
 
-- With **Copy the games to the SD card** ticked, the games go to the card's `roms/gba/` and their
-  labels to `roms/gba/boxart/`. A `.rar` is unpacked on the way (the console reads `.gba`, `.zip`
-  and `.7z`). A GBA BIOS among the dropped files goes to `bios/gba_bios.bin`, if the card has none.
-- Without it, drop the SD card itself (or a games folder): its games get their labels where they are.
+- Dropped games go to the card's `roms/gba/` and their labels to `roms/gba/boxart/`. A `.rar` is
+  unpacked on the way (the console reads `.gba`, `.zip` and `.7z`). A GBA BIOS among the dropped
+  files goes to `bios/gba_bios.bin`, if the card has none.
+- Drop the SD card itself: its games get their labels where they are.
 - A game is never replaced: when the card has a different game of the same name, the card's stays.
 - Labels already there are kept (they still get their cart's colour). **Make labels again**
   makes them again.
-
-| System | File | First start |
-|---|---|---|
-| Windows | `PicoAdvanceLabels.exe` | Not signed: if SmartScreen stops it, choose **More info**, then **Run anyway**. On Windows 10 a `.rar` made by a recent WinRAR (RAR5) may not open: unpack it first. |
-| macOS (Apple silicon) | `PicoAdvanceLabels-macOS.zip` | Unzip it. Not signed: open it once, then in System Settings > Privacy & Security choose **Open Anyway**. |
-| Linux (x86-64) | `PicoAdvanceLabels-Linux.tar.gz` | Unpack it and run `./PicoAdvanceLabels`. `.7z` and `.rar` need `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`). |
+- On Windows 10 a `.rar` made by a recent WinRAR (RAR5) may not open: unpack it first. On Linux,
+  `.7z` and `.rar` need `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`).
 
 ## Fan translations and other patched games
 
@@ -33,14 +29,15 @@ that changed the code needs the original cart's CRC, with `--base` (see below).
 
 ## From the command line
 
-The program runs from the source too, with Python 3 and Pillow (`tkinterdnd2` for dropping on the
-window):
+Pico Advance Setup runs from the source too, with Python 3 and Pillow (`tkinterdnd2` for
+dropping on the window). It reads the card's files from an `sdcard` folder beside it (the sdcard
+zip's files):
 
 ```sh
-python3 tools/pico_advance/labels_app.py
+python3 tools/pico_advance/setup_app.py
 ```
 
-Or without a window:
+Or the labels without a window:
 
 ```sh
 python3 tools/pico_advance/make_labels.py <card or games folder> <a cache folder>

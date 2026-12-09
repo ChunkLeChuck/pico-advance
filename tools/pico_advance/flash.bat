@@ -1,7 +1,8 @@
 @echo off
 rem Pico Advance @VERSION@: write the bootloader (lk_a) with SP Flash Tool v5 in console mode.
 rem The scatter files tick lk_a alone, so nothing else on the console is written.
-rem make_release.sh gives this file its version and CRLF line ends.
+rem make_release.sh gives this file its version and CRLF line ends. "flash.bat 1" or "flash.bat 2"
+rem skips the question (Pico Advance Setup runs it so).
 setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0"
 set "PKG=%CD%"
@@ -9,19 +10,30 @@ title Pico Advance flash
 
 echo Pico Advance @VERSION@
 echo.
+if "%~1"=="1" goto pick1
+if "%~1"=="2" goto pick2
 echo   1  Install Pico Advance
 echo   2  Back to stock
 echo.
 choice /c 12 /n /m "Press 1 or 2: "
+goto picked
+:pick1
+echo Install Pico Advance
+cmd /c exit 1
+goto picked
+:pick2
+echo Back to stock
+cmd /c exit 2
+:picked
 set "WHICH=pico-advance"
 set "AFTER=put the card in and switch it on: the shelf starts."
 if errorlevel 2 set "WHICH=stock"
 if errorlevel 2 set "AFTER=switch it on: it starts Android."
 if not exist "%PKG%\%WHICH%\MT6785_Android_scatter.txt" goto nopackage
 
-rem SP Flash Tool v5 (flash_tool.exe with MTK_AllInOne_DA.bin beside it): up to three folders
-rem below this package's folder, its parent or the one above; the first find wins. "Extract All"
-rem puts each zip in a folder of its own, so the two packages meet two levels up.
+rem SP Flash Tool v5 (flash_tool.exe with MTK_AllInOne_DA.bin beside it): the package's own
+rem "SP Flash Tool v5.1924" folder, else up to three folders below this package's folder, its
+rem parent or the one above; the first find wins.
 echo.
 echo Looking for SP Flash Tool...
 set "FT="
@@ -33,9 +45,9 @@ for %%A in ("%PKG%" "%PKG%\.." "%PKG%\..\..") do if not defined FT (
 :ask
 if defined FT goto found
 echo.
-echo SP Flash Tool v5 was not found. Unzip gammaos-pico-kpa-windows-tools.zip into the folder
-echo that holds this package, then run flash.bat again. Or drag flash_tool.exe onto this window
-echo and press Enter.
+echo SP Flash Tool v5 was not found: the "SP Flash Tool v5.1924" folder of this package is
+echo missing. Extract the whole zip again, then run flash.bat again. Or drag flash_tool.exe of
+echo SP Flash Tool v5 onto this window and press Enter.
 set /p "FT=> "
 if not defined FT goto ask
 set "FT=%FT:"=%"
@@ -67,7 +79,6 @@ goto end
 :failed
 echo SP Flash Tool stopped with error %RC%. Read the lines above.
 echo Check that the console was off and that the cable carries data, then run this file again.
-echo On Windows 7 or 8, first install MediaTek's USB driver from the windows-tools zip.
 echo A failed flash can always be done again.
 goto end
 
@@ -76,7 +87,7 @@ echo The %WHICH% folder is missing. Unzip the whole package first, then run flas
 goto end
 
 :nodaagent
-echo "%FTDIR%" has no MTK_AllInOne_DA.bin. Use SP Flash Tool v5 from the GammaOS Pico windows-tools package.
+echo "%FTDIR%" has no MTK_AllInOne_DA.bin. Use the SP Flash Tool v5.1924 folder of this package.
 
 :end
 echo.

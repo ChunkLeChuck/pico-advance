@@ -11,4 +11,6 @@ emulator cores. The LK itself builds with the toolchain in `gcc/`.
 
 Every push to `main` is built and tested on GitHub Actions (`.github/workflows/pico-advance.yml`).
 A tag `v<VERSION>` (the `VERSION` file, which Settings > About shows) makes a draft release with
-the flash package, the SD card package and the label program for Windows, macOS and Linux.
+the flash package, the SD card package and Pico Advance Setup for Windows, macOS and Linux (each
+setup zip holds the program beside the SD card package's files, and on Windows the flash
+package's).

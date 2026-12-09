@@ -5,8 +5,8 @@
 #   tools/pico_advance/make_release.sh [version]     (default: the VERSION file's)
 #
 # Output in out/release/:
-#   pico-advance-<version>-flash.zip    SP Flash Tool v5: the Pico Advance LK to lk_a, and the stock
-#                                       LK to lk_a to go back; flash.bat runs it (README.txt says how)
+#   pico-advance-<version>-flash.zip    the Pico Advance LK for lk_a, the stock LK to go back, SP Flash
+#                                       Tool v5 and flash.bat, which runs it (README.txt says how)
 #   pico-advance-<version>-sdcard.zip   the microSD card's files, with the licences
 #   SHA256SUMS
 # The zips have sorted entries and fixed times (det_zip.py): they differ only where the files do.
@@ -22,6 +22,11 @@ R=out/release
 F=$R/files/pico-advance-$VER-flash
 S=$R/files/pico-advance-$VER-sdcard
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+# SP Flash Tool v5.1924 as MediaTek ships it, from GammaOS Pico's tools zip (checked by its SHA-256)
+SPFT_URL=https://github.com/TheGammaSqueeze/GammaOSPico/releases/download/v1.2.0/gammaos-pico-kpa-windows-tools.zip
+SPFT_SHA=97125755bd6a48b2dcae036c22c19f93e03898ef689f28783910ff39e42def95
+SPFT_ZIP=out/gammaos-pico-kpa-windows-tools.zip
+SPFT_DIR="SP Flash Tool v5.1924"
 
 [ -f out/lk_a_kpa_signed.img ] || { echo "!! no out/lk_a_kpa_signed.img: run ./build_konkr_kpa.sh first" >&2; exit 1; }
 for f in gammaos/menu.pack gammaos/current-960x640.pack gammaos/current-igm-960x640.pack \
@@ -29,6 +34,8 @@ for f in gammaos/menu.pack gammaos/current-960x640.pack gammaos/current-igm-960x
 	[ -s "out/sdcard/$f" ] || { echo "!! the card template has no $f" >&2; exit 1; }
 done
 (cd "$STOCK" && sha256sum -c --quiet SHA256SUMS) || { echo "!! $STOCK does not match its SHA256SUMS" >&2; exit 1; }
+[ -f "$SPFT_ZIP" ] || curl -fsSL -o "$SPFT_ZIP" "$SPFT_URL"
+echo "$SPFT_SHA  $SPFT_ZIP" | sha256sum -c --quiet || { echo "!! $SPFT_ZIP is not the pinned tools zip" >&2; exit 1; }
 
 rm -rf "$R"
 mkdir -p "$F/pico-advance" "$F/stock" "$S"
@@ -46,7 +53,14 @@ for which in pico-advance stock; do
 done
 sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pico_advance/README_flash.txt > "$F/README.txt"
 sed "s/@VERSION@/$VER/; s/\r\$//; s/\$/\r/" tools/pico_advance/flash.bat > "$F/flash.bat"   # cmd needs CRLF
-(cd "$F" && find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||' | xargs sha256sum > SHA256SUMS)
+T=$(mktemp -d)   # the zip's SP Flash Tool folder, wherever it sits in it, beside flash.bat
+python3 -m zipfile -e "$SPFT_ZIP" "$T"
+ft=$(find "$T" -name flash_tool.exe)
+[ "$(echo "$ft" | wc -l)" = 1 ] && [ -f "$(dirname "$ft")/MTK_AllInOne_DA.bin" ] \
+	|| { echo "!! the tools zip has no single SP Flash Tool folder" >&2; exit 1; }
+cp -r "$(dirname "$ft")" "$F/$SPFT_DIR"
+rm -rf "$T"
+(cd "$F" && find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum > SHA256SUMS)
 
 echo ">> card package"
 cp -r out/sdcard/. "$S/"

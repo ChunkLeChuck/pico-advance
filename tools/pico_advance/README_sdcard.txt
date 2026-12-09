@@ -24,11 +24,12 @@ The console makes saves/gba/ (saves), states/armgba/ (save states) and gammaos/r
 gammaos/net/ (the RetroAchievements account and the unlocks to send, the saved Wi-Fi networks)
 itself.
 
-Games and labels from a computer: PicoAdvanceLabels (on the release page, for Windows, macOS and
-Linux) finds each game's label scan by the game's checksum, so file names do not matter. Tick "Copy
-the games to the SD card", choose this card, and drop your games on it (.gba, .zip, .7z, .rar, or
-folders of them): they go to roms/gba/ with their labels in roms/gba/boxart/, a .rar unpacked, and
-a GBA BIOS among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels.
-See the README on the project page.
+Games and labels from a computer: Pico Advance Setup (on the release page, for Windows, macOS and
+Linux) finds each game's label scan by the game's checksum, so file names do not matter. On its
+Games page, choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders of
+them): they go to roms/gba/ with their labels in roms/gba/boxart/, a .rar unpacked, and a GBA BIOS
+among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels. The same
+program also updates this card to a new release, and keeps your files. See the README on the
+project page.
 
 Source: https://github.com/ChunkLeChuck/pico-advance

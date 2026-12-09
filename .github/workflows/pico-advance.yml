@@ -119,20 +119,20 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/release/*.zip out/release/SHA256SUMS --draft \
             --title "Pico Advance ${GITHUB_REF_NAME#v}" \
-            --notes "Install steps: see the README. Copy the sdcard package to a microSD card; PicoAdvanceLabels (Windows, macOS, Linux) puts the games and their cart labels on it. Then run flash.bat from the flash package (Windows, with SP Flash Tool v5 from GammaOS Pico's windows-tools zip)."
+            --notes "Install steps: see the README. Most players need only the setup zip of their system: Pico Advance Setup prepares or updates the microSD card, adds the games with their cart labels, and (on Windows) installs Pico Advance on the console. The flash and sdcard zips hold the same files for an install by hand: flash.bat with SP Flash Tool v5 writes the bootloader (Windows), and the sdcard files go to the top of the card."
 
-  labels-app:
-    needs: build   # on a tag, the draft release exists by then
+  setup-app:
+    needs: build   # its release packages go in the setup; on a tag, the draft release exists by then
     strategy:
       fail-fast: false
       matrix:
-        include:   # the file each gives: PicoAdvanceLabels.exe, -macOS.zip (the .app), -Linux.tar.gz
+        include:   # pico-advance-<version>-setup-windows.zip, -macos.zip (the .app), -linux.tar.gz
           - { os: windows-latest, name: windows }
           - { os: macos-latest, name: macos }      # Apple silicon
           - { os: ubuntu-22.04, name: linux }      # an older glibc: runs on more systems
     runs-on: ${{ matrix.os }}
     permissions:
-      contents: write   # the program added to the draft release on a tag
+      contents: write   # the setup added to the draft release on a tag
     defaults:
       run:
         shell: bash
@@ -145,41 +145,61 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Build the label program
+      - name: The release packages
+        uses: actions/download-artifact@v4
+        with:
+          name: pico-advance-release
+          path: rel
+
+      - name: Build the setup
         run: |
-          # make_labels.py with a window (labels_app.py); Pillow only (numpy comes after, for the test)
+          # setup_app.py with a window; Pillow only (numpy comes after, for the test). Beside the program:
+          # sdcard (the sdcard zip's files) and, on Windows, console (the flash zip's, SP Flash Tool in it)
           python -m pip install pillow tkinterdnd2 pyinstaller
           python -m pip list | grep -iE 'pillow|tkinterdnd2|pyinstaller'
-          python -c "import sys; sys.path.insert(0, 'tools/pico_advance'); import labels_app, make_labels"
-          a="--name PicoAdvanceLabels --collect-all tkinterdnd2 --paths tools/pico_advance tools/pico_advance/labels_app.py"
-          mkdir out
+          python -c "import sys; sys.path.insert(0, 'tools/pico_advance'); import setup_app, make_labels"
+          (cd rel && shasum -a 256 -c SHA256SUMS)   # (shasum: on all three runners)
+          ver=$(cd rel && ls pico-advance-*-sdcard.zip | sed 's/^pico-advance-//; s/-sdcard\.zip$//')
+          s=stage/pico-advance-$ver-setup
+          mkdir -p "$s" out
+          python -m zipfile -e "rel/pico-advance-$ver-sdcard.zip" stage
+          mv "stage/pico-advance-$ver-sdcard" "$s/sdcard"
+          a="--name PicoAdvanceSetup --collect-all tkinterdnd2 --paths tools/pico_advance tools/pico_advance/setup_app.py"
           case "$RUNNER_OS" in
           Windows)
+            python -m zipfile -e "rel/pico-advance-$ver-flash.zip" stage
+            mv "stage/pico-advance-$ver-flash" "$s/console"
+            [ -f "$s/console/SP Flash Tool v5.1924/flash_tool.exe" ] || { echo "!! no SP Flash Tool in the flash package"; exit 1; }
             python -m PyInstaller --onefile --windowed $a
-            cp dist/PicoAdvanceLabels.exe out/ ;;
+            cp dist/PicoAdvanceSetup.exe "$s/"
+            python tools/release/det_zip.py "$s" "out/pico-advance-$ver-setup-windows.zip" ;;
           macOS)   # a .app (one file is not for macOS windows)
             python -m PyInstaller --windowed $a
-            ditto -c -k --keepParent dist/PicoAdvanceLabels.app out/PicoAdvanceLabels-macOS.zip ;;
+            ditto dist/PicoAdvanceSetup.app "$s/PicoAdvanceSetup.app"
+            ditto -c -k --keepParent "$s" "out/pico-advance-$ver-setup-macos.zip" ;;
           Linux)
             python -m PyInstaller --onefile $a
-            tar czf out/PicoAdvanceLabels-Linux.tar.gz -C dist PicoAdvanceLabels ;;   # keeps the x bit
+            cp dist/PicoAdvanceSetup "$s/"
+            tar czf "out/pico-advance-$ver-setup-linux.tar.gz" -C stage "pico-advance-$ver-setup" ;;   # keeps the x bit
           esac
           ls -l out
 
-      - name: The label test on this system (its tar for .7z and .rar)
+      - name: The setup and label tests on this system (its tar for .7z and .rar)
         run: |
           [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libarchive-tools; }
           python -m pip install numpy
           [ "$RUNNER_OS" != Windows ] || "$SYSTEMROOT/System32/tar.exe" --version
+          python tools/pico_advance/test_setup.py
+          ! PA_BREAK=boot python tools/pico_advance/test_setup.py > /dev/null || { echo "!! the broken setup copy passed"; exit 1; }
           python tools/pico_advance/test_labels.py
           for b in 1 copy shell patched serial; do
             ! PA_BREAK=$b python tools/pico_advance/test_labels.py > /dev/null || { echo "!! the broken copy $b passed"; exit 1; }
           done
 
-      - name: Upload the label program
+      - name: Upload the setup
         uses: actions/upload-artifact@v4
         with:
-          name: pico-advance-labels-${{ matrix.name }}
+          name: pico-advance-setup-${{ matrix.name }}
           path: out/*
           if-no-files-found: error
 

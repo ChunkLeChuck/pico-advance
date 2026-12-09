@@ -34,71 +34,66 @@ card out and the console starts its stock Android, untouched. Pico Advance is bu
 ## Install
 
 You need a microSD card, a card reader, a USB-C cable that carries data, and a Windows 10 or 11
-PC. Nothing on the console is unlocked or erased, and Android's developer options and USB
-debugging are not needed.
+PC for the one-time install on the console. Nothing on the console is unlocked or erased, and
+Android's developer options and USB debugging are not needed.
 
-### 0. Download
+### 1. Download and open Pico Advance Setup
 
-Make a new folder, for example `Pico Advance` on the Desktop, and save these four files in it:
+1. From [the latest release](https://github.com/ChunkLeChuck/pico-advance/releases/latest), under
+   Assets, download the setup of your computer:
 
-| File | Where |
-|---|---|
-| `pico-advance-…-flash.zip` | [Pico Advance, latest release](https://github.com/ChunkLeChuck/pico-advance/releases/latest), under Assets |
-| `pico-advance-…-sdcard.zip` | the same page |
-| `PicoAdvanceLabels.exe` | the same page |
-| `gammaos-pico-kpa-windows-tools.zip` | [GammaOS Pico, latest release](https://github.com/TheGammaSqueeze/GammaOSPico/releases/latest), under Assets. Take the **kpa** one. It holds SP Flash Tool, which writes the bootloader. |
+   | Computer | File |
+   |---|---|
+   | Windows 10 or 11 | `pico-advance-…-setup-windows.zip` |
+   | Mac (Apple silicon) | `pico-advance-…-setup-macos.zip` |
+   | Linux (x86-64) | `pico-advance-…-setup-linux.tar.gz` |
 
-Then right-click each zip, choose **Extract All...**, and click **Extract**. Keep everything in
-this one folder.
+2. Extract it. On Windows: right-click the zip, choose **Extract All...**, and click **Extract**.
+   Do not open the program from inside the zip: it needs the folders beside it.
+3. Open **PicoAdvanceSetup** in the extracted folder. The program is not signed:
+   - Windows: if Windows says it protected your PC, click **More info**, then **Run anyway**.
+   - Mac: open it once, then in System Settings > Privacy & Security choose **Open Anyway**. If
+     it asks for the setup folder, choose the extracted folder.
+   - Linux: run `./PicoAdvanceSetup`. `.7z` and `.rar` games need `bsdtar` (Debian and Ubuntu:
+     `sudo apt install libarchive-tools`).
 
-### 1. The SD card
+### 2. Do the three steps
 
-1. Put the card in the PC. In File Explorer, right-click the card's drive and choose
-   **Format...**. Choose **exFAT** (or FAT32 for a card of 32 GB or less), tick **Quick Format**,
-   and click **Start**. This erases the card.
-2. Open the extracted `pico-advance-…-sdcard` folder until you see the folders `gammaos`, `cores`,
-   `bios` and `roms`. Press Ctrl+A, copy, and paste everything to the card.
+The program has a page for each step. Each page says what the step does, what happens to your
+data, and what comes next.
 
-![A ready SD card](documentation/screenshots/pico-advance/sdcard.png)
+1. **SD card.** Choose the card. Pico Advance's files go to the top of the card. Nothing is
+   erased or formatted: other files on the card stay. A new card must be formatted exFAT or
+   FAT32; most cards come that way.
+2. **Games.** Drag your games onto the window: `.gba`, `.zip`, `.7z` or `.rar` files, or a whole
+   folder. They are copied to the card, each with its real cart label, found by the game's
+   checksum, so file names do not matter. The labels come from
+   [slot](https://github.com/slot-cfw/slot)'s art server. Add a dump of your own GBA's BIOS
+   (`gba_bios.bin`) the same way: it is not included, and without it most games run, but some
+   do not.
+3. **Console** (Windows, once). Click **Install Pico Advance on the console**. A window opens:
+   switch the console off, connect it to the PC within 2 minutes, and wait until it says
+   **Done**. Then put the card in the console and switch it on: the shelf starts.
 
-### 2. Games and their labels
+**Updates:** download the new setup, do step 1 on the same card (it replaces only Pico Advance's
+own files; your games, saves, states, labels, settings and Wi-Fi networks stay), then step 3.
 
-1. Open `PicoAdvanceLabels.exe`. If Windows says it protected your PC, click **More info**, then
-   **Run anyway**.
-2. Tick **Copy the games to the SD card** and choose the card.
-3. Drag your games onto the window: `.gba`, `.zip`, `.7z` or `.rar` files, or a whole folder. Add
-   a dump of your own GBA's BIOS (`gba_bios.bin`) the same way: it is not included, and without
-   it most games run, but some do not.
-4. When it is done, right-click the card's drive, choose **Eject**, and put the card in the
-   console.
-
-<img src="documentation/screenshots/pico-advance/labels.png" alt="The label program" width="560">
-
-Each game gets its real cart label, found by the game's checksum, so file names do not matter.
-The labels come from [slot](https://github.com/slot-cfw/slot)'s art server.
+**Back to stock:** on the Console page, click **Put the original back**. Without the card, the
+console starts Android anyway; this is only to remove Pico Advance completely.
 
 **Your own label:** put a PNG named like the game (`<game>.png`) in `roms/gba/boxart/` on the
 card. The console makes it the game's label at the next power on and deletes the PNG, so keep a
 copy. More on labels, fan translations and the command line: [cart labels](documentation/cart-labels.md).
 
-### 3. Flash the bootloader (once)
+### By hand
 
-1. Open the extracted `pico-advance-…-flash` folder until you see `flash.bat`, and double-click
-   it. If Windows says it protected your PC, click **More info**, then **Run anyway**.
-2. Press **1**.
-3. Switch the console off: in Android, hold the power button, then tap **Power off**.
-4. Within 2 minutes, connect the console to the PC with the USB cable.
-5. Wait until the window says **Done**. Unplug the console and switch it on: the shelf starts.
+The release also has the same files as two zips, for an install without the program:
 
-If the window says it did not find SP Flash Tool, the windows-tools zip is not extracted in the
-same folder. Extract it there and run `flash.bat` again.
+- `pico-advance-…-sdcard.zip`: copy everything in it to the top of the card.
+- `pico-advance-…-flash.zip`: `flash.bat` with SP Flash Tool writes the bootloader (Windows).
+  Its `README.txt` has the steps.
 
-**Back to stock:** run `flash.bat` again and press **2**, then switch the console off (in Pico
-Advance, hold the power button) and connect it. Without the card, the console starts Android
-anyway; the flash to stock is only to remove Pico Advance completely.
-
-There is no Mac or Linux way to flash yet. On Windows 7 or 8, first run
-`MediaTek USB driver/MTK Driver Setup.exe` from the windows-tools zip.
+The cart labels then come from `make_labels.py` (see [cart labels](documentation/cart-labels.md)).
 
 ## Playing
 
@@ -143,7 +138,7 @@ exit.
   sounds and the label scans.
 - Pokefan531: the GBA SP and GBA colour tables.
 - [libretro-database](https://github.com/libretro/libretro-database): the GBA carts' game codes
-  (CC-BY-SA 4.0), read by the label program.
+  (CC-BY-SA 4.0), read by Pico Advance Setup.
 - [svoboda18/lk](https://github.com/svoboda18/lk): the MediaTek LK.
 
 ## Licence

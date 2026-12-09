@@ -18,7 +18,7 @@ them to bios/gba_bios.bin when there is none. A .7z or .rar is read by the syste
 Windows and macOS, Windows 10's perhaps without RAR5; on Linux the package libarchive-tools). Labels already there are kept
 unless --force. The downloads stay in the cache dir; the index is fetched again each run (the cached
 one when the server does not answer). Each label also names the game's cart shell (cart_shells.py, by
-the ROM's game code), a kept one too when its game can be read. Pillow only: labels_app.py is this with a window.
+the ROM's game code), a kept one too when its game can be read. Pillow only: setup_app.py's Games page is this with a window.
 """
 import argparse, io, json, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, unicodedata, urllib.request, zipfile, zlib
 from PIL import Image
