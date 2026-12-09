@@ -2518,6 +2518,31 @@ static void cmd_chgw(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
+/* oem chgr:START[,COUNT] - read MT6360 PMU registers (hex; COUNT defaults to 0x10, at most 0x40),
+ * 16 to a line. Read only: for the charger's settings (CHG_CTRL 0x11..0x2f) and status (0x4a..). */
+static void cmd_chgr(const char *arg, void *data, unsigned sz)
+{
+	extern int ayaneo_mt6360_chg_reg(unsigned char reg);
+	unsigned start = 0x10, count = 0x10, i; int n = 0;
+	(void)data; (void)sz;
+	if (arg && *arg == ':') arg++;
+	if (arg && *arg) {
+		char *e;
+		start = strtoul(arg, &e, 16);
+		if (*e == ',') count = strtoul(e + 1, 0, 16);
+	}
+	if (count > 0x40) count = 0x40;
+	if (start > 0xff) start = 0xff;
+	if (start + count > 0x100) count = 0x100 - start;
+	for (i = 0; i < count; i++) {
+		int v = ayaneo_mt6360_chg_reg((unsigned char)(start + i));
+		if (i % 16 == 0) n = snprintf(lbuf, sizeof lbuf, "%02x:", start + i);
+		n += snprintf(lbuf + n, sizeof lbuf - n, v < 0 ? " --" : " %02x", v & 0xff);
+		if (i % 16 == 15 || i + 1 == count) fastboot_info(lbuf);
+	}
+	fastboot_okay("");
+}
+
 /* oem pmicw:ADDR[,VAL] - read (or write then read) one MT6359 PMIC register over the wrapper (hex),
  * then the ISINK block 0x210a..0x2110 */
 static void cmd_pmicw(const char *arg, void *data, unsigned sz)
@@ -2560,16 +2585,16 @@ static void cmd_awdump(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem gauge - battery gauge internals (ayaneo_gauge.c), after a fresh sample */
+/* oem gauge - battery gauge internals (ayaneo_gauge.c) as the LED thread last sampled them (every
+ * 10 s). No sample here: one from this thread beside the LED thread's stopped fastboot answering
+ * (2026-12-09). */
 static void cmd_gauge(const char *arg, void *data, unsigned sz)
 {
-	extern int ayaneo_gauge_sample(void);
 	extern int ayaneo_gauge_report(char *out, int n);
 	extern void ayaneo_gauge_hist(void (*emit)(const char *line), char *buf, int n);
 	(void)data; (void)sz;
 	if (arg && *arg == ':') arg++;
 	if (arg && arg[0] == 'h') { ayaneo_gauge_hist(fastboot_info, lbuf, sizeof lbuf); fastboot_okay(""); return; }
-	ayaneo_gauge_sample();
 	ayaneo_gauge_report(lbuf, sizeof lbuf);
 	fastboot_info(lbuf);
 	ayaneo_gauge_report(lbuf, -(int)sizeof lbuf);
@@ -3417,6 +3442,7 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem chg", cmd_chg, 1, 0);
 	fastboot_register("oem chrind", cmd_chrind, 1, 0);
 	fastboot_register("oem chgw", cmd_chgw, 1, 0);
+	fastboot_register("oem chgr", cmd_chgr, 1, 0);   /* after "oem chg": the newest name is matched first */
 	fastboot_register("oem pmicw", cmd_pmicw, 1, 0);
 	fastboot_register("oem gauge", cmd_gauge, 1, 0);
 	fastboot_register("oem serialinfo", cmd_serialinfo, 1, 0);
