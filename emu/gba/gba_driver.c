@@ -1522,7 +1522,9 @@ static int charger_status(void)
  * rule), and a 12 h timer. The input limit comes from a USB-C charger's advertised current on CC
  * (3.0 A, 1.5 A), else from the chip's USB charger check (BC1.2, run on each plug-in, as Linux's
  * mt6360_charger.c does: a wall charger 3200 mA, a charging port 1500 mA), else 500 mA, the USB
- * default. The MT6785's USB PHY needs no switch for the check (Charger_Detect_Init is empty).
+ * default. For the check the USB pull-up goes off and the PHY's BC1.1 switch on, as the stock
+ * kernel's Charger_Detect_Init does (mt_usb_bc12_lines): with the pull-up on, every USB-A charger
+ * read as non-standard (2026-12-09).
  * The chip holds the input at 4.5 V (MIVR) if a charger gives less. The charge voltage (4.35 V,
  * the pack profile's top) stays the chip's. Battery care stops the charge at 90 % and starts it
  * again from 85 %. Each second while the console runs or charges off; a register is written only
@@ -1538,6 +1540,7 @@ static int s_was_online;           /* a USB host had configured the console at t
 static int s_chg_was_in;           /* a charger was in at the last tick */
 volatile int g_dbg_chg_last[6] = { -1, -1, -1, -1, -1, -1 };   /* oem chg: in, ich, bc, cc, role, temp at the last tick of the last session */
 extern int mt_usb_online(void) __attribute__((weak));   /* mt_ssusb.c: a USB host configured the console */
+extern void mt_usb_bc12_lines(int take) __attribute__((weak));   /* mt_ssusb.c: the data lines to the charger check */
 static volatile int s_chg_off;     /* powering off: the tick leaves the charger alone */
 volatile int g_dbg_chg_in, g_dbg_chg_ich, g_dbg_chg_cc = -1, g_dbg_chg_role = -1, g_dbg_chg_bc = -1;   /* oem chg */
 volatile int g_dbg_chg_temp = 25;   /* the battery, degrees C */
@@ -1589,6 +1592,7 @@ void ayaneo_charger_tick(int chr, int pct)
 		mt6360_field(0x13, 0xFC, 8 << 2);
 		if (s_chg_stopped) { s_chg_held = s_chg_stopped = 0; mt6360_field(0x12, 0x01, 0x01); }
 		mt6360_field(0x22, 0x80, 0x00);
+		if (mt_usb_bc12_lines) mt_usb_bc12_lines(0);
 		g_dbg_chg_bc = -1;
 		s_chg_kicked = 0;
 		s_temp_have = 0;   /* a fresh temperature at the plug-in: the battery may have warmed meanwhile */
@@ -1626,9 +1630,14 @@ void ayaneo_charger_tick(int chr, int pct)
 	else if (s_chg_in_n < 3) bc = -1;   /* a host may still be setting the link up */
 	else {
 		if (en >= 0 && (en & 0x80) && (!s_bc_fresh || bc == 0)) { ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en & ~0x80)); bc = 6; }
-		else if (en >= 0 && !(en & 0x80)) ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en | 0x80));
+		else if (en >= 0 && !(en & 0x80)) {
+			if (mt_usb_bc12_lines) mt_usb_bc12_lines(1);   /* the USB pull-up off and the PHY aside for the check */
+			ayaneo_mt6360_chg_wr(0x22, (unsigned char)(en | 0x80));
+			bc = 1;   /* running */
+		}
 		if (en >= 0) s_bc_fresh = 1;
 	}
+	if (bc != 1 && bc != 6 && mt_usb_bc12_lines) mt_usb_bc12_lines(0);   /* no check running: the lines back to the USB link */
 	g_dbg_chg_bc = bc;
 	if (rp == 3) in = 3000;
 	else if (rp == 2) in = 1500;

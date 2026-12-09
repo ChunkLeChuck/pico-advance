@@ -2453,7 +2453,31 @@ int mt_usb_irq_init(void) {
 }
 
 /* Turn on the USB connection by enabling the pullup resistor */
+/* Pico Advance's charger runs the MT6360's USB charger check (BC1.2) on the same data lines. With
+ * the D+ pull-up on, the check finds no data contact and calls every charger non-standard (three
+ * USB-A chargers, 2026-12-09). The stock kernel's Charger_Detect_Init/Release do this: the
+ * PHY's BC1.1 switch on (USBPHYACR6 bit 23) for the check. Here also the pull-up off, and no
+ * reconnect (the usb_recover thread, the suspend interrupt) until the check is done. Only while
+ * udc_start has run: before that the PHY may be off and the pull-up is off anyway. */
+static int s_udc_on;
+static volatile int s_bc12_taken;
+void mt_usb_bc12_lines(int take)
+{
+	if (!s_udc_on || !take == !s_bc12_taken) return;
+	enter_critical_section();
+	if (take) {
+		s_bc12_taken = 1;
+		mu3d_hal_u2dev_disconnect();
+		setbits(U3D_USBPHYACR6, 1u << 23);   /* RG_USB20_BC11_SW_EN */
+	} else {
+		clrbits(U3D_USBPHYACR6, 1u << 23);
+		s_bc12_taken = 0;
+		mt_usb_connect_internal();
+	}
+	exit_critical_section();
+}
 void mt_usb_connect_internal(void) {
+	if (s_bc12_taken) return;   /* the charger check has the lines (mt_usb_bc12_lines) */
 	if (g_speed != SSUSB_SPEED_SUPER) {
 		mu3d_hal_u2dev_connect();
 	} else {
@@ -2950,6 +2974,7 @@ int udc_start(void) {
 
 	/* usb_connect */
 	mt_usb_connect_internal();
+	s_udc_on = 1;   /* the PHY is up: the charger check may take the lines */
 
 #ifndef USB_GINTR
 	while (1) {
@@ -2963,6 +2988,8 @@ int udc_start(void) {
 int udc_stop(void) {
 	thread_sleep(10);
 
+	mt_usb_bc12_lines(0);   /* the PHY's BC1.1 switch back off before the PHY saves current */
+	s_udc_on = 0;
 	mt_usb_disconnect_internal();
 	mt_usb_phy_savecurrent();
 
