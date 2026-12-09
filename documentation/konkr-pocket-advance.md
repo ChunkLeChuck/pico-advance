@@ -84,6 +84,27 @@ the root and add games.
 ROMs can also be pushed over USB with `tools/ayaneo/push_roms.py <system> <files> --serial
 <serial>` (device in the bootloader; `--extract` unpacks zipped ROMs first).
 
+### USB drive (Pico Advance)
+
+On the shelf, a computer sees the card as USB mass storage (`emu/gba/pico_drive.c`):
+
+- Trigger: a SET_ADDRESS (`g_usb_addr_n`, `mt_ssusb.c`) after the LED thread saw no cable, held
+  1.5 s, and no fastboot command since the cable came in (`g_fb_cmd_n`). A charger never sends a
+  SET_ADDRESS. One drive per plug-in; a cable in at power on never opens it.
+- Switch: `udc_pico_role` patches the descriptors in place (PID 0x5041, interface 08/06/50, USB 2
+  only), leaves the bus, fails the queued requests and comes back. A PID of its own keeps WinUSB
+  (bound to 0x201C by Zadig) off it. The fastboot thread serves Bulk-Only Transport and SCSI
+  (`pd_command`, host test `emu/gba/pico_drive_test.sh`).
+- A CBW is read with 64 bytes: `mt_ssusb.c` completes a short OUT packet only for a 64-byte
+  request (fastboot's command size). Get Max LUN is answered with 0.
+- The card: `gba_sd_give_pc` shuts the console's own access (sd_fat.c), after the card writer and
+  the settings writer are idle; `gba_sd_take_back` mounts it again under the FAT write hold.
+- End: Eject (START STOP with LoEj), a SUSPEND (cable out, Safely Remove, the host asleep), 3 s
+  offline, or B twice. Then the list is read again; an empty card shows "No games" and waits for
+  the next computer.
+- `oem diag` prints `drive: cmds <n> last op <op> len <n> where <1 wait, 2 command, 3 ended>
+  readfails <n>`.
+
 ## Boot
 
 On a normal power on the panel comes up on the stock timing and the SD gate decides:

@@ -24,6 +24,9 @@ The console makes saves/gba/ (saves), states/armgba/ (save states) and gammaos/r
 gammaos/net/ (the RetroAchievements account and the unlocks to send, the saved Wi-Fi networks)
 itself.
 
+The card can stay in the console: connect the console to a computer while it shows the shelf, and
+the computer sees this card as a USB drive. Eject it there when done.
+
 Games and labels from a computer: Pico Advance Setup (on the release page, for Windows, macOS and
 Linux) finds each game's label scan by the game's checksum, so file names do not matter. On its
 Games page, choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders of

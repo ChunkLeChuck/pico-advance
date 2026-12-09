@@ -25,6 +25,9 @@ card out and the console starts its stock Android, untouched. Pico Advance is bu
 - **RetroAchievements**, which also work offline: unlocks are sent the next time Wi-Fi is on (a
   game needs Wi-Fi once, at its first start).
 - **Wi-Fi only when you want it.** It is off at every power on.
+- **The card stays in.** Connect the console to a computer while it is on the shelf, and the
+  computer sees the SD card as a USB drive. Copy games, eject, and they are on the shelf. A
+  charger never does this.
 
 | | |
 |---|---|
@@ -62,6 +65,10 @@ Android's developer options and USB debugging are not needed.
 The program has a page for each step. Each page says what the step does, what happens to your
 data, and what comes next.
 
+| | | |
+|---|---|---|
+| ![Step 1: the SD card](documentation/screenshots/pico-advance/setup-1-card.png) | ![Step 2: games](documentation/screenshots/pico-advance/setup-2-games.png) | ![Step 3: the console](documentation/screenshots/pico-advance/setup-3-console.png) |
+
 1. **SD card.** Choose the card. Pico Advance's files go to the top of the card. Nothing is
    erased or formatted: other files on the card stay. A new card must be formatted exFAT or
    FAT32; most cards come that way.
@@ -76,6 +83,8 @@ data, and what comes next.
    2 minutes, and wait until it says **Done**. Unplug the console: it starts by itself, on the
    shelf. Without the card in, that start is Android: switch the console off, put the card in,
    and switch it on.
+
+**More games later:** the card can stay in the console. See [USB drive](#usb-drive).
 
 **Updates:** download the new setup, do step 1 on the same card (it replaces only Pico Advance's
 own files; your games, saves, states, labels, settings and Wi-Fi networks stay), then step 3.
@@ -130,6 +139,27 @@ exit.
 - **Auto resume**: a game starts again where you left it.
 - **Link**: play with a second console over Bluetooth. Off by default, and not yet tested on two
   consoles.
+
+## USB drive
+
+To add games without taking the card out:
+
+1. Switch the console on and wait for the shelf.
+2. Connect it to a computer with a USB cable that carries data. The console shows **USB drive**,
+   and the computer shows the SD card as a new drive (Windows, macOS and Linux, no driver).
+3. Copy your games: with Pico Advance Setup's Games page (choose that drive, and the games get
+   their labels), or by hand into `roms/gba/`.
+4. Eject the drive on the computer (Windows: right-click it in File Explorer, **Eject**). The
+   console goes back to the shelf, with the new games.
+
+Pulling the cable out also ends it, but eject first if files are still being copied. While the
+computer has the card, the console does not use it: games cannot be started until the drive
+ends. B on the console ends it too, after a question.
+
+The drive opens once per plug-in, only from the shelf, and only for a computer: a charger or a
+power bank never opens it. If the console starts with the cable already in, the drive stays shut;
+unplug and plug in again. Playing on the cable charges as before: in a game the drive does not
+open, and opens when you go back to the shelf.
 
 ## Credit
 

@@ -107,14 +107,16 @@ class App:
                   "stay too, except a README.txt at its top, which becomes Pico Advance's.")
         self.para(f, "The card",
                   "A microSD card formatted exFAT or FAT32 (most cards come that way). Choose the card itself, for "
-                  "example E:, not a folder on it.")
+                  "example E:, not a folder on it. Once the console runs Pico Advance, the card can stay in it: "
+                  "see step 2.")
         self.card_row(f)
         self.card_state = ttk.Label(f, text="", wraplength=WRAP, justify="left")
         self.card_state.pack(anchor="w", pady=(6, 0))
         self.card_go = self.button(f, "Set up the card", self.do_card, anchor="w", pady=(8, 0))
         self.para(f, "After this step",
                   "Go to step 2 to add your games. To update a console that already runs Pico Advance, eject the card "
-                  "(in File Explorer: right-click its drive, Eject), put it in the console and switch it on.")
+                  "(in File Explorer: right-click its drive, Eject), then switch the console off and on with the card "
+                  "in it.")
 
     def tab_games(self, tabs):
         f = self.page(tabs, "2. Games")
@@ -132,6 +134,11 @@ class App:
                   "card with the same name stays as it is. Labels already on the card are kept, unless you tick "
                   "\"Make labels again\". The labels come from slot's art server (art.slot-cfw.fyi), which sees "
                   "which labels are downloaded; nothing else is sent.")
+        self.para(f, "The card in the console",
+                  "Once the console runs Pico Advance, you do not have to take the card out. Switch the console on and "
+                  "wait for the shelf, then connect it to this computer with a USB cable that carries data. The "
+                  "console shows \"USB drive\" and the card appears here as a drive: choose it. A charger does not "
+                  "do this.")
         self.card_row(f)
         self.drop = tk.Label(f, text="Drop games, a games folder or the SD card here", relief="groove", height=3,
                              font=(FONT, 12))
@@ -148,8 +155,9 @@ class App:
         else:
             self.drop.configure(text="Choose games, a games folder or the SD card with the buttons below")
         self.para(f, "After this step",
-                  "Eject the card (in File Explorer: right-click its drive, Eject), put it in the console and switch "
-                  "it on: the games are on the shelf. If the console does not run Pico Advance yet, do step 3 first.")
+                  "Eject the card (in File Explorer: right-click its drive, Eject). If it is in the console, the "
+                  "console goes back to the shelf with the new games. If not, put it in the console and switch it on. "
+                  "If the console does not run Pico Advance yet, do step 3 first.")
 
     def tab_console(self, tabs):
         f = self.page(tabs, "3. Console")
@@ -315,7 +323,8 @@ class App:
         def work():
             jobs = ml.copy_games(list(paths), card, say=self.q.put)
             ml.run(jobs, cache_dir(), force=force, say=self.q.put)
-            self.q.put("Done. Eject the card, put it in the console and switch it on: the games are on the shelf.")
+            self.q.put("Done. Eject the card. In the console, the games are then on the shelf; else put it in the "
+                       "console and switch it on.")
         self.run(work)
 
     def flash(self, which):
