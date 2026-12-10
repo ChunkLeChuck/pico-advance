@@ -1,5 +1,7 @@
 # Pico Advance
 
+**Native GBA firmware for the KONKR Pocket Advance. No Android.**
+
 ![Pico Advance on the KONKR Pocket Advance: the cart shelf, a game, the game menu](documentation/screenshots/pico-advance/hero.webp)
 
 Pico Advance turns the KONKR Pocket Advance into a dedicated Game Boy Advance. Switch it on and
