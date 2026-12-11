@@ -3091,6 +3091,8 @@ static int gba_sd_rom_select(void)
 	{
 		int r;
 		extern void pico_stats_begin(int type, const char *name), pico_stats_end(void);
+		extern void pico_labels_leave(void) __attribute__((weak));	/* pico_labels.c (Pico Advance) */
+		extern void pico_labels_drive_end(fat_vol *v) __attribute__((weak));
 		sd_bg_wait();   /* fast path: the card listing may still be running */
 		/* the game played before this menu: its time added, or, when it did not start, its start
 		 * taken back */
@@ -3100,6 +3102,7 @@ static int gba_sd_rom_select(void)
 		pico_cheats_game_end();   /* the game played before this menu: its codes go with its core */
 		pico_input_game_end();
 		r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
+		if (pico_labels_leave) pico_labels_leave();	/* the shelf left: labels wait, Wi-Fi as it was */
 		/* -3: a theme was picked on the Display page: the menu again, in that theme; -4: games
 		 * arrived over the link (Receive): the card listed again first */
 		while (r == -3 || r == -4) {
@@ -3108,6 +3111,7 @@ static int gba_sd_rom_select(void)
 				extern int pico_drive_finish(fat_vol *v) __attribute__((weak));
 				extern void pico_current_no_games(void) __attribute__((weak));
 				int drive = pico_drive_finish && pico_drive_finish(&s_sd_vol);	/* the USB drive ended: the card back */
+				if (drive && pico_labels_drive_end) pico_labels_drive_end(&s_sd_vol);	/* new games' labels, on the shelf */
 				s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
 				cart_header_refresh();
 				/* the computer left no game the console can read: it says so, and waits for the next
@@ -3121,6 +3125,7 @@ static int gba_sd_rom_select(void)
 				if (s_sel_rom >= s_nrom) s_sel_rom = 0;
 			}
 			r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
+			if (pico_labels_leave) pico_labels_leave();
 		}
 		if (r >= 0) {
 			extern void pico_ra_game_begin(int type) __attribute__((weak));

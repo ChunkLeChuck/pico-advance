@@ -437,5 +437,6 @@
  "Game Pixels": "Gamepixels",
  "Screen Pixels": "Schermpixels",
  "Custom": "Aangepast",
- "Needs the multi-core firmware patch": "Vereist de multi-core firmwarepatch"
+ "Needs the multi-core firmware patch": "Vereist de multi-core firmwarepatch",
+ "Labels": "Labels"
 }

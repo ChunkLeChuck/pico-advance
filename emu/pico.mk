@@ -83,7 +83,10 @@ ifneq ($(filter yes,$(KONKR_KPA)),)
 OBJS += emu/gba/pico_link_ui.o
 ifneq ($(PICO_ADVANCE),yes)
 OBJS += emu/gba/pico_scrape.o	# box art from ScreenScraper
+else
+OBJS += emu/gba/pico_labels.o	# Pico Advance: new games' cart labels after the USB drive (slot's scans)
 endif
+$(BUILDDIR)/emu/gba/pico_labels.o:      CFLAGS += -O2
 $(BUILDDIR)/emu/gba/pico_link_ui.o:     CFLAGS += -Os
 OBJS += emu/gba/pico_net_ui.o emu/gba/pico_ra.o	# the Network tab: Wi-Fi, RetroAchievements
 $(BUILDDIR)/emu/gba/pico_net_ui.o:      CFLAGS += -Os

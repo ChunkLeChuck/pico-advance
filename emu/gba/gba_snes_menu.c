@@ -1118,6 +1118,20 @@ const unsigned char *gba_menu_boxart(int i, unsigned int *w, unsigned int *h)
 	if (h) *h = e->h;
 	return (const unsigned char *)SNES_BOXART_PA + e->pixels;
 }
+/* game i has new art on the card (pico_labels.c): looked for again through its folders */
+void gba_menu_boxart_forget_one(int i)
+{
+	if (!s_art || i < 0 || i >= s_art_n) return;
+	art_lock();
+	if (s_art[i].slot != ART_NO_SLOT) {
+		s_slot_game[s_art[i].slot] = -1;
+		s_art[i].slot = ART_NO_SLOT;
+	}
+	s_boxart_full[i].w = 0;
+	s_art[i].state = ART_UNKNOWN;
+	s_have_boxart = 1;
+	art_unlock();
+}
 /* the cart shell game i's label names (gba_boxart_shell), 0 while its art is not read */
 int gba_menu_boxart_shell(int i)
 {
@@ -1191,8 +1205,12 @@ void gba_menu_present(void)
 	}
 #if defined(PICO_ADVANCE)
 	extern int pico_sleep_tick(int busy), lui_busy_screen(void);
-	/* Auto sleep on the shelf: the screen off, then off on battery (busy: a link screen) */
-	if (ayaneo_power_hold(0, 0) || pico_sleep_tick(lui_busy_screen()) == 2) {
+	extern int pico_labels_progress(int *done, int *total) __attribute__((weak));
+	int lab_d, lab_t;
+	/* Auto sleep on the shelf: the screen off, then off on battery (busy: a link screen, labels
+	 * being made) */
+	if (ayaneo_power_hold(0, 0) ||
+	    pico_sleep_tick(lui_busy_screen() || (pico_labels_progress && pico_labels_progress(&lab_d, &lab_t))) == 2) {
 #else
 	if (ayaneo_power_hold(0, 0)) {
 #endif

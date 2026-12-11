@@ -31,6 +31,7 @@
 #include "pico_fold.h"             /* names' letters without their accents */
 #include "sd_fat.h"                 /* gba_rom_entry, GBA_CONSOLE_* */
 #include "pico_drive.h"             /* the USB drive */
+#include "pico_labels.h"            /* new games' labels after it */
 #if defined(KONKR_KPA)
 #define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
@@ -1875,7 +1876,16 @@ static void shelf_draw(void)
 		x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
 		if (S.batt >= 0) {
 			snprintf(t, sizeof t, "%d%%", S.batt);
-			text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0);
+			x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
+		}
+		{	/* new games' labels being made: how many of how many, a thin bar under it */
+			int done, total, w, h = (int)(3 * k + .5f);
+			if (pico_labels_progress(&done, &total) && total > 0) {
+				snprintf(t, sizeof t, "%s %d/%d", tr("Labels"), done, total);
+				w = text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0);
+				fill(x - w, y + (int)(6 * k), w, h, C_INK, 70);
+				fill(x - w, y + (int)(6 * k), w * done / total, h, C_INK, 220);
+			}
 		}
 	}
 }
@@ -2671,11 +2681,16 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #if defined(PICO_ADVANCE)
 		/* a computer on the cable: the card to it, then the card listed again (two counters read
 		 * a frame; nothing else until a computer gives the console an address) */
-		if (shelf_on() && !s_pa_link && !S.pick && pico_drive_want() && pico_drive_begin() == 0) {
-			drive_screen();
-			ayaneo_set_cpu_mhz(saved_mhz);
-			return -4;
+		if (shelf_on() && !s_pa_link && !S.pick && pico_drive_want()) {
+			pico_labels_leave();	/* (before the card goes to the computer: Wi-Fi as it was) */
+			if (pico_drive_begin() == 0) {
+				drive_screen();
+				ayaneo_set_cpu_mhz(saved_mhz);
+				return -4;
+			}
 		}
+		/* new games' labels after the USB drive (held under a Link screen) */
+		if (pico_labels_tick(gba_sd_menu_vol(), roms, nrom, !s_pa_link)) dirty = 1;
 #endif
 		{	/* the clock in the header turns over: the menu is drawn again */
 			static long long shown_min = -1;

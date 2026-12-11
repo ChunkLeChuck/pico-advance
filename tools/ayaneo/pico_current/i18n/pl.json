@@ -439,5 +439,6 @@
  "Game Pixels": "Piksele gry",
  "Screen Pixels": "Piksele ekranu",
  "Custom": "Własne",
- "Needs the multi-core firmware patch": "Wymaga łatki firmware dla wielu rdzeni"
+ "Needs the multi-core firmware patch": "Wymaga łatki firmware dla wielu rdzeni",
+ "Labels": "Etykiety"
 }

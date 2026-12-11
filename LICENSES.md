@@ -14,6 +14,7 @@ licence in [LICENSE](LICENSE) applies only where it says so below.
 | SNES Classic menu assets (`tools/ayaneo/snes/assets/`) | Nintendo's. Not covered by the MIT licence; included only as the menu's look, no games. |
 | The Current theme's art and type (`tools/ayaneo/pico_current/art/`, listed in its `CREDITS.md`) | the console photographs public domain; the platform marks CC BY-NC-SA (from the Slate theme for ES-DE); the Inter and Noto fonts SIL Open Font License 1.1 (`art/fonts/OFL.txt`, `art/fonts/OFL-Noto.txt`); the icons MIT |
 | slot's art and cart sounds (`tools/pico_advance/slot/`, from github.com/slot-cfw/slot; the art by Markus) | GPL 3.0 (`tools/pico_advance/slot/COPYING`). Data in the Current theme's card pack, not built into the LK; the licence ships beside it on the card (`licences/slot/`) |
+| simplewebp, the WebP decoder of the cart labels (`emu/gba/simplewebp/`, from github.com/MikuAuahDark/simplewebp, two fixes listed in its `README.md`) | BSD-3-Clause with Google's WebM patent grant, at the end of `simplewebp.h`; built into the LK. The release's card package carries the text (`licences/simplewebp/`) |
 | Emulator cores (`cores/`, git submodules) | each core's own licence in its repository: armGBA (MPL 2.0), gpSP (GPL 2.0), gambatte (GPL 2.0), snes9x (non-commercial snes9x licence), Genesis Plus GX (non-commercial licence). The cores run as separate programs loaded from the SD card. |
 
 If you are a rights holder and want something removed, open an issue.

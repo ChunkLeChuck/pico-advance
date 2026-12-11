@@ -437,5 +437,6 @@
  "Game Pixels": "Spielpixel",
  "Screen Pixels": "Bildschirmpixel",
  "Custom": "Benutzerdefiniert",
- "Needs the multi-core firmware patch": "Benötigt den Multi-Core-Firmware-Patch"
+ "Needs the multi-core firmware patch": "Benötigt den Multi-Core-Firmware-Patch",
+ "Labels": "Etiketten"
 }

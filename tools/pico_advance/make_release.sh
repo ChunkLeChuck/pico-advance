@@ -78,6 +78,11 @@ cp cores/ra-pico/README.md "$d/README.md"
 cp gcc/COPYING "$d/COPYING"
 cp cores/ra-pico/rcheevos/LICENSE "$d/rcheevos-LICENSE"
 printf 'Built from cores/ra-pico of https://github.com/ChunkLeChuck/pico-advance at commit %s.\n' "$COMMIT" > "$d/SOURCE.txt"
+mkdir -p "$S/licences/simplewebp"   # the WebP decoder in the LK (the cart labels): its licence is the header's last comment
+sed -n '/This software is available under BSD-3-Clause/,/\*\//p' emu/gba/simplewebp/simplewebp.h | sed '/^ \*\/$/d; s/^ \* \{0,1\}//' \
+	> "$S/licences/simplewebp/LICENSE.txt"
+grep -q 'Additional IP Rights Grant' "$S/licences/simplewebp/LICENSE.txt" || { echo "!! simplewebp's licence text not found" >&2; exit 1; }
+cp emu/gba/simplewebp/README.md "$S/licences/simplewebp/README.md"
 mkdir -p "$S/licences/connsys"   # the Wi-Fi chip's firmware: the chip maker's, unchanged
 cp tools/release/connsys/README.md "$S/licences/connsys/README.md"
 mkdir -p "$S/licences/fonts"   # the menu's fonts and the game names' glyphs are drawn from them

@@ -439,5 +439,6 @@
  "Game Pixels": "Пиксели игры",
  "Screen Pixels": "Пиксели экрана",
  "Custom": "Свой",
- "Needs the multi-core firmware patch": "Нужен патч прошивки для многоядерности"
+ "Needs the multi-core firmware patch": "Нужен патч прошивки для многоядерности",
+ "Labels": "Наклейки"
 }

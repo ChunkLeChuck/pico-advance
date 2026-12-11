@@ -431,5 +431,6 @@
  "Game Pixels": "Oyun pikselleri",
  "Screen Pixels": "Ekran pikselleri",
  "Custom": "Özel",
- "Needs the multi-core firmware patch": "Çok çekirdekli firmware yaması gerekir"
+ "Needs the multi-core firmware patch": "Çok çekirdekli firmware yaması gerekir",
+ "Labels": "Etiketler"
 }

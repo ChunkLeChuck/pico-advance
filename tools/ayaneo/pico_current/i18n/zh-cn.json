@@ -431,5 +431,6 @@
  "Game Pixels": "游戏像素",
  "Screen Pixels": "屏幕像素",
  "Custom": "自定",
- "Needs the multi-core firmware patch": "需要支持大核的系统软件"
+ "Needs the multi-core firmware patch": "需要支持大核的系统软件",
+ "Labels": "标签"
 }

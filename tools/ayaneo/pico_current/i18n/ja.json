@@ -431,5 +431,6 @@
  "Game Pixels": "ゲームのピクセル",
  "Screen Pixels": "画面のピクセル",
  "Custom": "カスタム",
- "Needs the multi-core firmware patch": "マルチコア用ファームウェアパッチが必要です"
+ "Needs the multi-core firmware patch": "マルチコア用ファームウェアパッチが必要です",
+ "Labels": "ラベル"
 }

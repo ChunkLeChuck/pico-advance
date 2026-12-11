@@ -445,5 +445,6 @@
  "Game Pixels": "بكسلات اللعبة",
  "Screen Pixels": "بكسلات الشاشة",
  "Custom": "مخصص",
- "Needs the multi-core firmware patch": "يتطلب رقعة البرنامج الثابت متعددة الأنوية"
+ "Needs the multi-core firmware patch": "يتطلب رقعة البرنامج الثابت متعددة الأنوية",
+ "Labels": "الملصقات"
 }

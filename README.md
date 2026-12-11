@@ -158,8 +158,9 @@ After the first install, the card never has to come out of the console again. To
 2. Connect it to a computer with a USB cable that carries data. The console shows **USB drive**,
    and the computer shows the SD card as a new drive (Windows, macOS and Linux, no driver).
 3. Copy your games: with Pico Advance Setup's Games page (choose that drive, and the games get
-   their labels), or by hand into `roms/gba/` (a game copied by hand shows a plain label until
-   the Games page has seen it).
+   their labels), or by hand into `roms/gba/`. A game copied by hand gets its label on the
+   console after the drive ends, when the console has a saved Wi-Fi network (see
+   [cart labels](documentation/cart-labels.md)).
 4. Eject the drive on the computer (Windows: right-click it in File Explorer, **Eject**). The
    console goes back to the shelf, with the new games.
 

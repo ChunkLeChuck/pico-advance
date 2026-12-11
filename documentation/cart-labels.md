@@ -20,6 +20,21 @@ ROM): the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed, and so on.
 - On Windows 10 a `.rar` made by a recent WinRAR (RAR5) may not open: unpack it first. On Linux,
   `.7z` and `.rar` need `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`).
 
+## On the console, after the USB drive
+
+Games copied by hand over the USB drive get their labels on the console. When the drive ends
+(Eject, B, or the cable out), the shelf looks for GBA games without a label and finds each one's
+scan the same way as the Games page: by CRC, by slot's list of patched games, then by the game
+code. The shelf shows **Labels 12/100** beside the battery while it works, and each cart gets its
+label as it is made. There is no setting.
+
+- It needs a saved Wi-Fi network (Settings, Wi-Fi). Without one it does nothing.
+- Wi-Fi that was off is turned on for it and off again at the end. Wi-Fi that was on stays on.
+- Starting a game pauses it; it carries on back on the shelf. After a power off it carries on at
+  the next power on. Auto sleep waits until it is done.
+- A game with no scan is not looked for again for 30 days. The lists are kept on the card in
+  `gammaos/labels/` and read again from the internet once a week.
+
 ## Fan translations and other patched games
 
 A patched game has a CRC of its own. slot lists some of them. The others get the label of the

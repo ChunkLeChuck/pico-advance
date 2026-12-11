@@ -2167,6 +2167,11 @@
    "en": "Needs the multi-core firmware patch",
    "kind": "status",
    "note": "short note shown after an action in the in-game menu"
+  },
+  {
+   "en": "Labels",
+   "kind": "word",
+   "note": "Pico Advance shelf, beside the battery: cart labels being made for new games, then a count such as 12/100; one short word"
   }
  ]
 }

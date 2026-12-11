@@ -9,8 +9,10 @@
 #   7. emu/gba/pa_lcd.c, the GBA screen's grid and ghosting (host build);
 #   8. make_labels.py offline: the label bytes, the names of zipped games, the cart shells;
 #   9. emu/gba/gba_boxart.c: a label's cart shell (host build);
-#  10. emu/gba/pico_drive.c, the USB drive's SCSI commands (host build).
-# Every check of 2-5 and 7-10 runs a second time broken on purpose, and that run must fail.
+#  10. emu/gba/pico_drive.c, the USB drive's SCSI commands (host build);
+#  11. emu/gba/pico_labels.c, the console's cart labels: its lists, its WebP decoder on broken scans,
+#      its labels against make_labels.py's (host build, the sanitizers on).
+# Every check of 2-5 and 7-11 runs a second time broken on purpose, and that run must fail.
 # Needs python3-numpy, python3-pil, gcc, zlib1g-dev, gcc-arm-linux-gnueabihf, qemu-user.
 set -u
 cd "$(dirname "$0")/../.."
@@ -84,6 +86,17 @@ fi
 echo ">> 10. the USB drive's SCSI commands (emu/gba/pico_drive_test.sh, with the sanitizers)"
 pass bash emu/gba/pico_drive_test.sh
 control env PA_BREAK=1 bash emu/gba/pico_drive_test.sh
+
+echo ">> 11. the console's cart labels (emu/gba/pico_labels.c, with the sanitizers)"
+if gcc -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all -o "$T/labels" \
+	tools/pico_advance/test_pa_labels.c; then
+	pass "$T/labels" self
+	control env PA_BREAK=1 "$T/labels" self
+	pass python3 tools/pico_advance/test_console_labels.py "$T/labels"
+	control env PA_BREAK=1 python3 tools/pico_advance/test_console_labels.py "$T/labels"
+else
+	echo "!! FAILED: the console's label test does not build"; fail=1
+fi
 
 [ $fail = 0 ] && echo ">> all Pico Advance tests passed" || echo "!! Pico Advance tests FAILED"
 exit $fail

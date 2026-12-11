@@ -437,5 +437,6 @@
  "Game Pixels": "Pixels do jogo",
  "Screen Pixels": "Pixels do ecrã",
  "Custom": "Personalizado",
- "Needs the multi-core firmware patch": "Requer o patch de firmware multinúcleo"
+ "Needs the multi-core firmware patch": "Requer o patch de firmware multinúcleo",
+ "Labels": "Etiquetas"
 }

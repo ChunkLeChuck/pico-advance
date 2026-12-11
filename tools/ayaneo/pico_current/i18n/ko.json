@@ -431,5 +431,6 @@
  "Game Pixels": "게임 픽셀",
  "Screen Pixels": "화면 픽셀",
  "Custom": "사용자 지정",
- "Needs the multi-core firmware patch": "다중 코어 시스템 패치가 필요합니다"
+ "Needs the multi-core firmware patch": "다중 코어 시스템 패치가 필요합니다",
+ "Labels": "라벨"
 }
