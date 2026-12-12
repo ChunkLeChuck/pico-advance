@@ -3908,6 +3908,7 @@ static int gba_np_progress(void)
  * globals start as after a boot: a core that has been playing keeps some of its own, and two
  * consoles' would part), the cartridge and the machine go back in, then the start (gba_np_begin).
  * The state sits in the game loop's scratch, which the core's reload leaves alone. */
+static int s_core_lost;	/* gba_np_begin_here: the core did not come back; the close saves nothing of it */
 static void gba_np_begin_here(void)
 {
 	unsigned char *st = GBA_SCRATCH, *rp;
@@ -3917,8 +3918,11 @@ static void gba_np_begin_here(void)
 	rp = gba_core_for_launch();		/* armed: the core comes from the card afresh */
 	rsz = rp ? gba_sd_load_rom(&s_sd_vol, &s_roms[s_sel_rom], rp, gba_core_rom_capacity()) : 0;
 	if (!rsz || gba_core_start(rsz, s_have_bios ? s_sd_bios : 0) != 0) {
-		/* the card's core or game could not be read again: nothing to play on */
+		/* the card's core or game could not be read again: nothing to play on, and the core
+		 * is gone or fresh (a card pulled, a read error): it is not run, nor saved over the
+		 * game's state and battery save, on the way back to the shelf */
 		{ extern int pico_np_armed(unsigned int *delay); pico_np_armed(0); }	/* (the arming used up) */
+		s_core_lost = 1;
 		s_close_req = 1;
 		return;
 	}
@@ -3952,6 +3956,11 @@ static void gba_np_page(unsigned char *scratch)
 		s_np_req_tick = 0;
 		s_np_in_game = 0;
 		pico_np_set_progress(0);
+		if (s_core_lost) {	/* back to the shelf (s_close_req, this frame): nothing more of the core */
+			extern void pico_np_stop(void);
+			pico_np_stop();
+			return;
+		}
 		if (s_gba_np) {
 			pico_input_netplay(1);
 			lui_game_session(1, 0);
@@ -4839,7 +4848,7 @@ static int emu_thread(void *arg)
 #ifdef AYANEO_GBA_SD
 				if (s_sd_mode && s_nrom > 0) {
 					extern void gba_menu_arm_reverse(const unsigned short *game_frame);
-					unsigned char *rp = gba_core_rom_ptr();
+					unsigned char *rp = s_core_lost ? 0 : gba_core_rom_ptr();
 					long rsz;
 					/* Wipe the shared AFE ring FIRST, BEFORE the slow card saves:
 					 * the CPU thread is parked here so nothing refeeds the ring, and
@@ -4854,11 +4863,14 @@ static int emu_thread(void *arg)
 					{ extern void ayaneo_rumble_stop(void); ayaneo_rumble_stop(); }   /* the motor off */
 					gba_np_end();			/* a netplay session ends with the game */
 					lui_game_end();
-					if (!s_smp_abort)
+					if (!s_smp_abort && !s_core_lost)
 						state_write(scratch);	/* persist the current game */
-					sav_save(scratch);
+					if (!s_core_lost)
+						sav_save(scratch);
 					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
-					gba_menu_arm_reverse(gba_core_screen());  /* freeze frame for reverse */
+					gba_menu_arm_reverse(s_core_lost ? 0 : gba_core_screen());  /* freeze frame for reverse */
+					if (s_core_lost) s_game_live = 0;	/* (a power off on the shelf saves nothing of it either) */
+					s_core_lost = 0;
 					for (;;) {
 						int sel = gba_sd_rom_select();
 						s_sel_rom = sel;
