@@ -61,6 +61,14 @@ int pl_shell(const unsigned char *c)
 	return c[0] == 'M' ? 11 : 0;
 }
 
+#ifdef PICO_LABELS_TEST
+/* the desk fuzz: the same arena sums, but each block its own malloc, so the sanitizer sees its end */
+int pl_test_malloc;
+static void *pl_test_blocks[1 << 18];	/* (VP8L alpha: 5 trees a group, up to 65536 groups) */
+static int pl_test_nblocks;
+void pl_test_free_all(void) { while (pl_test_nblocks) free(pl_test_blocks[--pl_test_nblocks]); }
+#endif
+
 /* simplewebp's memory: one arena, taken in order, given back all at once */
 struct bump { unsigned char *base; size_t at, cap; };
 static void *bump_alloc(void *u, size_t n)
@@ -69,6 +77,16 @@ static void *bump_alloc(void *u, size_t n)
 	size_t a = (b->at + 15u) & ~(size_t)15u;
 	if (a > b->cap || n > b->cap - a) return 0;
 	b->at = a + n;
+#ifdef PICO_LABELS_TEST
+	if (pl_test_malloc) {
+		void *m;
+		if (pl_test_nblocks == (int)(sizeof pl_test_blocks / sizeof *pl_test_blocks) || !(m = malloc(n ? n : 1))) {
+			fprintf(stderr, "pl_test_malloc: out of blocks\n");
+			abort();
+		}
+		return pl_test_blocks[pl_test_nblocks++] = m;
+	}
+#endif
 	return b->base + a;
 }
 static void bump_free(void *u, void *m) { (void)u; (void)m; }
@@ -449,6 +467,7 @@ int pl_lookup(const struct pl_lists *l, uint32_t crc, const unsigned char *code,
 extern void *ayaneo_import_arena(unsigned int *size);
 extern int gba_menu_boxart_has(int i);
 extern void gba_menu_boxart_forget_one(int i);	/* gba_snes_menu.c: game i's art read again */
+extern void gba_menu_art_forget(void);		/* gba_snes_menu.c: all art read again */
 
 #define DIR		"/gammaos/labels"
 #define ART_HOST	"art.slot-cfw.fyi"
@@ -478,7 +497,8 @@ enum { L_IDLE, L_NEXT, L_CRC, L_LOOK, L_NET, L_INDEX, L_SERIALS, L_FETCH };
 static struct {
 	int st, after;			/* L_*; L_NET's next */
 	int read, pending;		/* the card's pending.dat read this power on; work is due */
-	int ours;			/* Wi-Fi turned on by this work */
+	int ours, seen;			/* Wi-Fi turned on by this work; Wi-Fi on (or starting) in this work */
+	int partial;			/* the lists without the serial list: a miss is not kept */
 	int lists;			/* 0 not loaded, 1 loaded, 2 loaded and too old */
 	int asked, fails;		/* a request of ours is out; failed downloads in a row */
 	unsigned int t0;		/* the wait's start, ms */
@@ -610,6 +630,7 @@ static int online(void)
 {
 	struct netsvc_status ns;
 	netsvc_get(&ns);
+	if (ns.state == NETSVC_ONLINE) L.seen = 1;
 	return ns.state == NETSVC_ONLINE;
 }
 static void wifi_back(void)
@@ -623,15 +644,17 @@ static int fetch(const char *host, const char *path, const unsigned char **body,
 {
 	unsigned int status = 0;
 	int r;
-	if (!L.asked) {
-		if (netsvc_http_busy()) return 0;	/* another's request (RetroAchievements) first */
-		if (netsvc_http_begin_into(host, path, 1, 0, 0, mem(M_ANS), M_ANS_CAP) != 0) return online() ? 0 : -1;
+	if (!L.asked) {	/* (L.t0: when this download was due) */
+		if (netsvc_http_busy() ||	/* another's request (RetroAchievements) first */
+		    netsvc_http_begin_into(host, path, 1, 0, 0, mem(M_ANS), M_ANS_CAP) != 0)
+			return online() && now_ms() - L.t0 < ANSWER_MS ? 0 : -1;
 		L.asked = 1; L.t0 = now_ms();
 		return 0;
 	}
 	r = netsvc_http_poll(&status, body, len, 0);
 	if (r == 0 && now_ms() - L.t0 < ANSWER_MS) return 0;
-	if (r == 0) netsvc_http_abort(); else if (r == 1 && status != 200) netsvc_http_release();
+	/* (the slot freed for the next request, ours or another's; a 200 the caller frees) */
+	if (r == 0) netsvc_http_abort(); else if (r == -1 || (r == 1 && status != 200)) netsvc_http_release();
 	L.asked = 0;
 	if (r == 1 && status == 200) return 1;
 	return r == 1 && status == 404 ? -2 : -1;
@@ -650,7 +673,12 @@ static int start(fat_vol *v, const gba_rom_entry *roms, int nrom)
 	char one[1][33];
 	int i;
 	L.nq = L.at = L.done = 0;
-	L.lists = 0; L.fails = 0;
+	L.lists = 0; L.fails = 0; L.partial = 0;
+	{	/* Wi-Fi on or starting at the start: this work never turns it on */
+		struct netsvc_status ns;
+		netsvc_get(&ns);
+		L.seen = ns.state != NETSVC_OFF;
+	}
 	if (!mem(0) || netsvc_saved_names(one, 1) < 1) { end(v); return 0; }
 	miss_load(v);
 	for (i = 0; i < nrom && i < PICO_GAMES_MAX; i++)
@@ -724,7 +752,7 @@ int pico_labels_tick(fat_vol *v, const gba_rom_entry *roms, int nrom, int may_ru
 		if (!L.lists) L.lists = lists_load(v);
 		if (L.lists != 1) { L.st = L_NET; L.after = L_INDEX; L.t0 = now_ms(); return 0; }
 		if (!pl_lookup(&L.l, L.crc, L.code, L.path, sizeof L.path)) {
-			if (miss_add(v, r)) { end(v); return 1; }
+			if (!L.partial && miss_add(v, r)) { end(v); return 1; }
 			L.at++; L.done++; L.st = L_NEXT;
 			return 1;
 		}
@@ -733,10 +761,12 @@ int pico_labels_tick(fat_vol *v, const gba_rom_entry *roms, int nrom, int may_ru
 	case L_NET: {
 		struct netsvc_status ns;
 		netsvc_get(&ns);
-		if (ns.state == NETSVC_ONLINE) { L.st = L.after; return 0; }
-		if (ns.state == NETSVC_OFF && !L.ours) { netsvc_wifi(1); L.ours = 1; L.t0 = now_ms(); return 0; }
-		/* (off a few seconds after it was turned on: the player turned it off) */
-		if (ns.state == NETSVC_FAILED || (ns.state == NETSVC_OFF && now_ms() - L.t0 > 3000u) || now_ms() - L.t0 > NET_MS) {
+		if (ns.state == NETSVC_ONLINE) { L.seen = 1; L.st = L.after; L.t0 = now_ms(); return 0; }
+		/* turned on once, only when it was off from the start */
+		if (ns.state == NETSVC_OFF && !L.ours && !L.seen) { netsvc_wifi(1); L.ours = 1; L.t0 = now_ms(); return 0; }
+		/* (off after it was on, or a few seconds after it was turned on: the player turned it off) */
+		if (ns.state == NETSVC_FAILED || (ns.state == NETSVC_OFF && (L.seen || now_ms() - L.t0 > 3000u)) ||
+		    now_ms() - L.t0 > NET_MS) {
 			end(v);
 			return 1;
 		}
@@ -752,12 +782,15 @@ int pico_labels_tick(fat_vol *v, const gba_rom_entry *roms, int nrom, int may_ru
 			else k = pl_lists_serials(&L.l, (const char *)body, len) == 0 ? 1 : -1;
 			netsvc_http_release();
 		}
-		if (k == 1 && L.st == L_INDEX) { L.st = L_SERIALS; return 0; }
+		if (k == 1 && L.st == L_INDEX) { L.st = L_SERIALS; L.t0 = now_ms(); return 0; }
 		if (k == 1) {
 			if (lists_store(v)) { end(v); return 1; }
 			L.lists = 1;
 		} else {	/* no new lists: the old ones, when there are */
-			L.lists = lists_load(v) ? 1 : 0;
+			L.lists = lists_load(v) ? 1 : 0;	/* (a failed load leaves the lists in memory as they are) */
+			/* no serial list and no old lists: slot's new index alone, by CRC; not kept, so the
+			 * next drive asks again */
+			if (!L.lists && L.st == L_SERIALS) { L.l.ncode = 0; L.lists = 1; L.partial = 1; }
 			if (!L.lists) { end(v); return 1; }
 		}
 		L.st = L_LOOK;
@@ -783,6 +816,7 @@ int pico_labels_tick(fat_vol *v, const gba_rom_entry *roms, int nrom, int may_ru
 
 void pico_labels_drive_end(fat_vol *v)
 {
+	gba_menu_art_forget();	/* the computer may have written labels: the shelf reads them afresh, and they stay */
 	pending_put(v, 1);
 }
 

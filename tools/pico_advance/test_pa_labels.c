@@ -150,17 +150,23 @@ static int fuzz(int iters, uint32_t seed, int nf, char **files)
 	s_rng = seed ? seed : 1;
 	if (nf > 256) nf = 256;
 	for (k = 0; k < nf; k++) if (!(src[k] = slurp(files[k], &len[k]))) return 2;
+	pl_test_malloc = 1;	/* each decoder block, and each scan, in a malloc of its own size */
 	for (k = 0; k < iters; k++) {
 		int f = (int)(rnd() % (unsigned)nf), w, h;
-		unsigned char *rgb;
+		unsigned char *rgb, *in;
 		unsigned int n = mutate(buf, src[f], len[f], sizeof buf);
 		/* a small arena now and then: every allocation failure path */
 		unsigned int cap = rnd() % 8 == 0 ? rnd() % (1u << 20) : sizeof s_arena;
-		if (pl_webp(buf, n, s_arena, cap, &rgb, &w, &h) == 0) {
+		if (!(in = (unsigned char *)malloc(n))) return 2;
+		memcpy(in, buf, n);
+		if (pl_webp(in, n, s_arena, cap, &rgb, &w, &h) == 0) {
 			ok++;
 			if (pl_label(rgb, w, h, 0, s_art, s_work, sizeof s_work)) bad++;
 		}
+		pl_test_free_all();
+		free(in);
 	}
+	pl_test_malloc = 0;
 	/* the list readers on broken copies of the fixtures */
 	t = (char *)malloc(sizeof k_index + sizeof k_serials);
 	if (!t) return 2;
