@@ -44,6 +44,10 @@ struct netsvc_status {
 
 /* the radio on (a saved network in range is joined on its own) or off */
 void netsvc_wifi(int on);
+/* the radio off by the service's thread when its scan, join or download under way ends: no wait
+ * for the caller; netsvc_wifi(1) before then keeps it on. pending: asked for, not yet done */
+void netsvc_wifi_off_soon(void);
+int netsvc_wifi_off_pending(void);
 /* a fresh scan (when on and not joined) */
 void netsvc_scan(void);
 /* the last scan's networks, strongest first: how many */

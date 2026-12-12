@@ -3245,6 +3245,8 @@ static void ns_fail_queued(int online)
 	mutex_release(&s_ns_info);
 }
 
+static volatile int s_ns_off_due;	/* netsvc_wifi_off_soon: the radio off at this thread's next turn */
+static void ns_wifi_off_held(void);
 static int ns_thread(void *arg)
 {
 	(void)arg;
@@ -3252,6 +3254,15 @@ static int ns_thread(void *arg)
 		int cmd, online;
 		g_ns_crumb[0] = NSC_WAIT;
 		event_wait_timeout(&s_ns_wake, s_ns_quiet ? 1000 : s_ns_st.state == NETSVC_ONLINE ? 10 : 100);
+		if (s_ns_off_due) {	/* (a game's quiet time too) */
+			mutex_acquire(&s_wf_radio);
+			if (s_ns_off_due) {
+				s_ns_off_due = 0;
+				ns_wifi_off_held();	/* (releases the radio) */
+			} else
+				mutex_release(&s_wf_radio);
+			continue;
+		}
 		if (s_ns_quiet) {
 			/* a game: its kept connections closed once (their memory back before it runs) */
 			static unsigned int quiet_swept_gen;
@@ -3348,6 +3359,7 @@ void netsvc_wifi(int on)
 {
 	ns_ready();
 	if (on) {
+		s_ns_off_due = 0;			/* (an off asked for and not yet done: it stays on) */
 		if (s_wf_up) return;
 		ns_set_state(NETSVC_STARTING, "");
 		mutex_acquire(&s_wf_radio);		/* the start reads the card: the caller's thread */
@@ -3388,6 +3400,13 @@ void netsvc_wifi(int on)
 		return;
 	}
 	mutex_acquire(&s_wf_radio);
+	s_ns_off_due = 0;
+	ns_wifi_off_held();
+}
+
+/* the radio off, s_wf_radio held (released here) */
+static void ns_wifi_off_held(void)
+{
 	if (s_wf_up) {
 		wf_leave_ap();
 		wf_net_stop();
@@ -3400,6 +3419,18 @@ void netsvc_wifi(int on)
 	mutex_release(&s_wf_radio);
 	ns_set_state(NETSVC_OFF, "");
 }
+
+/* Wi-Fi off by the service's thread, as soon as its turn under way ends: the caller does not wait
+ * for a scan, a join or a download (netsvc_wifi(0) would, seconds). netsvc_wifi(1) before then
+ * keeps it on. */
+void netsvc_wifi_off_soon(void)
+{
+	ns_ready();
+	if (!s_ns_thread) return;	/* never on since power on: nothing to turn off */
+	s_ns_off_due = 1;
+	ns_wake();
+}
+int netsvc_wifi_off_pending(void) { return s_ns_off_due; }
 
 void netsvc_scan(void)
 {

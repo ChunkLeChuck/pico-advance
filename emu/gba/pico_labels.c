@@ -13,11 +13,13 @@
  *    CRC and size) is passed over; its CRC (256 KB a frame), the lists (lists.dat, a week old at
  *    most, else downloaded again), its scan, the label written beside the game, the cart drawn with
  *    it at once;
- *  - Wi-Fi only when a list or a scan must be downloaded: turned on when it was off (and off again
- *    at the end), left on when it was on. Not online in 45 s, no lists, three failed downloads in a
- *    row or a card that takes no write: the work ends ("0"), the next drive tries again;
+ *  - Wi-Fi: turned on as the work starts when it was off (and off again at the end, by the network
+ *    service's thread: nobody waits for it), left on when it was on. Not online in 45 s, no
+ *    lists, three failed downloads in a row or a card that takes no write: the work ends ("0"),
+ *    the next drive tries again;
  *  - a game or the USB drive started (the shelf left), or a Link screen: the work stops, Wi-Fi as
- *    it was; back on the shelf it carries on. Auto sleep waits while it runs;
+ *    it was (the game starts at once); back on the shelf it carries on. Auto sleep waits while it
+ *    runs;
  *  - the shelf shows "Labels 12/100" while it runs.
  *
  * The scans are lossy WebP, decoded by simplewebp (emu/gba/simplewebp, BSD-3-Clause) behind a guard:
@@ -636,7 +638,7 @@ static int online(void)
 static void wifi_back(void)
 {
 	if (L.asked) { netsvc_http_abort(); L.asked = 0; }
-	if (L.ours) { netsvc_wifi(0); L.ours = 0; }
+	if (L.ours) { netsvc_wifi_off_soon(); L.ours = 0; }	/* (no wait: a game starts at once) */
 }
 /* a download into the top of the import memory: 1 done (*body, *len; release it), 0 waiting, -1
  * failed (404 as -2: no such scan) */
@@ -672,6 +674,7 @@ static int start(fat_vol *v, const gba_rom_entry *roms, int nrom)
 {
 	char one[1][33];
 	int i;
+	if (netsvc_wifi_off_pending()) return 0;	/* our last Wi-Fi off not done yet: the next frame */
 	L.nq = L.at = L.done = 0;
 	L.lists = 0; L.fails = 0; L.partial = 0;
 	{	/* Wi-Fi on or starting at the start: this work never turns it on */
@@ -685,6 +688,9 @@ static int start(fat_vol *v, const gba_rom_entry *roms, int nrom)
 		if (roms[i].type == GBA_CONSOLE_GBA && !gba_menu_boxart_has(i) && !miss_known(&roms[i], 0))
 			L.q[L.nq++] = (unsigned short)i;
 	if (!L.nq) { end(v); return 0; }
+	/* Wi-Fi on now, not at the first look-up: its start, scan and join take seconds, the
+	 * checksums run meanwhile */
+	if (!L.seen && !L.ours) { netsvc_wifi(1); L.ours = 1; }
 	L.st = L_NEXT;
 	return 1;
 }
