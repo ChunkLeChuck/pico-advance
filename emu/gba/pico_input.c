@@ -24,6 +24,7 @@ static const char *trw(const char *en) { return tr ? tr(en) : en; }
 enum { LN_GPIO, LN_KEY };	/* a GPIO (active low), or a key of the MediaTek keypad / PMIC */
 struct pi_line { unsigned char kind, n; };
 
+#if defined(KONKR_KPA)
 /* the gpio-keys node: the caps' X is GPIO 84, Y 85 (the labels in the device tree); L2 and R2 are
  * the lines it calls the stick clicks. Then its other lines (key_rc, key_lc, "KEY_=") and the
  * keypad's two keys. */
@@ -37,6 +38,17 @@ static const struct pi_line k_lines[] = {
 };
 static const char *const k_pb_name[PB_EXTRA] = { "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
 	"L", "R", "L2", "R2", "START", "SELECT", "Menu" };
+#else
+/* the PC test (pico_input_test.sh, built without KONKR_KPA and PICO_ADVANCE): the lines are only
+ * numbers */
+static const struct pi_line k_lines[] = {
+	{ LN_GPIO, 0 }, { LN_GPIO, 1 }, { LN_GPIO, 2 }, { LN_GPIO, 3 }, { LN_GPIO, 4 }, { LN_GPIO, 5 },
+	{ LN_GPIO, 6 }, { LN_GPIO, 7 }, { LN_GPIO, 8 }, { LN_GPIO, 9 }, { LN_GPIO, 10 }, { LN_GPIO, 11 },
+	{ LN_GPIO, 12 }, { LN_GPIO, 13 }, { LN_GPIO, 14 }, { LN_GPIO, 15 }, { LN_GPIO, 16 }, { LN_KEY, 0x11 },
+};
+static const char *const k_pb_name[PB_EXTRA] = { "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
+	"L", "R", "L2", "R2", "START", "SELECT", "Menu" };
+#endif
 #define NLINES ((int)(sizeof k_lines / sizeof k_lines[0]))
 
 /* the names a map file keeps the buttons under */
@@ -172,11 +184,15 @@ static const struct pi_job k_gba[] = {
 	{ "l", "L", J_IN, PJ_L, PB_L }, { "r", "R", J_IN, PJ_R, PB_R },
 	{ "start", "START", J_IN, PJ_START, PB_START }, { "select", "SELECT", J_IN, PJ_SELECT, PB_SELECT },
 	DPAD,
+#if defined(PICO_ADVANCE)
 	{ "turbo_a", "Turbo A", J_TURBO, PJ_A, PB_X }, { "turbo_b", "Turbo B", J_TURBO, PJ_B, PB_Y },
 	{ "screen", "Screen", J_HOT, PH_SCREEN, PB_KPA_K },
 	{ "bright_down", "Brightness down", J_HOT, PH_BRIGHT_DN, PB_KPA_LC },
 	{ "bright_up", "Brightness up", J_HOT, PH_BRIGHT_UP, PB_KPA_RC },
 	{ "eject", "Eject", J_HOT, PH_EJECT, PB_KPA_TOP },
+#else
+	{ "turbo_a", "Turbo A", J_TURBO, PJ_A, PB_X }, { "turbo_b", "Turbo B", J_TURBO, PJ_B, PB_Y },
+#endif
 	HOTKEYS,
 };
 static const struct pi_job k_gb[] = {
@@ -521,8 +537,10 @@ unsigned int pico_input_pad(void)
 		if (!(raw & S.map[i])) continue;
 		if (S.job[i].kind == J_IN) out |= 1u << S.job[i].out;
 		else if (S.job[i].kind == J_TURBO) {
+#if defined(PICO_ADVANCE)
 			extern int ayaneo_get_turbo(void);
 			if (!ayaneo_get_turbo()) continue;   /* Turbo Off in Settings: X and Y do nothing */
+#endif
 			if (beat < 0) beat = turbo_beat();
 			if (beat) out |= 1u << S.job[i].out;
 		}
