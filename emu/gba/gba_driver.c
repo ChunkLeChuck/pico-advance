@@ -2060,6 +2060,7 @@ enum {
 #if defined(PICO_ADVANCE)
 	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
 	MI_DPAD,	/* the D-pad eight or four ways, the game's own (pico_input_four_way) */
+	MI_SUN,		/* a light sensor cartridge's sunlight (Boktai): the core's Solar Sensor option */
 #endif
 	MI_COUNT
 };
@@ -2076,6 +2077,23 @@ static int s_gba_slot;
 static const char *filter_name(int f)
 { return f == 1 ? "Scanlines" : f == 2 ? "LCD Grid" : f == 3 ? "Dot Matrix" : f == 4 ? "LCD1x" : f == 5 ? "LCD3x" : "Off"; }
 
+#if defined(PICO_ADVANCE)
+int gba_motion_info(int out[6]);
+static void gba_igm_opt_change(int i, int dir);
+/* The Sun row: the core's Solar Sensor option, for a cartridge with a light sensor (Boktai 1 to 3)
+ * only; its index, or -1 (gpSP has none) */
+static int gba_sun_opt(void)
+{
+	int out[6], i, n;
+	if (gba_motion_info(out) < 0 || out[0] < 0 || !(out[0] & 4)) return -1;	/* HW_LIGHT_SENSOR (armGBA's gba.h) */
+	n = g_core->version >= GBA_CORE_ABI_V3 && g_core->opt_count ? g_core->opt_count() : 0;
+	for (i = 0; i < n; i++) {
+		const struct gba_core_option *o = g_core->opt_info(i);
+		if (o && !strcmp(o->key, "armgba_solar")) return i;
+	}
+	return -1;
+}
+#endif
 static const char *menu_value(int item, char *buf)
 {
 	char *p = buf;
@@ -2086,6 +2104,9 @@ static const char *menu_value(int item, char *buf)
 	case MI_FILTER:   p = mi_puts(p, ayaneo_get_lcd_filter_core(1) ? "On" : "Off"); break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); p = mi_puts(p, ayaneo_get_ghosting() ? "On" : "Off"); } break;
 	case MI_DPAD:     p = mi_puts(p, pico_input_four_way_on() ? "4-way" : "8-way"); break;
+	case MI_SUN:      { int i = gba_sun_opt(), v = i < 0 ? 0 : g_core->opt_get(i);
+			    if (i < 0) break;
+			    p = v <= 0 ? mi_puts(p, "Dark") : v >= 10 ? mi_puts(p, "Full sun") : mi_putu(p, (unsigned)v); } break;
 #else
 	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
 #endif
@@ -2200,6 +2221,7 @@ static const char *menu_label(int item)
 	case MI_FILTER:    return "Grid";
 	case MI_GHOST:     return "Ghosting";
 	case MI_DPAD:      return "D-pad";
+	case MI_SUN:       return gba_sun_opt() < 0 ? "" : "Sun";	/* ("": no row, pico_current.c) */
 #else
 	case MI_FILTER:    return "LCD Filter";
 #endif
@@ -2266,6 +2288,8 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 			    if (dir || act) { ayaneo_set_ghosting(!ayaneo_get_ghosting()); preempt_apply_cpu(ayaneo_get_preempt_frames()); }
 			    else changed = 0; } break;
 	case MI_DPAD:     if (dir || act) gba_dpad_keep(!pico_input_four_way_on()); else changed = 0; break;
+	case MI_SUN:      { int i = gba_sun_opt(), v = i < 0 ? 0 : g_core->opt_get(i) + dir;	/* Dark .. Full sun, no wrap */
+			    if (i >= 0 && dir && v >= 0 && v <= 10) gba_igm_opt_change(i, dir); else changed = 0; } break;
 #else
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 #endif
@@ -2457,7 +2481,7 @@ static const struct igm_row k_gba_igm_rows[] = {
 	/* one page; Resume is the menu's own first row (pico_current.c). The picture rows (1): the label
 	 * folds away on them. No Brightness: the console's own buttons set it */
 	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE, 1 }, { MI_FILTER, IGM_TOP, IGM_VALUE, 1 }, { MI_GHOST, IGM_TOP, IGM_VALUE, 1 },
-	{ MI_DPAD, IGM_TOP, IGM_VALUE },
+	{ MI_DPAD, IGM_TOP, IGM_VALUE }, { MI_SUN, IGM_TOP, IGM_VALUE },	/* (Sun: a light sensor cartridge's only) */
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
 #else
@@ -3708,6 +3732,21 @@ static void gba_dpad_keep(int four)
 	if (s_sel_rom >= 0)
 		gba_sd_write_named_bg(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "dp4", four ? "1" : "0", 1);
 }
+/* The battery save a game starts with, kept when it differs from the one kept last:
+ * /saves/gba/backup the newest, backup/older the one before (copy either into /saves/gba to go
+ * back to it). A save written over in play, or blanked by a wrong save type, is then still on the
+ * card. n: the bytes the start read into the core (0: none); scratch: free until the state read. */
+static void gba_sav_backup(uint32_t n, unsigned char *scratch)
+{
+	const char *nm = s_roms[s_sel_rom].name;
+	const unsigned char *live = (const unsigned char *)gba_core_backup_ptr();
+	uint32_t m;
+	if (!n || g_gba_test_noio) return;
+	m = gba_sd_read_named(&s_sd_vol, "/saves/gba/backup", nm, "sav", scratch, GBA_DRV_RESERVE);
+	if (m == n && !memcmp(scratch, live, n)) return;
+	if (m) gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup/older", nm, "sav", scratch, m);
+	gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup", nm, "sav", live, n);	/* (copied: queued) */
+}
 static void gba_dpad_load(void)
 {
 	unsigned char b[1];
@@ -4340,9 +4379,15 @@ static int emu_thread(void *arg)
 				}
 				s_game_live = 1;
 				gov_game_start();
-				if (!g_gba_test_noio)
-					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-							(unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
+				if (!g_gba_test_noio) {
+					uint32_t sn = gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
+								      (unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
+#if defined(PICO_ADVANCE)
+					gba_sav_backup(sn, scratch);
+#else
+					(void)sn;
+#endif
+				}
 				{	char ext[4];   /* the state picked in the Suspend Point List, or the suspend point */
 					if (!PRESSED(GPIO_B) && gba_launch_state(ext))
 						state_read_open(scratch, ext);
@@ -4843,10 +4888,16 @@ static int emu_thread(void *arg)
 						return 0;
 					s_game_live = 1;
 					gov_game_start();
-					if (!g_gba_test_noio)
-					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-							(unsigned char *)gba_core_backup_ptr(),
-							gba_core_backup_size());
+					if (!g_gba_test_noio) {
+						uint32_t sn = gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
+									      (unsigned char *)gba_core_backup_ptr(),
+									      gba_core_backup_size());
+#if defined(PICO_ADVANCE)
+						gba_sav_backup(sn, scratch);
+#else
+						(void)sn;
+#endif
+					}
 					{	char ext[4];   /* the state picked in the Suspend Point List, or the suspend point */
 						if (!PRESSED(GPIO_B) && gba_launch_state(ext))
 							state_read_open(scratch, ext);

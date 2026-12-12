@@ -25,6 +25,12 @@ card out and the console starts its stock Android, untouched. Pico Advance is bu
 - **Bluetooth headphones.** Pair them once in Settings; after that they connect by themselves at
   power on.
 - **Rumble** for the games that had a rumble cart (Drill Dozer, for example), in four strengths.
+- **Sunlight for Boktai.** The three Boktai games get a Sun row in the game menu, from Dark to
+  Full sun, in place of the cart's light sensor.
+- **Save backups.** When a game starts with a save that differs from the last one kept, the card
+  keeps a copy in `saves/gba/backup` (the one before in `saves/gba/backup/older`). To go back to
+  one, copy it into `saves/gba`.
+- **Play time.** The shelf shows how long the cart in front has been played.
 - **RetroAchievements**, which also work offline: unlocks are sent the next time Wi-Fi is on (a
   game needs Wi-Fi once, at its first start).
 - **Wi-Fi only when you want it.** It is off at every power on.
@@ -129,7 +135,7 @@ Hold SELECT + START at power on to start Android instead.
 
 **The game menu** has the screen, grid and ghosting (on these the menu folds down to one row at the
 bottom, so the whole game shows as it changes), the D-pad (8-way or 4-way, kept for each game),
-save and load state, reset and exit. The console's own brightness buttons set the brightness.
+the sun (Boktai only), save and load state, reset and exit. The console's own brightness buttons set the brightness.
 
 **Settings** (Menu on the shelf):
 

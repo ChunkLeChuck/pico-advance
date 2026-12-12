@@ -1381,6 +1381,14 @@ static void home_games(void)
 		if (i == S.sys) fill(xx, U(base + 26), l->w, U(1.8f) > 1 ? U(1.8f) : 2, C_ACCENT, 256);
 	}
 }
+/* "Played 3 h 05 min" into t[96] (a short go counts as a minute) */
+static void played_text(unsigned int secs, char *t)
+{
+	char d[64];
+	if (secs >= 3600) snprintf(d, sizeof d, tr("%d h %02d min"), (int)(secs / 3600), (int)(secs / 60 % 60));
+	else snprintf(d, sizeof d, tr("%d min"), (int)((secs + 59) / 60));
+	snprintf(t, 96, tr("Played %s"), d);
+}
 /* under a game's box art: how long it has been played and when it was last */
 static void play_lines(int rom, float cx, float y)
 {
@@ -1389,9 +1397,7 @@ static void play_lines(int rom, float cx, float y)
 	char d[64], t[96];
 	if (!pico_stats_get(s_roms[rom].type, s_roms[rom].name, &secs, &last) || !last) return;
 	if (secs) {	/* a launch that never got going has no play time to show */
-		if (secs >= 3600) snprintf(d, sizeof d, tr("%d h %02d min"), (int)(secs / 3600), (int)(secs / 60 % 60));
-		else snprintf(d, sizeof d, tr("%d min"), (int)((secs + 59) / 60));   /* a short go counts as a minute */
-		snprintf(t, sizeof t, tr("Played %s"), d);
+		played_text(secs, t);
 		text(&A.info, U(cx), U(y), t, C_MUTED, 256, 1, 0, 0);
 		y += 24;
 	}
@@ -1885,6 +1891,16 @@ static void shelf_draw(void)
 				w = text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0);
 				fill(x - w, y + (int)(6 * k), w, h, C_INK, 70);
 				fill(x - w, y + (int)(6 * k), w * done / total, h, C_INK, 220);
+			}
+		}
+		if (n && !moving) {	/* at the left: how long the cart in front has been played */
+			unsigned int secs;
+			long long last;
+			char p[96];
+			int rom = pa_rom(P.goal);
+			if (pico_stats_get(s_roms[rom].type, s_roms[rom].name, &secs, &last) && secs) {
+				played_text(secs, p);
+				text(&A.realm, (int)(24 * k), y, p, C_INK, 220, 0, 0, 0);
 			}
 		}
 	}
@@ -3369,7 +3385,9 @@ static int igm_lines(int page, igm_line *out)
 		else if (r->item == c->reset_item) { l->label = tr("Reset game"); l->icon = IC_RESET; }
 		else if (r->item == c->exit_item) { l->label = tr("Exit game"); l->icon = IC_EXIT; }
 		else {
-			l->label = tr(c->label(r->item));
+			const char *lb = c->label(r->item);
+			if (!lb || !*lb) continue;	/* a row this game has not (Sun: no light sensor) */
+			l->label = tr(lb);
 			if (r->kind == IGM_VALUE) l->icon = IC_DISPLAY;   /* Pico Advance's Screen and Brightness on the top page */
 		}
 		if (page != IGM_TOP) l->icon = IC_NONE;
@@ -4131,11 +4149,11 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 		     const unsigned char *steps, int sel, int blink, const char *note)
 {
 	const int BX = s_pg_wide ? 8 : 48, BW = s_pg_wide ? 224 : 144;
-	int P, BH, BY, i, band = 15, fy, nh;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 for more */
+	int P, BH, BY, i, band = 15, fy, nh;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 up to nine, 10 for ten */
 	float fo = sel >= 0 ? s_pg_fold : 0;
 	char cut[48];
-	if (n > 9) n = 9;
-	P = n <= 7 ? 13 : 11;
+	if (n > 10) n = 10;
+	P = n <= 7 ? 13 : n <= 9 ? 11 : 10;
 	BH = 25 + n * P - (P - 7) / 2;	/* the last focus band ends above the bottom bevel */
 	BY = (160 - BH) / 2 - 4;	/* a little high: the note's label fits under it */
 	fy = BY + 22 + sel * P;		/* the focused row */
@@ -4227,9 +4245,9 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
 {
 	static uint32_t s_sig;
-	char vb[9][96];
-	const char *val[9], *lab[9];
-	unsigned char steps[9];
+	char vb[10][96];
+	const char *val[10], *lab[10];
+	unsigned char steps[10];
 	int pause = s_igm_pause;	/* Auto sleep's pause: one line, no focus */
 	int n = pause ? 1 : igm_lines(G.page, s_igm_ln), sel = pause ? -1 : G.sel[G.page], i, up = G.show >= .5f;
 	int blink = pause ? 0 : pg_blink(), dim;
@@ -4239,7 +4257,7 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 		   G.fold < .5f ? 4 * G.fold * G.fold * G.fold : 1 - 4 * (1 - G.fold) * (1 - G.fold) * (1 - G.fold);
 	uint32_t sig = 2166136261u;
 	dim = (int)(128 * igm_ease(G.show) * (1 - fo));	/* the game shows as it is while the label is folded */
-	if (n > 9) n = 9;	/* Pico Advance's page has nine */
+	if (n > 10) n = 10;	/* Pico Advance's page has nine, ten with Sun */
 	for (i = 0; fo > 0 && i < n; i++)
 		if (i != sel && igm_line_pic(&s_igm_ln[i])) more |= i < sel ? 1 : 2;
 	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
