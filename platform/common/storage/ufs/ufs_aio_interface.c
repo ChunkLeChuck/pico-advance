@@ -486,48 +486,6 @@ int ufs_lk_otp_lock_req(char *otp_part_name)
 {
 	return ufs_aio_otp_lock_req(otp_part_name);
 }
-
-int ufs_lk_otp_read(u32 current_user_id, off_t offset, u8* data, size_t size)
-{
-	return ufs_aio_otp_read(current_user_id, offset, data, size);
-
-}
-
-int ufs_lk_otp_write(u32 current_user_id, off_t offset, u8* data, size_t size)
-{
-	return ufs_aio_otp_write(current_user_id, offset, data, size);
-
-}
-
-int ufs_lk_otp_lock(void)
-{
-	return ufs_aio_otp_lock();
-}
-
-int ufs_get_unique_id(struct ufs_unique_id *id)
-{
-	struct ufs_hba *hba;
-
-	hba = ufs_aio_get_host(UFS_DEFAULT_HOST_ID);
-
-	memset(id, 0, sizeof(struct ufs_unique_id));
-
-	if (0 == hba->dev_info.wmanufacturerid)
-		return -1;
-
-	/* UFS vendor id */
-	id->vid = hba->dev_info.wmanufacturerid;
-
-	/* UFS product ID */
-	if (hba->dev_info.product_id[0] != 0)
-		strlcpy((char *)id->pid, hba->dev_info.product_id, MAX_PRODUCT_ID_LEN + 1);
-
-	/* UFS serial number */
-	if (hba->dev_info.serial_number_len != 0)
-		strlcpy((char *)id->sn, hba->dev_info.serial_number, hba->dev_info.serial_number_len * 2 + 1);
-
-	return 0;
-}
 #endif
 
 #if defined(MTK_UFS_DRV_DA)

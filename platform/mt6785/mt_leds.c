@@ -355,27 +355,6 @@ int mt65xx_leds_brightness_set(enum mt65xx_led_type type, enum led_brightness le
 
 }
 
-void leds_battery_full_charging(void)
-{
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_RED, LED_OFF);
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_GREEN, LED_FULL);
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_BLUE, LED_OFF);
-}
-
-void leds_battery_low_charging(void)
-{
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_RED, LED_FULL);
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_GREEN, LED_OFF);
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_BLUE, LED_OFF);
-}
-
-void leds_battery_medium_charging(void)
-{
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_RED, LED_FULL);
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_GREEN, LED_OFF);
-	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_BLUE, LED_OFF);
-}
-
 void leds_init(void)
 {
 #ifdef MTK_MT6370_PMU_BLED_SUPPORT

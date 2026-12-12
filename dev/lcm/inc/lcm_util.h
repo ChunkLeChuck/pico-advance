@@ -35,7 +35,6 @@
 #include "lcm_common.h"
 
 #define PIN_ENCRYPT 0x80000000
-int lcm_util_get_i2c_lcd_bias(int *id, int *addr);
 int lcm_util_get_pin(char *pin_name);
 
 

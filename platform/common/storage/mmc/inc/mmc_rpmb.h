@@ -83,13 +83,8 @@ struct mmc_rpmb_req {
 	u8 *data_frame;
 };
 
-extern int mmc_rpmb_set_key(u8 *key);
 #if defined(MMC_MSDC_DRV_LK)
 extern int init_rpmb_sharemem(void);
 #endif
-extern int mmc_rpmb_read_data(u32 blkAddr, u32 *buf, u32 bufLen);
-extern int mmc_rpmb_write_data(u32 blkAddr, u32 *buf, u32 bufLen);
-extern u32 mmc_rpmb_get_size(void);
-extern u32 mmc_rpmb_get_rel_wr_sec_c(void);
 
 #endif

@@ -44,7 +44,6 @@ typedef enum {
 	DTBO_FROM_RECOVERY
 } DTBO_SRC;
 
-extern DTBO_SRC get_dtbo_src(void);
 extern char *get_dtbo_part_name(void);
 extern bool setup_fdt(void *fdt, int size);
 extern int bldr_load_dtb(char *boot_load_partition);

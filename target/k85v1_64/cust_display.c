@@ -49,18 +49,6 @@
 
 #include <target/board.h>
 
-// this is a sample code for how to draw the logo by yourself.
-void cust_show_boot_logo(void)
-{
-    void  *fb_addr = mt_get_fb_addr();
-    UINT32 fb_size = mt_get_fb_size();
-    void  *db_addr = mt_get_logo_db_addr();
-
-    memcpy(fb_addr, (void *)((UINT32)db_addr + fb_size * 0), fb_size);
-
-    mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
-}
-
 const LOGO_CUST_IF *LOGO_GetCustomIF(void)
 {
     static LOGO_CUST_IF CUST_IF;

@@ -66,11 +66,8 @@ struct policy_part_map {
 #define  CUST2_SEC_POLICY_4  CREATE_POLICY_ENTRY(BIND_CUST2_POLICY_4, VERIFY_CUST2_POLICY_4, DL_CUST2_POLICY_4)
 
 unsigned int get_policy_entry_idx(const char *part_name);
-unsigned char *get_binding_hash(unsigned int policy_entry_idx);
-unsigned int get_hash_binding_policy(unsigned int policy_entry_idx);
 unsigned int get_vfy_policy(unsigned int policy_entry_idx);
 unsigned int get_dl_policy(unsigned int policy_entry_idx);
 unsigned int get_sw_id(unsigned int policy_entry_idx);
-unsigned int is_all_partition_writable(unsigned int *write_all_perm);
 
 #endif

@@ -345,10 +345,8 @@ int insert_ccci_tag_inf(char *name, char *data, unsigned int size);
 int ccci_lk_tag_info_init(unsigned long long base_addr);
 void ccci_lk_info_ctl_dump(void);
 void update_md_err_to_lk_info(int md_id, int error);
-int get_md_err_from_lk_info(int md_id);
 void update_md_load_flag_to_lk_info(int md_id);
 void update_common_err_to_lk_info(int error);
-void ccci_lk_info_re_cfg(unsigned long long base_addr, unsigned int size);
 /* ---  assistance --- */
 int verify_main_img_check_header(modem_info_t *info);
 int ass_func_for_v5_normal_img(void *load_info, void *data);

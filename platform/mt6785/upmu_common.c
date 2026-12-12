@@ -7552,13 +7552,3 @@ unsigned short pmic_get_register_value(PMU_FLAGS_LIST_ENUM flagname)
 
 	return val;
 }
-
-unsigned short bc11_set_register_value(PMU_FLAGS_LIST_ENUM flagname, unsigned int val)
-{
-	return pmic_set_register_value(flagname, val);
-}
-
-unsigned short bc11_get_register_value(PMU_FLAGS_LIST_ENUM flagname)
-{
-	return pmic_get_register_value(flagname);
-}

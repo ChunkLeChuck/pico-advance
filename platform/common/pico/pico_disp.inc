@@ -556,14 +556,10 @@ void ayaneo_frame_delay(void) {}
 unsigned int ayaneo_pace_ticks_left(void) { return 0; }
 #endif
 /* NEON implementations (ayaneo_rot_neon.c, compiled with -mfpu=neon on the Konkr) */
-void ayaneo_rot8888_neon(const unsigned int *src, unsigned w, unsigned h, unsigned spitch,
-			 unsigned int *dst, unsigned dpitch, int ccw);
 void ayaneo_rot_turn_band_neon(const unsigned int *src, unsigned w, unsigned h, unsigned spitch,
 			       unsigned int *dst, unsigned dpitch, int ccw);
 void ayaneo_rot8888_alpha_neon(const unsigned int *src, unsigned w, unsigned h, unsigned spitch,
 			       unsigned int *dst, unsigned dpitch, int ccw);
-void ayaneo_scale43_neon(const unsigned int *src, unsigned sw, unsigned sh, unsigned spitch,
-			 unsigned int *dst, unsigned dw, unsigned dh, unsigned dpitch);
 void ayaneo_canvas_present_neon(const unsigned int *src, unsigned sw, unsigned sh, unsigned spitch,
 				unsigned int *fb, unsigned fbpitch, unsigned dw, unsigned dh, int ccw);
 /* What `oem shot` should dump: the last resizer input (the game, turned, prescaled) while a
@@ -1319,8 +1315,6 @@ extern int ayaneo_get_color_correct(void);	/* ayaneo_audio.c */
 extern int gbc_menu_is_open(void);		/* gbc_driver.c */
 extern void gbc_menu_draw_overlay(unsigned int *buf, unsigned int pitch,
 				  unsigned int W, unsigned int H);
-extern int gbc_benchmark_on(void);		/* gbc_driver.c */
-extern int gbc_get_fps(void);
 extern int ayaneo_wait_frame_done(void);	/* primary_display.c */
 
 /* Clear both scan-out buffers, disable the boot-menu layer so only our FB_LAYER

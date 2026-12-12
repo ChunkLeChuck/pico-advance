@@ -144,7 +144,6 @@ extern int platform_skip_hibernation(void) __attribute__((weak));
 extern int is_meta_log_disable(void)__attribute__((weak));
 
 extern int g_is_64bit_kernel;
-u32 g_64bit_dtb_size = 0;
 
 #define ALLOCATE_FROM_MBLOCK
 
@@ -231,45 +230,6 @@ static BUILD_TYPE_T eBuildType = BUILD_TYPE_USERDEBUG;
 #else
 static BUILD_TYPE_T eBuildType = BUILD_TYPE_USER;
 #endif
-
-void msg_header_error(char *img_name)
-{
-	pal_log_err("[MBOOT] Load '%s' partition Error\n", img_name);
-	pal_log_err(
-		"\n*******************************************************\n");
-	pal_log_err("ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR\n");
-	pal_log_err("*******************************************************\n");
-	pal_log_err("> If you use NAND boot\n");
-	pal_log_err("> (1) %s is wrong !!!! \n", img_name);
-	pal_log_err(
-		"> (2) please make sure the image you've downloaded is correct\n");
-	pal_log_err("\n> If you use MSDC boot\n");
-	pal_log_err("> (1) %s is not founded in SD card !!!! \n", img_name);
-	pal_log_err("> (2) please make sure the image is put in SD card\n");
-	pal_log_err("*******************************************************\n");
-	pal_log_err("ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR\n");
-	pal_log_err("*******************************************************\n");
-	mtk_wdt_disable();
-	mdelay(8000);
-	mtk_arch_reset(1);
-}
-
-void msg_img_error(char *img_name)
-{
-	pal_log_err("[MBOOT] Load '%s' partition Error\n", img_name);
-	pal_log_err(
-		"\n*******************************************************\n");
-	pal_log_err("ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR\n");
-	pal_log_err("*******************************************************\n");
-	pal_log_err("> Please check kernel and rootfs in %s are both correct.\n",
-		img_name);
-	pal_log_err("*******************************************************\n");
-	pal_log_err("ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR.ERROR\n");
-	pal_log_err("*******************************************************\n");
-	mtk_wdt_disable();
-	mdelay(8000);
-	mtk_arch_reset(1);
-}
 
 //*********
 //* Notice : it's kernel start addr (and not include any debug header)
@@ -506,14 +466,6 @@ void lk_jump64(u32 addr, u32 arg1, u32 arg2, u32 arg3)
 	pal_log_info("smc jump\n");
 	jumparch64_smc(addr, arg1, arg2, arg3);
 	panic("%s Fail to enter EL1\n", __func__);
-}
-
-void memcpy_u8(unsigned char *dest, unsigned char *src, unsigned int size)
-{
-	unsigned int i;
-
-	for (i = 0; i < size; i++)
-		*(dest + i) = *(src + i);
 }
 
 extern bool decompress_kernel(unsigned char *in, void *out, int inlen,

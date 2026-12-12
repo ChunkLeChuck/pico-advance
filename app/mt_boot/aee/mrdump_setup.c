@@ -55,11 +55,6 @@ extern BOOT_ARGUMENT *g_boot_arg;
 char mrdump_key_compatible[] = "mediatek, mrdump_ext_rst-eint";
 static char *force_mode;
 
-void mrdump_key_secure_enable(void)
-{
-	force_mode = "SYSRST";
-}
-
 void mrdump_key_fdt(void *fdt)
 {
 	int offset, len;

@@ -96,9 +96,6 @@ typedef enum {
 
 #ifndef MACH_FPGA_LED_SUPPORT
 int mt65xx_leds_brightness_set(enum mt65xx_led_type type, enum led_brightness level);
-void leds_battery_full_charging(void);
-void leds_battery_low_charging(void);
-void leds_battery_medium_charging(void);
 void mt65xx_backlight_on(void);
 void mt65xx_backlight_off(void);
 void leds_init(void);

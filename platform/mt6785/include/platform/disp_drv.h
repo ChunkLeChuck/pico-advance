@@ -186,7 +186,6 @@ BOOL   DISP_IsInOverlayMode(void);
 UINT32 DISP_GetFBRamSize(void);         ///get FB buffer size
 UINT32 DISP_GetVRamSize(void);          /// get total RAM size (FB+working buffer+DAL buffer)
 PANEL_COLOR_FORMAT DISP_GetPanelColorFormat(void);
-UINT32 DISP_GetPanelBPP(void);
 BOOL DISP_IsLcmFound(void);
 BOOL DISP_IsImmediateUpdate(void);
 DISP_STATUS DISP_ConfigImmediateUpdate(BOOL enable);

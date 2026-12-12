@@ -58,21 +58,6 @@ struct profile_info {
 	struct profile_slot_info time[NUM_TIME_SLOT];
 };
 
-/* functions */
-
-/* enable/disable profiling */
-void set_profiling_enable(uint32_t enable);
-/* reset profile info structure */
-void profiling_reset(struct profile_info *ctx);
-/* start profiling */
-void profiling_start(struct profile_info *ctx, char *prompt_str,
-		     char *time_slot_name);
-/* record time elapsed in current section and move to next section */
-void profiling_stop(struct profile_info *ctx, char *prompt_str,
-		    uint32_t advance_time_slot);
-/* end profilng */
-void profiling_end(struct profile_info *ctx, char *prompt_str);
-
 extern unsigned int g_profile_level;
 
 #define PROFILING_PRINTF(FMT, ...) dprintf(CRITICAL, "[PROFILE] ::: lvl(%d) " FMT "\n", \

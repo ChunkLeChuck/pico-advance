@@ -48,9 +48,6 @@
 //==============================================================================
 int Enable_PMIC_LOG = 1;
 
-CHARGER_TYPE g_ret = CHARGER_UNKNOWN;
-int g_charger_in_flag = 0;
-int g_first_check = 0;
 unsigned int g_is_smart_rst;
 unsigned int g_has_bat_removed;
 
@@ -68,7 +65,6 @@ extern int g_R_CHARGER_2;
 // PMIC-AUXADC global variable
 //==============================================================================
 kal_int32 count_time_out = 100;
-void pmic_auxadc_debug(int index);
 //==============================================================================
 // PMIC access API
 //==============================================================================
@@ -248,15 +244,6 @@ kal_bool upmu_is_chr_det(void)
 	}
 }
 
-/*
- * same as upmu_is_chr_det, this API is used for legacy mt6575_power_off
- * Must be removed after mt_power_off is defined
- */
-kal_bool pmic_chrdet_status(void)
-{
-	return upmu_is_chr_det();
-}
-
 int pmic_detect_powerkey(void)
 {
 	U32 ret = 0;
@@ -345,28 +332,6 @@ U32 pmic_init (void)
 //==============================================================================
 // PMIC API for LK : AUXADC
 //==============================================================================
-#define PMIC_AUXADC_DEBUG(_reg)		\
-{	\
-	value = pmic_get_register_value(_reg);	\
-	dprintf(INFO, "[%s] %s = 0x%x\n", __func__, #_reg, value);	\
-}
-
-void pmic_auxadc_debug(int index)
-{
-	int value;
-
-	PMIC_AUXADC_DEBUG(PMIC_RG_HK_STRUP_AUXADC_RSTB_SEL);
-	PMIC_AUXADC_DEBUG(PMIC_RG_HK_STRUP_AUXADC_RSTB_SW);
-	PMIC_AUXADC_DEBUG(PMIC_RG_HK_STRUP_AUXADC_START_SEL);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_MDRT_DET_EN);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_MDRT_DET_PRD_SEL);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_MDRT_DET_WKUP_EN);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_MDRT_DET_SRCLKEN_IND);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_CK_AON);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_DATA_REUSE_SEL);
-	PMIC_AUXADC_DEBUG(PMIC_AUXADC_DATA_REUSE_EN);
-}
-
 /* extend r_val to 10 times from PMIC MT6359 */
 struct pmic_auxadc_channel_new pmic_auxadc_channel[] = {
 	/* BATADC */
@@ -481,9 +446,4 @@ int get_i_sense_volt(int times)
 		return pmic_get_auxadc_value(AUXADC_LIST_ISENSE);
 	else
 		return pmic_get_auxadc_value(AUXADC_LIST_BATADC);
-}
-
-int get_tbat_volt(int times)
-{
-	return pmic_get_auxadc_value(AUXADC_LIST_BATTEMP);
 }

@@ -93,7 +93,5 @@ struct img_info {
 	char     name[MAX_NAME_SZ];
 };
 
-uint32_t get_img_info(uint8_t *hdr_buf, uint32_t hdr_buf_sz, struct img_info *img_info);
-
 #endif /* __IMG_INFO_H__ */
 

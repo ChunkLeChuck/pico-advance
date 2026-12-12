@@ -214,51 +214,8 @@ int pico_bigrun_open(void)
 
 /* ---- load testing ---- */
 
-extern volatile int g_gba_test_noio;
 /* oem smp:fh: frames with sound, the hash now, at 600, 1200 and 1800, and the frames' time (us) */
 volatile unsigned int g_dbg_big_fh[7];   /* [6]: the system RAM's hash at 1800 */
-static const unsigned char *s_test_ram;
-static unsigned s_test_ram_size;
-
-void pico_bigrun_test_reset(void)
-{
-	g_dbg_big_fh[0] = 0; g_dbg_big_fh[1] = 2166136261u;
-	g_dbg_big_fh[2] = g_dbg_big_fh[3] = g_dbg_big_fh[4] = g_dbg_big_fh[5] = g_dbg_big_fh[6] = 0;
-	s_test_ram = 0; s_test_ram_size = 0;
-}
-
-void pico_bigrun_test_memory(const struct pico_core_memory *m)
-{
-	unsigned i;
-	if (!m) return;
-	s_test_ram = (const unsigned char *)m->system_ram; s_test_ram_size = m->system_ram_size;
-	for (i = 0; (!s_test_ram || !s_test_ram_size) && m->descriptors && i < m->num_descriptors; i++)
-		if ((m->descriptors[i].flags & PICO_MEMDESC_SYSTEM_RAM) && m->descriptors[i].ptr) {
-			s_test_ram = (const unsigned char *)m->descriptors[i].ptr + m->descriptors[i].offset;
-			s_test_ram_size = (unsigned)m->descriptors[i].len;
-		}
-	if (s_test_ram_size > 0x100000u) s_test_ram_size = 0x100000u;
-}
-
-void pico_bigrun_test_frame(unsigned t0, const void *pcm, unsigned bytes)
-{
-	const unsigned char *b = (const unsigned char *)pcm;
-	unsigned us = (gpt4_get_current_tick() - t0) / 13u;
-	unsigned h = g_dbg_big_fh[1], n, i;
-	if (!g_gba_test_noio || !pcm || !bytes) return;
-	for (i = 0; i < bytes; i++) h = (h ^ b[i]) * 16777619u;
-	g_dbg_big_fh[1] = h;
-	g_dbg_big_fh[5] += us;
-	n = ++g_dbg_big_fh[0];
-	if (n == 600u) g_dbg_big_fh[2] = h;
-	else if (n == 1200u) g_dbg_big_fh[3] = h;
-	else if (n == 1800u) {
-		unsigned r = 2166136261u;
-		g_dbg_big_fh[4] = h;
-		for (i = 0; s_test_ram && i < s_test_ram_size; i++) r = (r ^ s_test_ram[i]) * 16777619u;
-		g_dbg_big_fh[6] = r;
-	}
-}
 
 /* ---- the menu rows ---- */
 
@@ -270,11 +227,6 @@ static char *putu(char *p, unsigned v)
 	while (v) { t[n++] = (char)('0' + v % 10u); v /= 10u; }
 	while (n) *p++ = t[--n];
 	return p;
-}
-
-const char *pico_bigrun_row_label(int row)
-{
-	return row == PICO_BIG_ROW_ON ? "Big Core" : "Big Core Clock";
 }
 
 char *pico_bigrun_row_value(int sys, int row, int active, char *p)

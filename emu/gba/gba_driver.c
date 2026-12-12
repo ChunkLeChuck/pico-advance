@@ -283,8 +283,6 @@ static volatile unsigned s_keys;	/* GBA mask, refreshed once per frame */
  * while the button is still held, so without this the held A/B bleeds into the game as an
  * unintended input. Set on close (menu_tick), cleared once the button is released. */
 
-int gbc_benchmark_on(void) { return s_benchmark; }
-int gbc_get_fps(void) { return s_fps; }
 int gbc_menu_is_open(void) { return s_menu_open; }
 
 /* The cartridges' real time clocks (Pokemon Ruby, Sapphire and Emerald, Gold, Silver and Crystal,
@@ -354,21 +352,6 @@ static void gpio_in_pullup(unsigned gpio)
 	mt_set_gpio_pull_select(GP(gpio), 1);	/* pull-up */
 }
 
-/* Map the physical pad to gambatte's button mask (inputgetter.h:
- * A=0x01 B=0x02 SELECT=0x04 START=0x08 RIGHT=0x10 LEFT=0x20 UP=0x40 DOWN=0x80).
- * Imported by the GB/GBC core blob via the imports table. Active-low GPIOs; the
- * pins are already configured (input_init) by the time a game runs. */
-unsigned ayaneo_gbc_pad_mask(void)
-{
-	extern volatile int g_gbc_menu_open;   /* gbc_sd_run.c: gate game input while the menu is open */
-	extern volatile unsigned g_gbc_pad_latch;   /* gbc_sd_run.c: the pad for a frame on the big core */
-	extern int pico_bigrun_on_guest(void);
-	if (pico_bigrun_on_guest()) return g_gbc_pad_latch;
-	if (g_gbc_menu_open) return 0;
-	/* the player's map (pico_input.c): the buttons as they always were unless moved, X and Y as
-	 * turbo A and B, the buttons that closed the menu held back until let go */
-	return pico_input_gb_keys();
-}
 static void input_init(void)
 {
 	unsigned i;

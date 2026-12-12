@@ -280,16 +280,6 @@ void *ayaneo_cardw_arena(unsigned int *size)
 	if (p && size) *size = CARDW_SIZE;
 	return p;
 }
-/* the stack for emulator thread slot (EMU_STACK_* in emu/gba/emu_stack.h), NULL if the window is not
- * there or the size asked does not fit a slot */
-void *ayaneo_emu_stack(unsigned int slot, unsigned int size)
-{
-	static int s_state;
-	unsigned char *p;
-	if (size > EMUSTK_SLOT || slot >= EMUSTK_SIZE / EMUSTK_SLOT) return 0;
-	p = (unsigned char *)fixed_window(EMUSTK_PA, EMUSTK_SIZE, &s_state);
-	return p ? p + slot * EMUSTK_SLOT : 0;
-}
 void *ayaneo_library_arena(unsigned int *size)
 {
 	static int s_state;
@@ -302,13 +292,6 @@ void *ayaneo_archive_arena(unsigned int *size)
 	static int s_state;
 	void *p = fixed_window(ARCHIVE_PA, ARCHIVE_SIZE, &s_state);
 	if (p && size) *size = ARCHIVE_SIZE;
-	return p;
-}
-void *ayaneo_cheats_arena(unsigned int *size)
-{
-	static int s_state;
-	void *p = fixed_window(CHEATS_PA, CHEATS_SIZE, &s_state);
-	if (p && size) *size = CHEATS_SIZE;
 	return p;
 }
 void *ayaneo_pacc_arena(unsigned int *size)
@@ -431,9 +414,6 @@ unsigned int ayaneo_rewind_island(unsigned int i, unsigned int *size)
 /* one line of ring state for the fault banner: write offset, arena size, records, staging pointers */
 void ayaneo_rewind_dbg_line(char *out, unsigned int cap);
 unsigned int ayaneo_rewind_segs(void) { return s_seg_n; }
-
-unsigned char *ayaneo_rewind_base(void) { return s_base; }
-unsigned int   ayaneo_rewind_region(void) { return s_region; }
 
 /* Isolation selftest: map every island, write a position-dependent pattern every 1MB across EACH
  * island, read it back. If any map faulted or an island overlapped something live we would crash or
@@ -665,7 +645,6 @@ void ayaneo_rewind_dbg_line(char *out, unsigned int cap)
 }
 int ayaneo_rewind_ready(void)  { return s_state_sz != 0; }
 int ayaneo_rewind_active(void) { return s_rewinding; }
-unsigned int ayaneo_rewind_slots(void) { return s_state_sz ? REC_DIR_CAP : 0u; }
 unsigned int ayaneo_rewind_count(void) { return s_dir_count; }
 
 /* Live delta-ring stats for the current session (records stored, arena bytes used, arena size, raw

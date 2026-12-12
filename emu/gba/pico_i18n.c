@@ -56,7 +56,6 @@ static struct {
 	int igm_scope;
 } L = { -1 };
 
-const char *pico_lang_code(int lang) { return k_code[lang >= 0 && lang < LANG_N ? lang : 0]; }
 const char *pico_lang_name(int lang) { return k_name[lang >= 0 && lang < LANG_N ? lang : 0]; }
 volatile int g_dbg_lang = -1;		/* oem showlang: a language until power off, the setting kept */
 int  pico_lang(void)

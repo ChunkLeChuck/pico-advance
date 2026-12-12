@@ -98,12 +98,6 @@ int ccci_lk_tag_info_init(unsigned long long base_addr)
 	return 0;
 }
 
-void ccci_lk_info_re_cfg(unsigned long long base_addr, unsigned int size)
-{
-	s_g_ccci_lk_inf.lk_info_base_addr = base_addr;
-	s_g_ccci_lk_inf.lk_info_size = size;
-}
-
 void update_common_err_to_lk_info(int error)
 {
 	s_g_ccci_lk_inf.lk_info_err_no = error;
@@ -112,11 +106,6 @@ void update_common_err_to_lk_info(int error)
 void update_md_err_to_lk_info(int md_id, int error)
 {
 	s_g_ccci_lk_inf.lk_info_ld_md_errno[md_id] = error;
-}
-
-int get_md_err_from_lk_info(int md_id)
-{
-	return s_g_ccci_lk_inf.lk_info_ld_md_errno[md_id];
 }
 
 void update_md_load_flag_to_lk_info(int md_id)

@@ -65,35 +65,3 @@ void target_fastboot_init(void)
 
 }
 
-extern BOOTMODE g_boot_mode;
-BOOL fastboot_trigger(void)
-{
-  ulong begin = get_timer(0);
-  dprintf(INFO,"\n Check FASTBOOT\n");
-
-/*Check Fastboot RTC bit*/
-#if 1
-  if(Check_RTC_PDN1_bit13())
-  {
-    dprintf(INFO,"[FASTBOOT] reboot to boot loader\n");
-    g_boot_mode = FASTBOOT;
-    Set_Clr_RTC_PDN1_bit13(false);
-   	 return TRUE;
-  }
-#endif
-
-  dprintf(INFO,"Wait 50ms for special keys\n");
-  
-  while(get_timer(begin)<50)
-  {    
-    if(mtk_detect_key(MT_CAMERA_KEY))
-    { 
-   	  dprintf(INFO,"[FASTBOOT]Key Detect\n");
-   	  g_boot_mode = FASTBOOT;
-   	  return TRUE;
-    }
-  }
-        
-  return FALSE;	
-}
-

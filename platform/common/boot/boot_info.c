@@ -274,65 +274,12 @@ uint32_t load_bootimg_hdr(uint32_t bootimg_type)
 	return ret;
 }
 
-uint32_t get_dtb_size(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	return (uint32_t)g_bootimg_hdr.dtb_size;
-}
-
-uint64_t get_dtb_addr(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	return (uint64_t)g_bootimg_hdr.dtb_addr;
-}
-
-uint32_t get_recovery_selected_dtbo_sz(void)
-{
-	PAL_ASSERT(g_boot_info.img_loaded);
-	return g_boot_info.recovery_dtbo_img_size;
-}
-
-uint32_t get_recovery_selected_dtbo_addr(void)
-{
-	PAL_ASSERT(g_boot_info.img_loaded);
-	return g_boot_info.recovery_dtbo_load_addr;
-}
-
-uint32_t get_recovery_dtbo_sz(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	return (uint32_t)g_bootimg_hdr.recovery_dtbo_size;
-}
-
-uint64_t get_recovery_dtbo_offset(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	return (uint64_t)g_bootimg_hdr.recovery_dtbo_offset;
-}
-
-uint32_t get_page_sz(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	return (uint32_t)g_bootimg_hdr.page_sz;
-}
-
 /* get final kernel image location (after relocation) */
 uint32_t get_kernel_target_addr(void)
 {
 	PAL_ASSERT(g_boot_info.hdr_loaded);
 
 	return (uint32_t)g_bootimg_hdr.kernel_addr;
-}
-uint32_t get_bootimg_load_addr(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-	PAL_ASSERT(g_boot_info.img_loaded);
-	return g_boot_info.bootimg_load_addr;
 }
 
 /* get kernel image address when it's loaded */
@@ -399,46 +346,10 @@ uint32_t get_ramdisk_addr(void)
 	return (uint32_t)ramdisk_addr;
 }
 
-int32_t get_ramdisk_sz(void)
-{
-	uint32_t page_sz = 0;
-	uint32_t ramdisk_sz = 0;
-	int32_t out_ramdisk_sz = 0;
-
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	ramdisk_sz = g_bootimg_hdr.ramdisk_sz;
-	page_sz = g_bootimg_hdr.page_sz;
-
-	out_ramdisk_sz = (int32_t)(((ramdisk_sz + page_sz - 1) / page_sz) *
-				page_sz);
-
-	return out_ramdisk_sz;
-}
-
 uint32_t get_ramdisk_real_sz(void)
 {
 	PAL_ASSERT(g_boot_info.hdr_loaded);
 	return (uint32_t)g_bootimg_hdr.ramdisk_sz;
-}
-
-uint32_t get_bootimg_sz(void)
-{
-	uint32_t page_sz = 0;
-	uint32_t kernel_sz = 0;
-	uint32_t ramdisk_sz = 0;
-
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-
-	page_sz = (uint32_t)g_bootimg_hdr.page_sz;
-	kernel_sz = (uint32_t)g_bootimg_hdr.kernel_sz;
-	kernel_sz = (uint32_t)(((kernel_sz + page_sz - 1) / page_sz) *
-				page_sz);
-	ramdisk_sz = (uint32_t)g_bootimg_hdr.ramdisk_sz;
-	ramdisk_sz = (uint32_t)(((ramdisk_sz + page_sz - 1) / page_sz) *
-				page_sz);
-
-	return page_sz + kernel_sz + ramdisk_sz;
 }
 
 uint32_t get_tags_addr(void)
@@ -457,23 +368,6 @@ char *get_cmdline(void)
 	return (char *)g_bootimg_hdr.cmdline;
 }
 
-uint32_t get_os_version(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-	return (uint32_t)g_bootimg_hdr.os_version;
-}
-
-uint32_t get_header_version(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-	return (uint32_t)g_bootimg_hdr.header_version;
-}
-
-uint32_t get_header_size(void)
-{
-	PAL_ASSERT(g_boot_info.hdr_loaded);
-	return (uint32_t)g_bootimg_hdr.header_size;
-}
 uint32_t get_main_dtb_size(void)
 {
 	PAL_ASSERT(g_boot_info.hdr_loaded);
@@ -502,29 +396,6 @@ void set_bootimg_loaded(uint32_t addr)
 
 	g_boot_info.img_loaded = 1;
 	g_boot_info.bootimg_load_addr = addr;
-}
-
-void set_recovery_dtbo_loaded(void)
-{
-	g_boot_info.recovery_dtbo_loaded = 1;
-	return;
-}
-
-uint32_t get_recovery_dtbo_loaded(void)
-{
-	return (uint32_t)g_boot_info.recovery_dtbo_loaded;
-}
-
-void set_bootimg_verified(void)
-{
-	g_boot_info.verified = 1;
-	return;
-}
-
-void set_bootimg_verify_skipped(void)
-{
-	g_boot_info.vfy_skipped = 1;
-	return;
 }
 
 void set_dtbo_load_addr(uint32_t dtbo_load_addr)

@@ -181,33 +181,23 @@ typedef struct {
 int primary_display_init(char *lcm_name);
 int primary_display_config(unsigned int pa, unsigned int mva);
 int primary_display_suspend(void);
-int primary_display_resume(void);
 
 
 int primary_display_get_width(void);
 int primary_display_get_height(void);
-int primary_display_get_bpp(void);
-int primary_display_get_pages(void);
 
 int primary_display_set_overlay_layer(disp_input_config* input);
-int primary_display_is_alive(void);
-int primary_display_is_sleepd(void);
 int priamry_display_wait_for_vsync(void);
 int primary_display_config_input(disp_input_config* input);
 int primary_display_trigger(int blocking);
-int primary_display_diagnose(void);
 const char* primary_display_get_lcm_name(void);
 
-int primary_display_get_info(void *dispif_info);
-int primary_display_capture_framebuffer(unsigned int *pbuf);
 UINT32 DISP_GetVRamSize(void);
 UINT32 DISP_GetFBRamSize(void);
 UINT32 DISP_GetPages(void);
 UINT32 DISP_GetScreenBpp(void);
 UINT32 DISP_GetScreenWidth(void);
 UINT32 DISP_GetScreenHeight(void);
-UINT32 DISP_GetActiveHeight(void);
-UINT32 DISP_GetActiveWidth(void);
 int disp_hal_allocate_framebuffer(unsigned int pa_start, unsigned int pa_end, unsigned int* va, unsigned int* mva);
 int primary_display_is_video_mode(void);
 int primary_display_get_vsync_interval(void);

@@ -1647,17 +1647,6 @@ out:
 	return ret;
 }
 
-void ufs_aio_crypto_cal_dun(u32 alg_id, u32 lba, u32 *dunl, u32 *dunu)
-{
-	if (UFS_CRYPTO_ALGO_BITLOCKER_AES_CBC != alg_id) {
-		*dunl = lba;
-		*dunu = 0;
-	} else {                             /* bitlocker dun use byte address */
-		*dunl = (lba & 0x7FFFF) << 12;   /* byte address for lower 32 bit */
-		*dunu = (lba >> (32-12)) << 12;  /* byte address for higher 32 bit */
-	}
-}
-
 static void ufshcd_queuecommand_timeout(struct ufs_aio_scsi_cmd *cmd, int *timeout)
 {
 	if(cmd->cmd_data[0] == UNMAP)
@@ -3358,17 +3347,6 @@ int ufs_aio_get_lu_size(struct ufs_hba *hba, u32 lun, u32 *blk_size_in_byte, u32
 	return ret;
 }
 
-void ufs_aio_dbg_show_reg(struct ufs_hba *hba, u32 addr)
-{
-#if (UFS_DBG_LVL <= UFS_DBG_LVL_DEBUG)
-	u32 data;
-
-	data = ufshcd_readl(hba, addr);
-
-	UFS_DBG_LOGD("\t: 0x%x, 0x%x\n", addr, data);
-#endif
-}
-
 static void ufs_aio_dma_map(ufs_vaddr_t buf, ufs_size_t len, enum dma_data_direction dir)
 {
 	if (DMA_FROM_DEVICE == dir) {           /* read from device (or write to memory) */
@@ -3427,11 +3405,6 @@ int ufs_aio_dma_dme_peer_get(struct ufs_hba *hba, u32 attr_sel, u32 *mib_val)
 int ufs_aio_dma_dme_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val)
 {
 	return ufshcd_dme_set_attr(hba, attr_sel, ATTR_SET_NOR, mib_val, DME_LOCAL);
-}
-
-int ufs_aio_dma_dme_peer_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val)
-{
-	return ufshcd_dme_set_attr(hba, attr_sel, ATTR_SET_NOR, mib_val, DME_PEER);
 }
 
 int ufs_aio_dma_nopin_nopout(struct ufs_hba *hba)

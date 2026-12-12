@@ -113,7 +113,6 @@ extern int sec_usbdl_enabled (void);
 extern unsigned int crypto_hw_engine_disable(void);
 extern void mtk_wdt_disable(void);
 extern void platform_deinit_interrupts(void);
-extern int mmc_get_dl_info(void);
 extern int mmc_legacy_init(int);
 extern void platform_clear_all_on_mux(void);
 extern unsigned int crypto_hw_engine_disable(void);
@@ -122,12 +121,8 @@ extern void msdc_gpio_set_nc(void);
 extern void latch_lastbus_init(void);
 
 
-extern void lk_register_wdt_callback(void);
-
 void platform_uninit(void);
 void config_shared_SRAM_size(void);
-extern int dev_info_nr_cpu(void);
-extern void mt_pll_turn_off(void);
 
 struct mmu_initial_mapping mmu_initial_mappings[] = {
 
@@ -488,7 +483,6 @@ void platform_early_init(void)
 
 }
 
-extern void mt65xx_bat_init(void);
 extern bool mtk_bat_allow_backlight_enable(void);
 
 int kernel_charging_boot(void)

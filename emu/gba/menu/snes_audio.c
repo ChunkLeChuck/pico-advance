@@ -7,12 +7,6 @@ void snes_audio_init(snes_mixer *mx)
 	mx->master = 256;
 }
 
-void snes_audio_stop_all(snes_mixer *mx)
-{
-	int i;
-	for (i = 0; i < SNES_AUD_VOICES; i++) mx->v[i].active = 0;
-}
-
 void snes_audio_play(snes_mixer *mx, const int16_t *pcm, uint32_t len,
 		     uint32_t rate, uint32_t loop_start, uint32_t loop_end,
 		     int loop, int gain, int is_bgm)

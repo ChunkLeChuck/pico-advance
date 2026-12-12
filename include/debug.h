@@ -75,8 +75,6 @@ void _panic(void *caller, const char *fmt, ...) __PRINTFLIKE(2, 3) __NO_RETURN;
 
 #define PANIC_UNIMPLEMENTED panic("%s unimplemented\n", __PRETTY_FUNCTION__)
 
-/* spin the cpu for a period of (short) time */
-void spin(uint32_t usecs);
 
 /* dump memory */
 void hexdump(const void *ptr, size_t len);

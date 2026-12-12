@@ -52,10 +52,6 @@ struct delay_info {
 /* empty */
 
 /* functions */
-uint32_t pal_get_timer(uint32_t base);
-void pal_mdelay(uint32_t ms);
-void pal_udelay(uint32_t us);
-uint32_t get_total_delay(void); /* total delay used is returned in unit of ms */
 
 #endif /* __PAL_TIMER_H__ */
 

@@ -1096,12 +1096,6 @@ int pico_tcp_state(int h)
 	return PICO_TCP_CLOSING;
 }
 
-int pico_tcp_error(int h)
-{
-	struct tcp_conn *c = tcp_get(h);
-	return c ? c->error : PICO_TCP_OK;
-}
-
 int pico_tcp_send(int h, const void *data, unsigned int len)
 {
 	struct tcp_conn *c = tcp_get(h);
@@ -1133,12 +1127,6 @@ int pico_tcp_recv(int h, void *buf, unsigned int cap)
 	if (c->window_was_low && rx_free(c) >= 2u * TCP_MSS && c->state != T_CLOSED && c->state != T_SYN_SENT)
 		tcp_seg(c, c->snd_nxt, F_ACK, 0, 0);
 	return (int)n;
-}
-
-unsigned int pico_tcp_unsent(int h)
-{
-	struct tcp_conn *c = tcp_get(h);
-	return c && c->state != T_CLOSED ? c->tx_len : 0;
 }
 
 void pico_tcp_close(int h)

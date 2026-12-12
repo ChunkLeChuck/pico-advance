@@ -165,47 +165,6 @@ BOOL recovery_check_command_trigger(void)
 	return FALSE;
 }
 
-BOOL check_ota_result(void)
-{
-    struct bootloader_message_ab ab_metadata;
-    int ret = -1, result = 0;
-    ssize_t result_offset;
-
-    result_offset = sizeof(ab_metadata);
-
-    ret = partition_read(MISC_PARTITION, (off_t)result_offset, (u8 *)&result, (size_t)sizeof(int));
-    if (ret < 0) {
-        dprintf(CRITICAL, "[LK] check_ota_result partition_read failed, ret: 0x%x\n", ret);
-        return FALSE;
-    }
-
-        dprintf(CRITICAL, "[LK] check_ota_result = %d\n", result);
-    if(result) {
-        dprintf(CRITICAL, "[LK] ota-pass\n");
-        return TRUE;
-    } else {
-        dprintf(CRITICAL, "[LK] ota-fail\n");
-        return FALSE;
-    }
-}
-
-BOOL clear_ota_result(void)
-{
-    struct bootloader_message_ab ab_metadata;
-    int ret = -1, result = 0;
-    ssize_t result_offset;
-
-    result_offset = sizeof(ab_metadata);
-
-    ret = partition_write(MISC_PARTITION, (off_t)result_offset, (u8 *)&result, (size_t)sizeof(int));
-    if (ret < 0) {
-        dprintf(CRITICAL, "[LK] clear_ota_result partition_write failed, ret: 0x%x\n", ret);
-        return FALSE;
-    }
-
-    return TRUE;
-}
-
 #if 0
 BOOL recovery_check_key_trigger(void)
 {

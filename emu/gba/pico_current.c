@@ -4917,8 +4917,6 @@ static void ra_pic(int x, int y, int size, const unsigned short *px, uint32_t ac
 		rrect_fill(x + size * 34 / 100, cy + size * 42 / 100, size * 32 / 100, size / 12 + 1, 2.0f, accent, 256);
 	}
 }
-/* the badge as the cards draw it, into another picture (the Classic in-game menu's detail): fb W x H,
- * size px at x, y; badge "" or not in yet: the trophy in accent */
 /* a badge drawn at x, y (size px) turned grey and darker: a locked achievement's look (the server's
  * locked badges are the same picture so), a failed challenge's */
 static void ra_grey(int x, int y, int size)
@@ -4936,20 +4934,6 @@ static void ra_grey(int x, int y, int size)
 			d[i] = (v & 0xFF000000u) | l << 16 | l << 8 | l;
 		}
 	}
-}
-/* (grey: a locked achievement's, when its picture is in) */
-void pico_ra_badge_paint(uint32_t *fb, int W, int H, int x, int y, int size, const char *badge, uint32_t accent, int grey)
-{
-	uint32_t *ofb = g_fb;
-	int oW = g_W, oH = g_H, otr = g_track, ocx0 = g_cx0, ocx1 = g_cx1;
-	float os = g_s;
-	g_fb = fb; g_W = W; g_H = H; g_s = (float)H / 720.0f; g_track = 0; g_cx0 = g_cx1 = 0;
-	{
-		const unsigned short *px = badge && badge[0] ? pico_ra_badge(badge) : 0;
-		ra_pic(x, y, size, px, accent);
-		if (grey && px) ra_grey(x, y, size);
-	}
-	g_fb = ofb; g_W = oW; g_H = oH; g_s = os; g_track = otr; g_cx0 = ocx0; g_cx1 = ocx1;
 }
 /* the cards' times: when the card in hand came (its title's ticker starts there) */
 static unsigned s_cd_tick;

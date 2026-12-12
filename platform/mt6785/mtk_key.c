@@ -124,16 +124,6 @@ void set_kpd_pmic_mode(void)
 	return;
 }
 
-void disable_PMIC_kpd_clock(void)
-{
-	return;
-}
-
-void enable_PMIC_kpd_clock(void)
-{
-	return;
-}
-
 BOOL mtk_detect_key(unsigned short key) /* key: HW keycode */
 {
 #ifdef MACH_FPGA

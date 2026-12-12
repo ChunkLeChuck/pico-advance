@@ -78,13 +78,10 @@ enum { PICO_TCP_OK, PICO_TCP_REFUSED, PICO_TCP_RESET, PICO_TCP_TIMEOUT };
 int pico_tcp_connect(uint32_t ip, uint16_t port);
 /* PICO_TCP_*: CLOSED once both sides are done (or it failed: pico_tcp_error says why) */
 int pico_tcp_state(int h);
-int pico_tcp_error(int h);
 /* queues up to len bytes to send: how many were taken (the rest when there is room) */
 int pico_tcp_send(int h, const void *data, unsigned int len);
 /* takes up to cap received bytes: how many; 0 none waiting; -1 none and the other side is done */
 int pico_tcp_recv(int h, void *buf, unsigned int cap);
-/* bytes the other side has not taken yet (sent or still to send) */
-unsigned int pico_tcp_unsent(int h);
 /* we are done sending (the rest goes first); pico_tcp_abort drops it at once */
 void pico_tcp_close(int h);
 void pico_tcp_abort(int h);

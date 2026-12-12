@@ -97,36 +97,9 @@ int after_usb_dump = 0;
 // FIXME!!! The following function declaration should not exist, and appropriate
 //          header files instead should be included.
 extern bool cmdline_append(const char *append_string);
-extern bool cmdline_overwrite(const char *overwrite_string);
 extern char *cmdline_get(void);
 
 extern void set_uart_log_flag(bool enable);
-
-void cmd_overwirte_cmdline(const char *arg, void *data, unsigned sz)
-{
-	const char *new_kernel_cmd_line = arg;
-	if (cmdline_overwrite(new_kernel_cmd_line) == false) {
-		dprintf(CRITICAL, "[FASTBOOT] Input cmdline length is too long!");
-		fastboot_fail("cmdline length is too long");
-	}
-	dprintf(INFO, "[FASTBOOT] New command line is %s\n", (char *)cmdline_get());
-	fastboot_okay("");
-}
-
-
-void cmd_oem_append_cmdline(const char *arg, void *data, unsigned sz)
-{
-	dprintf(INFO, "APPEND KERNEL CMDLINE\n");
-	fastboot_info("APPEND KERNEL CMDLINE\n");
-	if (cmdline_append(arg) == false) {
-		dprintf(CRITICAL, "[FASTBOOT] Input cmdline length is too long!");
-		fastboot_fail("cmdline length is too long");
-		return;
-	}
-	dprintf(INFO, "[FASTBOOT] New command line:%s\n", (char *)cmdline_get());
-	fastboot_okay("");
-	return;
-}
 
 #ifdef MTK_MRDUMP_SUPPORT
 

@@ -86,12 +86,6 @@ S32 mt_pwm_sel_pmic(U32 pwm_no)
 	return RSUCCESS;
 }
 
-S32 mt_pwm_sel_ap(U32 pwm_no)
-{
-	// nothing to do
-	return RSUCCESS;
-}
-
 /*******************************************************
  *   Set PWM_ENABLE register bit to enable pwm1~pwm3
  *
@@ -119,79 +113,10 @@ S32 mt_set_pwm_disable ( U32 pwm_no )
 	return RSUCCESS;
 }
 
-/********************************************************/
-S32 mt_get_pwm_enable(U32 pwm_no)
-{
-	int en;
-
-	if ( pwm_no >= PWM_MAX ) {
-		PWMDBG("pwm number is not between PWM1~PWM3.\n");
-		return -EEXCESSPWMNO;
-	}
-
-	en = INREG32(PWM_ENABLE );
-	en &= 1 << pwm_no;
-	en >>= pwm_no;
-
-	return en;
-}
-
 void mt_pwm_disable(U32 pwm_no, BOOL pmic_pad)
 {
 	mt_set_pwm_disable(pwm_no);
 	mt_pwm_power_off(pwm_no);
-}
-
-void mt_set_pwm_enable_seqmode(void)
-{
-// not support
-}
-
-void mt_set_pwm_disable_seqmode(void)
-{
-// not support
-}
-
-S32 mt_set_pwm_test_sel(U32 val)  //val as 0 or 1
-{
-// not support
-	return RSUCCESS;
-}
-
-int mt_get_pwm_mode(U32 pwm_no)
-{
-	//U32 reg_val, reg_con;
-	int mode = -1;
-	/*  u32 con_mode, con_src;
-
-	    reg_con = PWM_register[pwm_no] + 4*PWM_CON;
-
-	    reg_val = INREG32(reg_con);
-	    if (reg_val & PWM_CON_OLD_MODE_MASK) {
-	        mode = 0;
-	    }else {
-	        reg_val = INREG32(PWM_ENABLE);
-	        if (reg_val & (1 << PWM_ENABLE_SEQ_OFFSET)) {
-	            mode = 4;
-	        }else {
-	            reg_val = INREG32(reg_con);
-	            con_mode = reg_val & PWM_CON_MODE_MASK;
-	            con_src = reg_val & PWM_CON_SRCSEL_MASK;
-	            if ((con_mode == PERIOD)&& (con_src == FIFO)) {
-	                mode = 1;
-	            }else if ((con_mode == RAND) && (con_src == MEMORY)) {
-	                mode = 3;
-	            }else if ((con_mode == PERIOD) && (con_src == MEMORY) )  {
-	                mode = 2;
-	            }else {
-	                PWMDBG("mode is invalid.\n");
-	                PWMDBG("PWM_CON_MODE is :0x%x, PWM_CON_SRCSEL is: 0x%x\n", con_mode, con_src);
-	            }
-	        }
-	    }
-	*/
-	return mode;
-
 }
 
 S32 mt_set_pwm_clk ( U32 pwm_no, U32 clksrc, U32 div )
@@ -225,140 +150,6 @@ S32 mt_set_pwm_clk ( U32 pwm_no, U32 clksrc, U32 div )
 	}
 
 	return RSUCCESS;
-}
-
-/****************************************************/
-S32 mt_get_pwm_clk ( U32 pwm_no )
-{
-	S32 clk;
-	U32 reg_con, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_con = PWM_register[pwm_no] + 4*PWM_CON;
-
-	reg_val = INREG32 (reg_con);
-
-	clk = (reg_val & PWM_CON_CLKSEL_MASK) >> PWM_CON_CLKSEL_OFFSET;
-	return clk;
-}
-
-/****************************************************/
-S32 mt_get_pwm_div ( U32 pwm_no )
-{
-	S32 div;
-	U32 reg_con, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_con = PWM_register[pwm_no] + 4*PWM_CON;
-
-	reg_val = INREG32 (reg_con);
-
-	div = (reg_val & PWM_CON_CLKDIV_MASK) >> PWM_CON_CLKDIV_OFFSET;
-	return div;
-}
-
-/****************************************************/
-S32 mt_get_pwm_high ( U32 pwm_no )
-{
-	S32 high;
-	U32 reg_high, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_high = PWM_register[pwm_no] + 4*PWM_HDURATION;
-
-	reg_val = INREG32 (reg_high);
-
-	high = (reg_val & PWM_HDURATION) ;
-	return high;
-}
-
-/****************************************************/
-S32 mt_get_pwm_low ( U32 pwm_no )
-{
-	S32 low;
-	U32 reg_low, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_low = PWM_register[pwm_no] + 4*PWM_LDURATION;
-
-	reg_val = INREG32 (reg_low);
-
-	low = (reg_val & PWM_LDURATION) ;
-	return low;
-}
-
-/****************************************************/
-S32 mt_get_pwm_grd ( U32 pwm_no )
-{
-	S32 grd;
-	U32 reg_grd, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_grd = PWM_register[pwm_no] + 4*PWM_GDURATION;
-
-	reg_val = INREG32 (reg_grd);
-
-	grd = (reg_val & PWM_LDURATION) ;
-	return grd;
-}
-
-/****************************************************/
-S32 mt_get_pwm_grdval ( U32 pwm_no )
-{
-	S32 grdval;
-	U32 reg_con, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_con = PWM_register[pwm_no] + 4*PWM_CON;
-
-	reg_val = INREG32 (reg_con);
-
-	grdval = (reg_val & PWM_CON_GUARD_VALUE_MASK) >>PWM_CON_GUARD_VALUE_OFFSET;
-	return grdval;
-}
-
-
-/****************************************************/
-S32 mt_get_pwm_idlval ( U32 pwm_no )
-{
-	S32 idlval;
-	U32 reg_con, reg_val;
-
-	if ( pwm_no >= PWM_MAX) {
-		PWMDBG ( "pwm number excesses PWM_MAX \n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_con = PWM_register[pwm_no] + 4*PWM_CON;
-
-	reg_val = INREG32 (reg_con);
-
-	idlval = (reg_val & PWM_CON_IDLE_VALUE_MASK) >>PWM_CON_IDLE_VALUE_OFFSET;
-	return idlval;
 }
 
 /******************************************
@@ -802,48 +593,6 @@ S32 mt_set_pwm_thresh ( U32 pwm_no, U16 thresh )
 
 	return RSUCCESS;
 }
-/*****************************************************
- * Set pwm_send_wavenum register
- * pwm_no: PWM1~PWM3 (0~2)
- *
- ******************************************************/
-S32 mt_get_pwm_send_wavenum ( U32 pwm_no )
-{
-	U32 reg_send_wavenum;
-	S32 wave_num;
-
-	if ( pwm_no >= PWM_MAX ) {
-		PWMDBG ( "pwm number excesses PWM_MAX\n" );
-		return -EEXCESSPWMNO;
-	}
-
-	reg_send_wavenum = PWM_register[pwm_no] + 4 * PWM_SEND_WAVENUM;
-
-	wave_num = INREG32 ( reg_send_wavenum );
-
-	return wave_num;
-}
-
-/*************************************************
-*  set PWM4_delay when using SEQ mode
-*
-**************************************************/
-S32 mt_set_pwm_delay_duration(U32 pwm_delay_reg, U16 val)
-{
-// not support
-	return RSUCCESS;
-}
-
-/*******************************************************
-* Set pwm delay clock
-*
-*
-********************************************************/
-S32 mt_set_pwm_delay_clock (U32 pwm_delay_reg, U32 clksrc)
-{
-// not support
-	return RSUCCESS;
-}
 
 /*****************************************************
  * Set pwm_send_data1 register
@@ -871,49 +620,6 @@ S32 mt_set_pwm_valid ( U32 pwm_no, U32 buf_valid_bit )   //set 0  for BUF0 bit o
 	DRV_SetReg32 ( reg_valid, 0x3 << (buf_valid_bit *2));
 
 	return RSUCCESS;
-}
-S32 mt_set_pwm_invalid ( U32 pwm_no, U32 buf_valid_bit )   //set 0  for BUF0 bit or set 1 for BUF1 bit
-{
-	U32 reg_valid;
-
-	if ( pwm_no >= PWM_MAX ) {
-		PWMDBG ( "pwm number excesses PWM_MAX\n" );
-		return -EEXCESSPWMNO;
-	}
-
-	if ( !buf_valid_bit>= BUF_EN_MAX) {
-		PWMDBG ( "inavlid bit \n" );
-		return -EPARMNOSUPPORT;
-	}
-
-	reg_valid = PWM_register[pwm_no] + 4 * PWM_VALID;
-
-	DRV_ClrReg32 ( reg_valid, 0x1 << (buf_valid_bit * 2));
-
-	return RSUCCESS;
-}
-
-S32 mt_get_pwm_valid ( U32 pwm_no, U32 buf_valid_bit )   //set 0  for BUF0 bit or set 1 for BUF1 bit
-{
-	U32 reg_valid;
-	int ret;
-
-	if ( pwm_no >= PWM_MAX ) {
-		PWMDBG ( "pwm number excesses PWM_MAX\n" );
-		return -EEXCESSPWMNO;
-	}
-
-	if ( !buf_valid_bit>= BUF_EN_MAX) {
-		PWMDBG ( "inavlid bit \n" );
-		return -EPARMNOSUPPORT;
-	}
-
-	reg_valid = PWM_register[pwm_no] + 4 * PWM_VALID;
-
-	ret = INREG32 ( reg_valid );
-	ret = ( ret >> (buf_valid_bit * 2)) & 0x01;
-
-	return ret;
 }
 
 /*******************************************
@@ -948,26 +654,6 @@ S32 mt_set_intr_disable(U32 pwm_intr_enable_bit)
 }
 
 /*****************************************************
- * Set intr status register
- * pwm_no: PWM1~PWM3 (0~2)
- * pwm_intr_status_bit
- ******************************************************/
-S32 mt_get_intr_status(U32 pwm_intr_status_bit)
-{
-	int ret;
-
-	if ( pwm_intr_status_bit >= PWM_INT_STATUS_BITS_MAX ) {
-		PWMDBG ( "status bit excesses PWM_INT_STATUS_BITS_MAX\n" );
-		return -EEXCESSBITS;
-	}
-
-	ret = INREG32 ( PWM_INT_STATUS );
-	ret = ( ret >> pwm_intr_status_bit ) & 0x01;
-
-	return ret;
-}
-
-/*****************************************************
  * Set intr ack register
  * pwm_no: PWM1~PWM3 (0~2)
  * pwm_intr_ack_bit
@@ -981,151 +667,6 @@ S32 mt_set_intr_ack ( U32 pwm_intr_ack_bit )
 	}
 
 	DRV_SetReg32 ( PWM_INT_ACK, 1 << pwm_intr_ack_bit );
-
-	return RSUCCESS;
-}
-
-S32 pwm_set_easy_config ( struct pwm_easy_config *conf)
-{
-
-	U32 duty = 0;
-	U16 duration = 0;
-	U32 data_AllH=0xffffffff;
-	U32 data0 = 0;
-	U32 data1 = 0;
-
-	if ( conf->pwm_no >= PWM_MAX ) {
-		PWMDBG("pwm number excess PWM_MAX\n");
-		return -EEXCESSPWMNO;
-	}
-
-	if (conf->clk_div >= CLK_DIV_MAX) {
-		PWMDBG ( "PWM clock division invalid\n" );
-		return -EINVALID;
-	}
-
-	if ( conf ->clk_src >= PWM_CLK_SRC_INVALID ) {
-		PWMDBG ("PWM clock source invalid\n");
-		return -EINVALID;
-	}
-
-	PWMDBG("pwm_set_easy_config\n");
-
-	if (conf->pmic_pad) {
-		mt_pwm_sel_pmic(conf->pwm_no);
-	}
-
-	if ( conf->duty == 0 ) {
-		mt_set_pwm_disable (conf->pwm_no);
-		mt_pwm_power_off(conf->pwm_no);
-		return RSUCCESS;
-	}
-
-	duty = conf->duty;
-	duration = conf->duration;
-
-	switch ( conf->clk_src ) {
-		case PWM_CLK_OLD_MODE_BLOCK:
-		case PWM_CLK_OLD_MODE_32K:
-			if ( duration > 8191 ) {
-				PWMDBG ( "duration invalid parameter\n" );
-				return -EPARMNOSUPPORT;
-			}
-			if ( duration < 10 )
-				duration = 10;
-			break;
-
-		case PWM_CLK_NEW_MODE_BLOCK:
-		case PWM_CLK_NEW_MODE_BLOCK_DIV_BY_1625:
-			break;
-		default:
-			PWMDBG("invalid clock source\n");
-			return -EPARMNOSUPPORT;
-	}
-
-	if ( duty > 100 )
-		duty = 100;
-
-	if ( duty > 50 ) {
-		data0 = data_AllH;
-		data1 = data_AllH >> ((PWM_NEW_MODE_DUTY_TOTAL_BITS * (100 - duty ))/100 );
-	} else {
-		data0 = data_AllH >> ((PWM_NEW_MODE_DUTY_TOTAL_BITS * (50 - duty))/100);
-		PWMDBG("DATA0 :0x%x\n",data0);
-		data1 = 0;
-	}
-
-	mt_pwm_power_on(conf->pwm_no);
-	mt_set_pwm_con_guardval(conf->pwm_no, GUARD_TRUE);
-	mt_set_intr_disable(conf->pwm_no * 2);
-	mt_set_intr_disable(conf->pwm_no * 2 + 1);
-
-	switch ( conf->clk_src ) {
-		case PWM_CLK_OLD_MODE_32K:
-			mt_set_pwm_con_oldmode(conf->pwm_no, OLDMODE_ENABLE);
-			mt_set_pwm_clk ( conf->pwm_no, CLK_BLOCK_BY_1625_OR_32K, conf->clk_div);
-			break;
-
-		case PWM_CLK_OLD_MODE_BLOCK:
-			mt_set_pwm_con_oldmode (conf->pwm_no, OLDMODE_ENABLE );
-			mt_set_pwm_clk ( conf->pwm_no, CLK_BLOCK, conf->clk_div );
-			break;
-
-		case PWM_CLK_NEW_MODE_BLOCK:
-			mt_set_pwm_con_oldmode (conf->pwm_no, OLDMODE_DISABLE );
-			mt_set_pwm_clk ( conf->pwm_no, CLK_BLOCK , conf->clk_div );
-			mt_set_pwm_con_datasrc( conf->pwm_no, FIFO);
-			mt_set_pwm_con_stpbit ( conf->pwm_no, 0x3f, FIFO );
-			break;
-
-		case PWM_CLK_NEW_MODE_BLOCK_DIV_BY_1625:
-			mt_set_pwm_con_oldmode (conf->pwm_no,  OLDMODE_DISABLE );
-			mt_set_pwm_clk ( conf->pwm_no, CLK_BLOCK_BY_1625_OR_32K, conf->clk_div );
-			mt_set_pwm_con_datasrc( conf->pwm_no, FIFO);
-			mt_set_pwm_con_stpbit ( conf->pwm_no, 0x3f, FIFO );
-			break;
-
-		default:
-			break;
-	}
-	mt_set_pwm_HiDur ( conf->pwm_no, duration );
-	mt_set_pwm_LowDur (conf->pwm_no, duration );
-	mt_set_pwm_GuardDur (conf->pwm_no, 0 );
-	mt_set_pwm_buf0_addr (conf->pwm_no, 0 );
-	mt_set_pwm_buf0_size( conf->pwm_no, 0 );
-	mt_set_pwm_buf1_addr (conf->pwm_no, 0 );
-	mt_set_pwm_buf1_size (conf->pwm_no, 0 );
-	mt_set_pwm_send_data0 (conf->pwm_no, data0 );
-	mt_set_pwm_send_data1 (conf->pwm_no, data1 );
-	mt_set_pwm_wave_num (conf->pwm_no, 0 );
-
-//	if ( conf->pwm_no <= PWM2)
-	//{
-	mt_set_pwm_data_width (conf->pwm_no, duration );
-	mt_set_pwm_thresh ( conf->pwm_no, (( duration * conf->duty)/100));
-//		mt_set_pwm_valid (conf->pwm_no, BUF0_EN_VALID );
-//		mt_set_pwm_valid ( conf->pwm_no, BUF1_EN_VALID );
-	//}
-
-	mt_set_pwm_enable ( conf->pwm_no );
-	PWMDBG("mt_set_pwm_enable\n");
-
-	return RSUCCESS;
-}
-
-/*****************************************************
- * Clear intr ack register
- * pwm_no: PWM1~PWM3 (0~2)
- * pwm_intr_ack_bit
- ******************************************************/
-S32 mt_clr_intr_ack ( U32 pwm_intr_ack_bit )
-{
-	if ( pwm_intr_ack_bit >= PWM_INT_ACK_BITS_MAX ) {
-		PWMDBG ( "ack bit excesses PWM_INT_ACK_BITS_MAX\n" );
-		return -EEXCESSBITS;
-	}
-
-	DRV_ClrReg32 ( PWM_INT_ACK, 1 << pwm_intr_ack_bit );
 
 	return RSUCCESS;
 }
@@ -1268,17 +809,4 @@ S32 pwm_set_spec_config(struct pwm_spec_config *conf)
 	PWMDBG("mt_set_pwm_enable\n");
 
 	return RSUCCESS;
-}
-
-void pwm_init()
-{
-	dprintf(CRITICAL, "lk pwm init\n");
-//	dprintf(CRITICAL, "pwm clock : 0x%x\n", INREG32(PWM_CLOCK_STA));
-	/*
-	mt_pwm_power_on(PWM1);
-	mt_pwm_power_on(PWM2);
-	mt_pwm_power_on(PWM3);
-	*/
-	//  mt65xx_irq_set_sens(MT6575_PWM_IRQ_ID, MT65xx_EDGE_SENSITIVE);
-	//  mt65xx_irq_set_polarity(MT6575_PWM_IRQ_ID, MT65xx_POLARITY_LOW);
 }

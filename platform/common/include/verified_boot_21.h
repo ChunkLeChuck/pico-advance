@@ -41,8 +41,4 @@
 #include <lock_state.h>
 #include <platform/sec_policy.h>
 
-/* the following APIs are for security 2.0+ only */
-int verified_boot_init(char *part_name, char *img_name);
-int verified_boot_flow(char *img_name, uint32_t img_addr, uint32_t img_sz);
-
 #endif /* __VERIFIED_BOOT_21_H__ */

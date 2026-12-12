@@ -576,31 +576,6 @@ char *ddp_get_scenario_name(DDP_SCENARIO_ENUM scenario)
 	}
 }
 
-int ddp_is_scenario_on_primary(DDP_SCENARIO_ENUM scenario)
-{
-	int on_primary = 0;
-	switch (scenario) {
-	case DDP_SCENARIO_PRIMARY_DISP:
-	case DDP_SCENARIO_PRIMARY_RDMA0_COLOR0_DISP:
-	case DDP_SCENARIO_PRIMARY_RDMA0_DISP:
-	case DDP_SCENARIO_PRIMARY_OVL_MEMOUT:
-	case DDP_SCENARIO_PRIMARY_ALL:
-		on_primary = 1;
-		break;
-	case DDP_SCENARIO_SUB_DISP:
-	case DDP_SCENARIO_SUB_RDMA1_DISP:
-	case DDP_SCENARIO_SUB_OVL_MEMOUT:
-	case DDP_SCENARIO_SUB_ALL:
-		on_primary = 0;
-		break;
-	default:
-		DDPMSG("invalid scenario id=%d\n", scenario);
-	}
-
-	return on_primary;
-
-}
-
 char *ddp_get_mutex_sof_name(unsigned int regval)
 {
 	if (regval == SOF_VAL_MUTEX0_SOF_SINGLE_MODE)
@@ -1137,83 +1112,6 @@ int *ddp_get_scenario_list(DDP_SCENARIO_ENUM ddp_scenario)
 	return module_list_scenario[ddp_scenario];
 }
 
-int ddp_is_module_in_scenario(DDP_SCENARIO_ENUM ddp_scenario, DISP_MODULE_ENUM module)
-{
-	int i = 0;
-
-	for (i = 0; i < DDP_ENING_NUM; i++) {
-		if (module_list_scenario[ddp_scenario][i] == (int)module)
-			return 1;
-
-	}
-	return 0;
-}
-
-int ddp_insert_module(DDP_SCENARIO_ENUM ddp_scenario, DISP_MODULE_ENUM place,
-		      DISP_MODULE_ENUM module)
-{
-	int i = DDP_ENING_NUM - 1;
-	int idx = ddp_find_module_index(ddp_scenario, place);
-
-	if (idx < 0) {
-		DDPERR("error: ddp_insert_module , place=%s is not in scenario %s!\n",
-		       ddp_get_module_name(place), ddp_get_scenario_name(ddp_scenario));
-		return -1;
-	}
-
-	for (i = 0; i < DDP_ENING_NUM; i++) {
-		if (module_list_scenario[ddp_scenario][i] == (int)module) {
-			DDPERR("error: ddp_insert_module , module=%s is already in scenario %s!\n",
-			       ddp_get_module_name(module), ddp_get_scenario_name(ddp_scenario));
-			return -1;
-		}
-	}
-
-	/* should have empty room for insert */
-	ASSERT(module_list_scenario[ddp_scenario][DDP_ENING_NUM - 1] == -1);
-
-	for (i = DDP_ENING_NUM - 2; i >= idx; i--)
-		module_list_scenario[ddp_scenario][i + 1] = module_list_scenario[ddp_scenario][i];
-	module_list_scenario[ddp_scenario][idx] = module;
-
-	{
-		int *modules = ddp_get_scenario_list(ddp_scenario);
-		int module_num = ddp_get_module_num(ddp_scenario);
-
-		DDPMSG("after insert module, module list is:\n");
-		for (i = 0; i < module_num; i++)
-			DDPMSG("%s-", ddp_get_module_name(modules[i]));
-	}
-
-	return 0;
-}
-
-int ddp_remove_module(DDP_SCENARIO_ENUM ddp_scenario, DISP_MODULE_ENUM module)
-{
-	int i = 0;
-	int idx = ddp_find_module_index(ddp_scenario, module);
-
-	if (idx < 0) {
-		DDPERR("ddp_remove_module, can not find module %s in scenario %s\n",
-		       ddp_get_module_name(module), ddp_get_scenario_name(ddp_scenario));
-		return -1;
-	}
-
-	for (i = idx; i < DDP_ENING_NUM - 1; i++)
-		module_list_scenario[ddp_scenario][i] = module_list_scenario[ddp_scenario][i + 1];
-	module_list_scenario[ddp_scenario][DDP_ENING_NUM - 1] = -1;
-
-	{
-		int *modules = ddp_get_scenario_list(ddp_scenario);
-		int module_num = ddp_get_module_num(ddp_scenario);
-
-		DDPMSG("after remove module, module list is:\n");
-		for (i = 0; i < module_num; i++)
-			DDPMSG("%s-", ddp_get_module_name(modules[i]));
-	}
-	return 0;
-}
-
 void ddp_connect_path(DDP_SCENARIO_ENUM scenario, void *handle)
 {
 	DDPDBG("path connect on scenario %s\n", ddp_get_scenario_name(scenario));
@@ -1279,93 +1177,12 @@ int ddp_mutex_set(int mutex_id, DDP_SCENARIO_ENUM scenario, DDP_MODE mode, void 
 	return 0;
 }
 
-int ddp_mutex_Interrupt_enable(int mutex_id, void *handle)
-{
-
-	DDPDBG("mutex %d interrupt enable\n", mutex_id);
-	DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_INTEN, 0x1 << mutex_id, 0x1 << mutex_id);
-	DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_INTEN, 1 << (mutex_id + DISP_MUTEX_TOTAL),
-		      0x1 << (mutex_id + DISP_MUTEX_TOTAL));
-	return 0;
-}
-
-int ddp_mutex_Interrupt_disable(int mutex_id, void *handle)
-{
-	DDPDBG("mutex %d interrupt disenable\n", mutex_id);
-	DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_INTEN, 0, 0x1 << mutex_id);
-	DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_INTEN, 0, 0x1 << (mutex_id + DISP_MUTEX_TOTAL));
-	return 0;
-}
-
 int ddp_mutex_reset(int mutex_id, void *handle)
 {
 	DDPDBG("mutex %d reset\n", mutex_id);
 	DISP_REG_SET(handle, DISP_REG_CONFIG_MUTEX_RST(mutex_id), 1);
 	DISP_REG_SET(handle, DISP_REG_CONFIG_MUTEX_RST(mutex_id), 0);
 
-	return 0;
-}
-
-int ddp_is_moudule_in_mutex(int mutex_id, DISP_MODULE_ENUM module)
-{
-	int ret = 0;
-	uint32_t real_value = 0;
-
-	if (mutex_id < DISP_MUTEX_DDP_FIRST || mutex_id > DISP_MUTEX_DDP_LAST) {
-		DDPDUMP("error:check_moudule_in_mute fail:exceed mutex max (0 ~ %d)\n",
-			DISP_MUTEX_DDP_LAST);
-		return ret;
-	}
-
-	if (module_mutex_map[module].mod_num == 0) {
-		real_value = DISP_REG_GET(DISP_REG_CONFIG_MUTEX_MOD0(mutex_id));
-	} else if (module_mutex_map[module].mod_num == 1) {
-		real_value = DISP_REG_GET(DISP_REG_CONFIG_MUTEX_MOD1(mutex_id));
-	}
-
-	if (1 == ((real_value >> module_mutex_map[module].bit) & 0x01))
-		ret = 1;
-
-	return ret;
-}
-
-
-int ddp_mutex_add_module(int mutex_id, DISP_MODULE_ENUM module, void *handle)
-{
-	int value = 0;
-
-	if (module < DISP_MODULE_UNKNOWN) {
-		if (module_mutex_map[module].bit != -1) {
-			DDPDBG("module %s added to mutex %d\n", ddp_get_module_name(module),
-			       mutex_id);
-			value |= (1 << module_mutex_map[module].bit);
-			if (module_mutex_map[module].mod_num == 0) {
-				DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_MOD0(mutex_id), value, value);
-			} else if (module_mutex_map[module].mod_num == 1) {
-				DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_MOD1(mutex_id), value, value);
-			}
-		}
-	}
-	return 0;
-}
-
-int ddp_mutex_remove_module(int mutex_id, DISP_MODULE_ENUM module, void *handle)
-{
-	int value = 0;
-
-	if (module < DISP_MODULE_UNKNOWN) {
-		if (module_mutex_map[module].bit != -1) {
-			DDPDBG("module %s added to mutex %d\n", ddp_get_module_name(module),
-			       mutex_id);
-			value |= (1 << module_mutex_map[module].bit);
-			if (module_mutex_map[module].mod_num == 0) {
-				DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_MOD0(mutex_id), 0, value);
-			} else if (module_mutex_map[module].mod_num == 1) {
-				DISP_REG_MASK(handle, DISP_REG_CONFIG_MUTEX_MOD1(mutex_id), 0, value);
-			}
-		}
-
-	}
 	return 0;
 }
 
@@ -1385,45 +1202,6 @@ int ddp_mutex_clear(int mutex_id, void *handle)
 int ddp_mutex_enable(int mutex_id, DDP_SCENARIO_ENUM scenario, void *handle)
 {
 	return ddp_mutex_enable_l(mutex_id, handle);
-}
-
-int ddp_mutex_disable(int mutex_id, DDP_SCENARIO_ENUM scenario, void *handle)
-{
-	DDPDBG("mutex %d disable\n", mutex_id);
-	DISP_REG_SET(handle, DISP_REG_CONFIG_MUTEX_EN(mutex_id), 0);
-	return 0;
-}
-int ddp_mutex_get(int mutex_id, DDP_SCENARIO_ENUM scenario, void *handle)
-{
-	DDPDBG("mutex %d get\n", mutex_id);
-	DISP_REG_SET(handle, DISP_REG_CONFIG_MUTEX_GET(mutex_id), 1);
-	return 0;
-}
-
-int ddp_mutex_release(int mutex_id, DDP_SCENARIO_ENUM scenario, void *handle)
-{
-	DDPDBG("mutex %d release\n", mutex_id);
-	DISP_REG_SET(handle, DISP_REG_CONFIG_MUTEX_GET(mutex_id), 0);
-	return 0;
-}
-
-int ddp_mutex_set_sof_wait(int mutex_id, cmdqRecHandle handle, int wait)
-{
-	if (mutex_id < DISP_MUTEX_DDP_FIRST || mutex_id > DISP_MUTEX_DDP_LAST) {
-		DDPERR("exceed mutex max (0 ~ %d)\n", DISP_MUTEX_DDP_LAST);
-		return -1;
-	}
-
-	DISP_REG_SET_FIELD(handle, SOF_FLD_MUTEX0_SOF_WAIT, DISP_REG_CONFIG_MUTEX_SOF(mutex_id), wait);
-	return 0;
-}
-
-int ddp_check_engine_status(int mutexID)
-{
-	/* check engines' clock bit &  enable bit & status bit before unlock mutex */
-	/* should not needed, in comdq do? */
-	int result = 0;
-	return result;
 }
 
 int ddp_path_top_clock_on(void)

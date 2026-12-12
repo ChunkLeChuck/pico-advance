@@ -26,9 +26,6 @@ typedef struct phys_addr {
 	unsigned long long addr;
 } phys_addr_t_addtrans;
 
-extern int virt_to_phys_addr(addr_trans_tbl_t *tbl, virt_addr_t_addtrans *virt, phys_addr_t_addtrans *phys);
-extern int phys_to_virt_addr(addr_trans_tbl_t *tbl, phys_addr_t_addtrans *phys, virt_addr_t_addtrans *virt);
-
 #ifdef __cplusplus
 }
 #endif

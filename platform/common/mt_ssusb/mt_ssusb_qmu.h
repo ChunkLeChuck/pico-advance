@@ -41,11 +41,7 @@ struct qmu_done_isr_data {
 
 //EXTERN void usb_initialize_qmu(void);
 void usb_initialize_qmu(void);
-//EXTERN void txstate_qmu(struct musb *musb, struct musb_request *req);
-//EXTERN void txstate_qmu(struct urb *req);
-void txstate_qmu(struct urb *req);
 
-void qmu_exception_interrupt(void *base, u32 qmuval);
 void qmu_done_interrupt(u32 qmu_val);
 
 void qmu_handler(u32 qmu_val);

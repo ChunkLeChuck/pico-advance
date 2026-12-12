@@ -1093,38 +1093,6 @@ static int kedump_avail(void)
 	return 0;
 }
 
-int kedump_get_data_info(int index, char **name, u32 *offset, u32 *size)
-{
-	struct ipanic_header iheader;
-	struct ipanic_data_header *pdata;
-
-	if (kedump_dev_open() != 0)
-		return -1;
-	dev.dev->read(dev.dev, dev.ptn, (unsigned char *)&iheader, sizeof(struct ipanic_header), dev.part_id);
-	if (iheader.magic != AEE_IPANIC_MAGIC || iheader.version < AEE_IPANIC_PHDR_VERSION)
-		return -2;
-
-	if (index < 0 || index >= IPANIC_NR_SECTIONS) {
-		LOG("kedump: invalid index number:%d\n", index);
-		return -3;
-	}
-
-	if (name == NULL || offset == NULL || size == NULL) {
-		LOG("kedump: invalid argument number:%d\n", index);
-		return -4;
-	}
-
-	pdata = &iheader.data_hdr[index];
-	if (pdata->valid == 0)
-		return -5;
-
-	*name = (char *)pdata->name;
-	*offset = pdata->offset;
-	*size = pdata->used;
-
-	return 0;
-}
-
 static int kedump_done(void)
 {
 	void *flag = (void *)(KE_RESERVED_MEM_ADDR);

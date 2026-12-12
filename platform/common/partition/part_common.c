@@ -270,53 +270,6 @@ u8* partition_get_uuid_by_name(const char *part_name)
 	return g_partition_all[index].info->uuid;
 }
 
-int partition_get_active_bit_by_name(const char *part_name)
-{
-	int index;
-
-	index = partition_get_index_by_name(part_name);
-	if (index == -1)
-		return -1;
-	return (g_partition_all[index].part_attr & PART_ATTR_LEGACY_BIOS_BOOTABLE);
-}
-
-int partition_support_erase(const char *part_name)
-{
-	int index;
-	index = partition_get_index_by_name(part_name);
-	if (index < 0 || index >= PART_MAX_COUNT)
-		return PART_NOT_EXIST;
-	if (!g_partition_all[index].nr_sects)
-		return -1;
-
-	if (!g_partition_all[index].info)
-		return -1;
-
-	index = partition_map_search((const char*)g_partition_all[index].info->name);
-	if (index < 0)
-		return -1;
-	return g_part_name_map[index].is_support_erase;
-}
-
-int partition_support_flash(const char *part_name)
-{
-	int index;
-	index = partition_get_index_by_name(part_name);
-	if (index < 0 || index >= PART_MAX_COUNT)
-		return PART_NOT_EXIST;
-
-	if (!g_partition_all[index].nr_sects)
-		return -1;
-
-	if (!g_partition_all[index].info)
-		return -1;
-
-	index = partition_map_search((const char*)g_partition_all[index].info->name);
-	if (index < 0)
-		return -1;
-	return g_part_name_map[index].is_support_dl;
-}
-
 int gpt_partition_table_update(const char *arg, void *data, unsigned sz)
 {
 	int err;
@@ -332,14 +285,6 @@ int gpt_partition_table_update(const char *arg, void *data, unsigned sz)
 		return err;
 	}
 
-	return 0;
-}
-
-/**/
-/*fastboot*/
-/**/
-unsigned int write_partition(unsigned size, unsigned char *partition)
-{
 	return 0;
 }
 
@@ -534,17 +479,6 @@ u64 partition_get_offset_by_name(const char *part_name)
 }
 
 
-char* partition_get_real_name(const char *part_name)
-{
-	int index;
-	char *p_name = NULL;
-	index = partition_get_index_by_name(part_name);
-	if (index == -1)
-		return NULL;
-	partition_get_name(index, &p_name);
-	return p_name;
-}
-
 int partition_exists(const char *part_name)
 {
 	if (partition_get_index_by_name(part_name) == -1)
@@ -559,13 +493,5 @@ int partition_get_region_by_name(const char *part_name)
 
 	index = partition_get_index_by_name(part_name);
 	return partition_get_region(index);
-}
-
-int partition_get_type_by_name(const char *part_name, char **p_type)
-{
-	int index;
-
-	index = partition_get_index_by_name(part_name);
-	return partition_get_type(index, p_type);
 }
 

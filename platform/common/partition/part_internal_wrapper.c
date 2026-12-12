@@ -35,27 +35,3 @@
 #include <debug.h>
 #include <part_interface.h>
 
-
-/* name: should be translated to official name first in security library */
-int partition_get_index_wrapper(char *name)
-{
-	return partition_get_index_by_name(name);
-}
-
-char* part_get_r_name_wrapper(char *name)
-{
-	return partition_get_real_name(name);
-}
-
-/* please give fb_name here */
-u64 part_get_offset_wrapper(char *name)
-{
-	return partition_get_offset_by_name(name);
-}
-
-/* please give fb_name here */
-u64 part_get_size_wrapper(char *name)
-{
-	return partition_get_size_by_name(name);
-}
-

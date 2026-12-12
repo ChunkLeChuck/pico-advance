@@ -54,11 +54,7 @@ typedef struct {
 
 const LOGO_CUST_IF *LOGO_GetCustomIF(void);
 
-void mt_disp_enter_charging_state(void);
-void mt_disp_show_battery_full(void);
-void mt_disp_show_battery_capacity(UINT32 capacity);
 void mt_disp_show_boot_logo(void);
-void mt_disp_show_low_battery(void);
 
 
 #ifdef __cplusplus

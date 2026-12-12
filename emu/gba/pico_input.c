@@ -143,8 +143,6 @@ unsigned int pico_input_raw(void)
 	return m;
 }
 
-int pico_input_buttons(void) { return NLINES; }
-
 const char *pico_input_button_name(int b, char *buf)
 {
 	/* the caps as printed on the console (A, L1, START...); the d-pad's directions and Menu in the
@@ -572,7 +570,6 @@ unsigned int pico_input_gba_keys(void)
 	if (p & (1u << PJ_L)) k |= 0x200u;
 	return k;
 }
-unsigned int pico_input_gb_keys(void) { return pico_input_gba_keys() & 0xFFu; }
 
 void pico_input_hold_back(void)
 {
@@ -586,15 +583,6 @@ int pico_input_taken(int b)
 	unsigned int bit = 1u << b;
 	for (i = 0; i < S.nj; i++)
 		if ((S.map[i] & bit) && !(S.job[i].def != NB && S.job[i].def == b)) return 1;
-	return 0;
-}
-
-/* a key of the keypad (mtk_detect_key's code) is given a job: the volume keys leave it alone */
-int pico_input_key_taken(int code)
-{
-	int i;
-	for (i = 0; i < NLINES; i++)
-		if (k_lines[i].kind == LN_KEY && k_lines[i].n == code) return pico_input_taken(i);
 	return 0;
 }
 

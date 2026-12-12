@@ -1195,7 +1195,6 @@ static void gm_peers(void)
 	if (G.sel >= s_npeer) G.sel = s_npeer ? s_npeer - 1 : 0;
 }
 
-int lui_game_page(void) { return G.system >= 0; }
 void lui_game_page_open(void) { if (G.state != GS_FINDING) G.sel = 0; }
 int lui_game_rows(void) { gm_layout(); return gm_nrows; }
 const char *lui_game_row_title(int i)

@@ -43,8 +43,6 @@ struct mtk_irq_mask {
 	unsigned int footer;   /* for error checking */
 };
 
-int mt_irq_mask_all(struct mtk_irq_mask *mask); //(This is ONLY used for the sleep driver)
-int mt_irq_mask_restore(struct mtk_irq_mask *mask); //(This is ONLY used for the sleep driver)
 void mt_irq_set_sens(unsigned int irq, unsigned int sens);
 void mt_irq_set_polarity(unsigned int irq, unsigned int polarity);
 void mt_irq_mask(unsigned int irq);

@@ -76,9 +76,6 @@ int     ufs_aio_otp_unlock(struct ufs_hba * hba, u64 otp_start_addr);
 #endif
 #if defined(MTK_UFS_DRV_LK)
 int     ufs_aio_otp_lock_req(char *otp_part_name);
-int     ufs_aio_otp_read(u32 current_user_id, off_t offset, u8* data, size_t size);
-int     ufs_aio_otp_write(u32 current_user_id, off_t offset, u8* data, size_t size);
-int     ufs_aio_otp_lock(void);
 #endif
 void    ufs_aio_scsi_cmd_inquiry(struct ufs_aio_scsi_cmd * cmd, u32 tag, u32 lun, unsigned long * buf);
 void    ufs_aio_scsi_cmd_read_capacity(struct ufs_aio_scsi_cmd * cmd, u32 tag, u32 lun, unsigned long * buf);

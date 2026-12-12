@@ -44,33 +44,6 @@
 #include <libfdt.h>
 #include <lk_builtin_dtb.h>
 
-int lcm_util_get_i2c_lcd_bias(int *id, int *addr)
-{
-	int offset;
-	unsigned int *data = NULL;
-	int len = 0;
-
-	offset = fdt_node_offset_by_compatible(get_lk_overlayed_dtb(), -1, "mediatek,i2c_lcd_bias");
-	if (offset < 0) {
-		dprintf(0, "get fdt i2c_lcd_bias node fail\n");
-		return -1;
-	}
-	data = (unsigned int*)fdt_getprop(get_lk_overlayed_dtb(), offset, "reg", &len);
-	if (!data || !len) {
-		dprintf(0, "get i2c_lcd_bias reg fail\n");
-		return -1;
-	}
-	*addr = fdt32_to_cpu(*(unsigned int *)data);
-	offset = fdt_parent_offset(get_lk_overlayed_dtb(), offset);
-	data = (unsigned int*)fdt_getprop(get_lk_overlayed_dtb(), offset, "id", &len);
-	if (!data || !len) {
-		dprintf(0, "get i2c_lcd_bias id fail\n");
-		return -1;
-	}
-	*id = fdt32_to_cpu(*(unsigned int *)data);
-	return 0;
-}
-
 int lcm_util_get_pin(char *pin_name)
 {
 	int offset, idx, phandle;

@@ -187,16 +187,6 @@ thread_t *thread_create(const char *name, thread_start_routine entry, void *arg,
 	return thread_create_common(name, entry, arg, priority, NULL, stack_size);
 }
 
-/* GammaOS Pico: a thread on a stack the caller provides (memory outside the heap, which is only
- * what the LK image leaves below its end of RAM); the stack is never freed here */
-thread_t *thread_create_on_stack(const char *name, thread_start_routine entry, void *arg, int priority,
-				 void *stack, size_t stack_size)
-{
-	if (!stack)
-		return NULL;
-	return thread_create_common(name, entry, arg, priority, stack, stack_size);
-}
-
 /**
  * @brief  Make a suspended thread executable.
  *
@@ -608,38 +598,6 @@ void thread_become_idle(void)
 	thread_set_priority(IDLE_PRIORITY);
 	thread_yield();
 	idle_thread_routine();
-}
-
-/**
- * @brief  Dump debugging info about the specified thread.
- */
-void dump_thread(thread_t *t)
-{
-	dprintf(INFO, "dump_thread: t %p (%s)\n", t, t->name);
-	dprintf(INFO, "\tstate %d, priority %d, remaining quantum %d, critical section %d\n", t->state, t->priority, t->remaining_quantum, t->saved_critical_section_count);
-	dprintf(INFO, "\tstack %p, stack_size %zd\n", t->stack, t->stack_size);
-	dprintf(INFO, "\tentry %p, arg %p\n", t->entry, t->arg);
-	dprintf(INFO, "\twait queue %p, wait queue ret %d\n", t->blocking_wait_queue, t->wait_queue_block_ret);
-	dprintf(INFO, "\ttls:");
-	int i;
-	for (i=0; i < MAX_TLS_ENTRY; i++) {
-		dprintf(INFO, " 0x%x", t->tls[i]);
-	}
-	dprintf(INFO, "\n");
-}
-
-/**
- * @brief  Dump debugging info about all threads
- */
-void dump_all_threads(void)
-{
-	thread_t *t;
-
-	enter_critical_section();
-	list_for_every_entry(&thread_list, t, thread_t, thread_list_node) {
-		dump_thread(t);
-	}
-	exit_critical_section();
 }
 
 /*

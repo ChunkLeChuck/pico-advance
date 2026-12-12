@@ -37,22 +37,10 @@
 #include <part_internal_wrapper.h>
 #include <verified_boot_common.h>
 
-extern BOOTMODE g_boot_mode;
-
 struct vb_part_name_map vb_part_name_map_table[MAP_VB_PART_NUM] = {
 	{"boot",     "/boot"},
 	{"recovery", "/recovery"}
 };
-
-u64 sec_dev_part_get_offset_wrapper(char *name)
-{
-	return part_get_offset_wrapper(name);
-}
-
-char* sec_dev_get_part_r_name_wrapper(char *name)
-{
-	return part_get_r_name_wrapper(name);
-}
 
 /* dummy parameter is for prameter alignment */
 int sec_dev_read_wrapper(char *part_name, u64 offset, u8* data, u32 size)
@@ -70,14 +58,5 @@ int sec_dev_write_wrapper(char *part_name, u64 offset, u8* data, u32 size)
 	if (ret < 0)
 		return ret;
 	return B_OK;
-}
-
-BOOL is_recovery_mode(void)
-{
-	if (g_boot_mode == RECOVERY_BOOT) {
-		return TRUE;
-	} else {
-		return FALSE;
-	}
 }
 

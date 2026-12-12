@@ -652,7 +652,6 @@ extern int          ufs_aio_pio_dme_peer_get(struct ufs_hba *hba, u32 attr_sel, 
 extern int          ufs_aio_dma_dme_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val);
 extern int          ufs_aio_pio_dme_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val);
 
-extern int          ufs_aio_dma_dme_peer_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val);
 extern int          ufs_aio_pio_dme_peer_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val);
 
 extern int          ufs_aio_dma_query_attr(struct ufs_hba *hba, enum query_opcode opcode, enum attr_idn idn, u8 index, u8 selector, u32 *attr_val);

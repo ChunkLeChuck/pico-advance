@@ -38,36 +38,3 @@
 #include <pal_log.h>
 #include <pal_mutex.h>
 
-uint32_t pal_mutex_create(mutex_t *mutex)
-{
-	/* dummy implementation for now */
-	PAL_UNUSED_PARAM(mutex);
-
-	return 0;
-}
-
-uint32_t pal_mutex_destroy(mutex_t *mutex)
-{
-	/* dummy implementation for now */
-	PAL_UNUSED_PARAM(mutex);
-
-	return 0;
-}
-
-uint32_t pal_mutex_lock(mutex_t *mutex, uint32_t timeout)
-{
-	/* dummy implementation for now */
-	PAL_UNUSED_PARAM(mutex);
-	PAL_UNUSED_PARAM(timeout);
-
-	return 0;
-}
-
-uint32_t pal_mutex_unlock(mutex_t *mutex)
-{
-	/* dummy implementation for now */
-	PAL_UNUSED_PARAM(mutex);
-
-	return 0;
-}
-

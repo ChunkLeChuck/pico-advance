@@ -239,7 +239,6 @@ void mrdump_memlist_free_cmm(struct kzip_addlist *memlist);
 
 struct mrdump_dev *mrdump_dev_blkpart(const char *partname);
 void mrdump_partition_resize(void);
-void mrdump_read_expdb(void *data, int len, u64 offset_src);
 
 extern u64 physical_memory_size(void);
 extern void mtk_wdt_disable(void);

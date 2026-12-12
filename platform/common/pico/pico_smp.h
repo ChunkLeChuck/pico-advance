@@ -37,12 +37,6 @@ void pico_smp_register_cmds(void);
  * When false, pico_smp_core_up() will not attempt a power-on (it would hang). */
 int pico_smp_available(void);
 
-/* Power core `n` (1..7) and start it at the given AArch64 entry, handing it the
- * shared-block and page-table physical bases through the SRAM parameter page.
- * Returns 0 on PSCI success. Safe to call on stock firmware: returns non-zero
- * without touching the core when pico_smp_available() is false. */
-int pico_smp_core_up(unsigned n, unsigned entry_pa, unsigned shared_pa, unsigned pt_pa);
-
 /* Ask all running workers to stop (they self power-off via PSCI CPU_OFF) and
  * wait until the power-status siblings clear. */
 void pico_smp_stop_all(void);

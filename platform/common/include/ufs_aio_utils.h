@@ -265,7 +265,6 @@ void ufs_mtk_dump_asc_ascq(struct ufs_hba *hba, u8 asc, u8 ascq);
 #define le32_to_cpu(x)  ((u32)(x))
 #endif
 
-int utf16s_to_utf8s(const wchar_t *pwcs, int inlen, enum utf16_endian endian, u8 *s, int maxout);
 int ufs_util_sanitize_inquiry_string(unsigned char *s, int len);
 void itoa(char **buf, int i, int base);
 

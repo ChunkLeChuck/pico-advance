@@ -41,7 +41,6 @@
 /******************************************************************************
 ******************************************************************************/
 void fpga_copy_boot_argument(BOOT_ARGUMENT *boot_arg);
-void fpga_print_boot_argument(void);
 void fpga_set_boot_argument(BOOT_ARGUMENT *pba);
 
 #endif  // _FPGA_BOOT_ARGUMENT_H_

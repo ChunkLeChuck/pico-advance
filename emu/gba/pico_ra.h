@@ -58,10 +58,6 @@ void pico_ra_state_loaded(void);
  * beside it, and brought back with it (counts start again when there is none) */
 void pico_ra_state_saved(fat_vol *v, const char *dir, const char *rom, const char *state_ext);
 void pico_ra_state_loaded_from(fat_vol *v, const char *dir, const char *rom, const char *state_ext);
-/* a save state: rcheevos' progress, kept beside it (size 0: none) */
-unsigned pico_ra_progress_size(void);
-int  pico_ra_progress_save(void *buf, unsigned cap);
-void pico_ra_progress_load(const void *buf, unsigned len);
 
 /* the card to draw over the game now: 1 there is one */
 enum { PICO_RA_CARD_UNLOCK, PICO_RA_CARD_MASTERED, PICO_RA_CARD_GAME, PICO_RA_CARD_PROGRESS, PICO_RA_CARD_NOTE,
@@ -124,7 +120,5 @@ struct pico_ra_detail {
 	long long when;			/* its unlock, seconds since 1970 (0 none) */
 };
 int  pico_ra_detail(int i, struct pico_ra_detail *d);
-int  pico_ra_item(int i, unsigned *id, char *title, unsigned tcap, char *line, unsigned lcap, int *unlocked, unsigned *points);
-void pico_ra_game_summary(char *line, unsigned cap);
 
 #endif

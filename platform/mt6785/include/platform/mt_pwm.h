@@ -262,7 +262,5 @@ struct pwm_spec_config {
 	} pwm_mode;
 };
 
-S32 pwm_set_easy_config ( struct pwm_easy_config *);
 S32 pwm_set_spec_config(struct pwm_spec_config *);
-extern void pwm_init();
 void mt_pwm_disable(U32 pwm_no, BOOL pmic_pad);

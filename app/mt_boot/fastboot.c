@@ -232,51 +232,6 @@ oops:
 	return -1;
 }
 
-int usb_read_with_timeout(void *_buf, unsigned len, time_t timeout)
-{
-	int r;
-	unsigned xfer;
-	unsigned char *buf = _buf;
-	int count = 0;
-	status_t ret = NO_ERROR;
-
-	if (fastboot_state == STATE_ERROR)
-		goto oops;
-
-	while (len > 0) {
-		xfer = (len > MAX_USBFS_BULK_SIZE) ? MAX_USBFS_BULK_SIZE : len;
-		req->buf = buf;
-		req->length = xfer;
-		req->complete = req_complete;
-		r = udc_request_queue(out, req);
-		if (r < 0) {
-			dprintf(INFO, "usb_read() queue failed\n");
-			goto oops;
-		}
-		ret = event_wait_timeout(&txn_done, timeout);
-		if (ret != NO_ERROR) {
-			goto oops;
-		}
-		if (txn_status < 0) {
-			dprintf(INFO, "usb_read() transaction failed\n");
-			goto oops;
-		}
-
-		count += req->length;
-		buf += req->length;
-		len -= req->length;
-
-		/* short transfer? */
-		if (req->length != xfer) break;
-	}
-
-	return count;
-
-oops:
-	fastboot_state = STATE_ERROR;
-	return -1;
-}
-
 int usb_write(void *buf, unsigned len)
 {
 	int r;

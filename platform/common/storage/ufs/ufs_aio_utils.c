@@ -134,45 +134,6 @@ void set_bit(int nr, volatile unsigned long *addr)
 }
 #endif
 
-static inline unsigned long get_utf16(unsigned c, enum utf16_endian endian)
-{
-	switch (endian) {
-		default:
-			return c;
-		case UTF16_LITTLE_ENDIAN:
-			return le16_to_cpu(c);
-		case UTF16_BIG_ENDIAN:
-			return be16_to_cpu(c);
-	}
-}
-
-int utf16s_to_utf8s(const wchar_t *pwcs, int inlen, enum utf16_endian endian, u8 *s, int maxout)
-{
-	u8 *op;
-	unsigned long u;
-
-	op = s;
-
-	while (inlen > 0 && maxout > 0) {
-
-		u = get_utf16(*pwcs, endian);
-
-		if (!u)
-			break;
-
-		pwcs++;
-		inlen--;
-
-		if (u > 0x7f)
-			return 0;   // not support non-ascii code in UFS AIO driver.
-		else {
-			*op++ = (u8) u;
-			maxout--;
-		}
-	}
-	return op - s;
-}
-
 #if !defined(MTK_UFS_DRV_DA) && !defined(MTK_UFS_DRV_LK)
 unsigned long strlcpy(char *dest, const char *src, unsigned long size)
 {

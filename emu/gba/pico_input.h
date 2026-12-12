@@ -49,8 +49,6 @@ struct igm_core;
 void pico_input_init(void);
 /* the console's buttons held now, a PB_ mask (a test's buttons from oem input ORed in) */
 unsigned int pico_input_raw(void);
-/* how many buttons the board has (PB_EXTRA + its spare lines) */
-int pico_input_buttons(void);
 /* a button's name: "A", "L2", "Menu", the spare ones "Button 1".. (buf holds 24) */
 const char *pico_input_button_name(int b, char *buf);
 
@@ -68,8 +66,6 @@ void pico_input_netplay(int on);
 unsigned int pico_input_pad(void);
 /* the same in the GBA's key bits (A 1, B 2, Select 4, Start 8, Right, Left, Up, Down, R 0x100, L 0x200) */
 unsigned int pico_input_gba_keys(void);
-/* the same in gambatte's (A 1, B 2, Select 4, Start 8, Right 0x10, Left 0x20, Up 0x40, Down 0x80) */
-unsigned int pico_input_gb_keys(void);
 /* the D-pad four ways only (a game's own choice, the in-game menu's D-pad row): of two directions
  * held, the one held first plays, and when it is let go the other; two pressed at once, the
  * sideways one. Off at every game's start and end */
@@ -84,7 +80,6 @@ void pico_input_hold_back(void);
 int  pico_input_hot_down(int hk);
 /* the button is given a job it did not have (the volume keys then leave the volume alone) */
 int  pico_input_taken(int b);
-int  pico_input_key_taken(int code);           /* the same for a keypad key, by its code */
 
 /* the Controls page (IGM_CTL): its rows, like the Cheats page's */
 int  pico_input_page(void);                    /* a game is running: the page is offered */

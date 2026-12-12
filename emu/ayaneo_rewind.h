@@ -21,14 +21,11 @@
 /* size + validation (also used by the oem rewindtest / oem rewindring selftests) */
 unsigned int   ayaneo_rewind_map(void);       /* map the region once; returns bytes (0 = unavailable) */
 unsigned int   ayaneo_rewind_phys(void);
-unsigned char *ayaneo_rewind_base(void);
-unsigned int   ayaneo_rewind_region(void);
 
 /* ring lifecycle */
 unsigned int ayaneo_rewind_reset(unsigned int max_payload);  /* (re)size + clear; returns slot count */
 int          ayaneo_rewind_ready(void);
 int          ayaneo_rewind_active(void);      /* currently rewinding */
-unsigned int ayaneo_rewind_slots(void);
 unsigned int ayaneo_rewind_count(void);       /* valid stored states */
 
 /* capture (forward play) */

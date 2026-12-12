@@ -310,25 +310,6 @@ uint32_t mt_irq_get(void)
 }
 
 #ifdef GIC600
-void mt_irq_set_mask(unsigned int irq)
-{
-	unsigned int value;
-
-	if (irq < GIC_PRIVATE_SIGNALS)
-		return;
-
-	/* set mask */
-	value = 1;
-	/* select spi id */
-	value |= ((irq - GIC_PRIVATE_SIGNALS) << 16);
-	/* select mask control */
-	value |= (1 << 30);
-
-	DRV_WriteReg32(INT_CFG_INDIRECT_ACCESS, value);
-
-	dsb();
-}
-
 void mt_irq_set_unmask(unsigned int irq)
 {
 	unsigned int value;
@@ -428,61 +409,6 @@ void mt_irq_ack(unsigned int irq)
 {
 	mt_gic_icc_eoir1_write(irq);
 	dsb();
-}
-
-/*
- * mt_irq_mask_all: mask all IRQ lines. (This is ONLY used for the sleep driver)
- * @mask: pointer to struct mtk_irq_mask for storing the original mask value.
- * Return 0 for success; return negative values for failure.
- */
-int mt_irq_mask_all(struct mtk_irq_mask *mask)
-{
-	unsigned int i;
-
-	if (mask) {
-		for (i = 0; i < IRQ_REGS; i++) {
-			mask->mask[i] = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_ENABLE_SET + i * 4);
-			DRV_WriteReg32(GIC_DIST_BASE + GIC_DIST_ENABLE_CLEAR + i * 4, 0xFFFFFFFF);
-		}
-
-		dsb();
-
-		mask->header = IRQ_MASK_HEADER;
-		mask->footer = IRQ_MASK_FOOTER;
-
-		return 0;
-	} else {
-		return -1;
-	}
-}
-
-/*
- * mt_irq_mask_restore: restore all IRQ lines' masks. (This is ONLY used for the sleep driver)
- * @mask: pointer to struct mtk_irq_mask for storing the original mask value.
- * Return 0 for success; return negative values for failure.
- */
-int mt_irq_mask_restore(struct mtk_irq_mask *mask)
-{
-	unsigned int i;
-
-	if (!mask) {
-		return -1;
-	}
-	if (mask->header != IRQ_MASK_HEADER) {
-		return -1;
-	}
-	if (mask->footer != IRQ_MASK_FOOTER) {
-		return -1;
-	}
-
-	for (i = 0; i < IRQ_REGS; i++) {
-		DRV_WriteReg32(GIC_DIST_BASE + GIC_DIST_ENABLE_SET + i * 4, mask->mask[i]);
-	}
-
-	dsb();
-
-
-	return 0;
 }
 
 void mt_irq_register_dump(void)

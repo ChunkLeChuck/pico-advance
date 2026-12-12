@@ -80,11 +80,6 @@ unsigned long plt_get_cpu_power_status_at_wdt(void)
 	return bitmask;
 }
 
-void reset_snoop_filter_ctrl(void)
-{
-	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_RESET_SNOOP_FILTER_MAGIC, 0, 0, 0);
-}
-
 static void setup_snoop_filter_ram_ctrl(void)
 {
 	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_SETUP_SNOOP_FILTER_MAGIC, 0,	0, 0);
@@ -121,11 +116,6 @@ static bool check_dfd_valid(u32* data)
         }
 
         return dfd_valid;
-}
-
-unsigned int plt_get_dfd_dump_type(void)
-{
-	return DFD_DUMP_TO_DRAM;
 }
 
 static unsigned int save_cpu_bus_data(u64 offset, int *len, CALLBACK dev_write)
@@ -677,16 +667,6 @@ static unsigned int save_mcdi_data(u64 offset, int *len, CALLBACK dev_write)
 	}
 
 	return datasize;
-}
-
-unsigned int plat_is_perisys_timeout(const struct plt_cfg_bus_latch *self)
-{
-	return (readl(PERICFG_BASE + self->perisys_offsets.bus_peri_r1) & 1);
-}
-
-unsigned int plt_infrasys_is_timeout(const struct plt_cfg_bus_latch *self)
-{
-	return (readl(INFRACFG_AO_BASE + self->infrasys_offsets.bus_infra_ctrl) & 1);
 }
 
 void plat_perisys_monitor_init(const struct plt_cfg_bus_latch *self)

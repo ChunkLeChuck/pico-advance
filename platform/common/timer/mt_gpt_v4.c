@@ -280,11 +280,6 @@ ulong get_timer (ulong base)
 	return (MAX_TIMESTAMP_MS - temp);
 }
 
-void set_timer (ulong ticks)
-{
-	timestamp = ticks;
-}
-
 /* delay msec mseconds */
 void mdelay (unsigned long msec)
 {
@@ -297,87 +292,9 @@ void udelay (unsigned long usec)
 	gpt_busy_wait_us(usec);
 }
 
-/*
- * This function is derived from PowerPC code (read timebase as long long).
- * On ARM it just returns the timer value.
- */
-unsigned long long get_ticks(void)
-{
-	return (unsigned long long) get_timer (0);
-}
-
-/*
- * This function is derived from PowerPC code (timebase clock frequency).
- * On ARM it returns the number of timer ticks per second.
- */
-ulong get_tbclk (void)
-{
-	ulong tbclk;
-	tbclk = CFG_HZ;
-	return tbclk;
-}
-
 void mtk_timer_init (void)
 {
 	gpt4_init (TRUE);
 	// init timer system
 	reset_timer ();
-}
-
-/*********************************************************************************************
- * This following is used to wake up system for battery charge in u-boot.
- * Note, the maximux "ms" value of function "gpt_one_shot_irq" is 131071
- *********************************************************************************************/
-#define GPT6_CON        (APXGPT_BASE+0x0060)
-#define GPT6_CLK        (APXGPT_BASE+0x0064)
-#define GPT6_CMP_L      (APXGPT_BASE+0x006C)
-#define GPT6_CMP_H      (APXGPT_BASE+0x007C)
-#define GPT_IRQ_EN      (APXGPT_BASE+0x0000)
-#define GPT_IRQ_ACK     (APXGPT_BASE+0x0008)
-
-#define GPT6_ONE_SHOT_EN    0x0001
-#define GPT6_RTC_CLK        0x0010
-#define GPT6_IRQ_BIT        (1<<5)
-#define GPT6_STOP_CLEAR     (1<<1)
-void gpt_one_shot_irq(unsigned int ms)
-{
-	// Using GPT6 as trigger source
-
-	// 1. Stop and clear GPT
-	DRV_WriteReg32(GPT6_CON, GPT6_STOP_CLEAR);
-
-	// 2. Clear pending irq
-	DRV_WriteReg32(GPT_IRQ_ACK, GPT6_IRQ_BIT);
-
-	// 3. Configure GPT divider to 1 and using 32K clock source
-	DRV_WriteReg32(GPT6_CLK, GPT6_RTC_CLK);
-
-	// 4. Calculate and Set compare value
-	DRV_WriteReg32(GPT6_CMP_L, 32768*ms/1000);
-
-	// 5. Enabel IRQ En
-	DRV_SetReg32(GPT_IRQ_EN, GPT6_IRQ_BIT);
-
-	// 6. Start GPT one-shot
-	DRV_WriteReg32(GPT6_CON, GPT6_ONE_SHOT_EN);
-}
-
-int gpt_irq_init(void)
-{
-	//1. Disable all gpt irq bits
-	DRV_WriteReg32(GPT_IRQ_EN, 0);
-
-	//2. Ack all gpt irq if needed
-	DRV_WriteReg32(GPT_IRQ_ACK, 0x3F);
-
-	//3. Register gpt irq for GIC
-	mt_irq_set_sens(MT_GPT_IRQ_ID, MT65xx_LEVEL_SENSITIVE);
-	mt_irq_set_polarity(MT_GPT_IRQ_ID, MT65xx_POLARITY_LOW);
-
-	return 0;
-}
-
-void gpt_irq_ack()
-{
-	DRV_WriteReg32(GPT_IRQ_ACK, GPT6_IRQ_BIT);
 }

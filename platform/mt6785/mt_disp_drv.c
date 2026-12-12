@@ -516,30 +516,6 @@ UINT32 mt_disp_get_lcd_time(void)
 	return fps;
 }
 
-int mt_disp_config_frame_buffer(void *fdt)
-{
-	extern unsigned int g_fb_base;
-	extern unsigned int g_fb_size;
-	unsigned int fb_base_h =0;
-	unsigned int fb_base_l = g_fb_base & 0xffffffff;
-	int offset;
-	int ret;
-
-	fb_base_h = cpu_to_fdt32(fb_base_h);
-	fb_base_l = cpu_to_fdt32(fb_base_l);
-	g_fb_size = cpu_to_fdt32(g_fb_size);
-	/* placed in the DT chosen node */
-	offset = fdt_path_offset(fdt, "/chosen");
-	if (offset < 0) {
-		return offset;
-	}
-	ret = fdt_setprop(fdt, offset, "atag,videolfb-fb_base_h", &fb_base_h, sizeof(fb_base_h));
-	ret = fdt_setprop(fdt, offset, "atag,videolfb-fb_base_l", &fb_base_l, sizeof(fb_base_l));
-	ret = fdt_setprop(fdt, offset, "atag,videolfb-vramSize", &g_fb_size, sizeof(g_fb_size));
-
-	return ret;
-}
-
 // Attention: this api indicates whether the lcm is connected
 int DISP_IsLcmFound(void)
 {
@@ -549,18 +525,6 @@ int DISP_IsLcmFound(void)
 const char* mt_disp_get_lcm_id(void)
 {
 	return primary_display_get_lcm_name();
-}
-
-
-void disp_get_fb_address(UINT32 *fbVirAddr, UINT32 *fbPhysAddr)
-{
-	*fbVirAddr = (UINT32)fb_addr;
-	*fbPhysAddr = (UINT32)fb_addr;
-}
-
-UINT32 mt_disp_get_redoffset_32bit(void)
-{
-	return redoffset_32bit;
 }
 
 

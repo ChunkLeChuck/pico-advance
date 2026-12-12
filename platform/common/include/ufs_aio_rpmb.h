@@ -150,17 +150,12 @@ struct secure_wp_config_block {
 #define WP_MAX_ENTRY_SIZE         (WP_ENTRY_SIZE * SWPWP_ENTRY_NUM)
 #define WP_CONF_BLOCK_SIZE        (256)
 
-int ufs_rpmb_authen_key_program(const char *authen_key, int *rpmb_result);
 int rpmb_authen_read_counter(u32 host_id, u8 *nonce_buf, u32 nonce_len,
                                     u32 *wr_cnt);
 
 #if defined(MTK_UFS_DRV_LK) || defined(MTK_UFS_DRV_DA)
 int ufs_clr_write_protect(void);
 int ufs_set_write_protect(int dev_num, ufs_logical_unit partition,unsigned long blknr,u32 blkcnt, STORAGE_WP_TYPE type);
-#endif
-#if defined(MTK_UFS_DRV_LK)
-int ufs_rpmb_read_data(u32 addr, u32 *buf, u32 buf_len);
-int ufs_rpmb_write_data(u32 addr, u32 *buf, u32 buf_len);
 #endif
 
 #endif  // __UFS_AIO_RPMB_H

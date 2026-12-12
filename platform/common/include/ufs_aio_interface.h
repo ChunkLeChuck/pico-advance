@@ -50,11 +50,6 @@ int                 ufs_lk_get_active_boot_part(u32 *active_boot_part);
 unsigned long long  ufs_lk_get_device_size(void);
 int                 ufs_lk_erase(int dev_num, u64 start_addr, u64 len,u32 part_id);
 int                 ufs_lk_otp_lock_req(char *otp_part_name);
-int                 ufs_lk_otp_read(u32 current_user_id, off_t offset, u8* data, size_t size);
-int                 ufs_lk_otp_write(u32 current_user_id, off_t offset, u8* data, size_t size);
-/* Notice: ufs_lk_otp_lock() can not be called in normal boot. Suggest call in fastboot mode. */
-int                 ufs_lk_otp_lock(void);
-int                 ufs_get_unique_id(struct ufs_unique_id *id);
 #endif  // MTK_UFS_DRV_LK
 
 #if defined(MTK_UFS_DRV_DA)

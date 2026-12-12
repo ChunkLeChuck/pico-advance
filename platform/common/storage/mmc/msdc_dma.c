@@ -165,16 +165,6 @@ void msdc_queue_bd(struct mmc_host *host, gpd_t *gpd, bd_t *bd)
 	}
 }
 
-/* queue data buf to one gpd */
-void msdc_queue_buf(struct mmc_host *host, gpd_t *gpd, u8 *buf)
-{
-	BUG_ON(gpd->ptr);
-
-	gpd->hwo = 1;
-	gpd->bdp = 0;
-	gpd->ptr = (void*)buf;
-}
-
 /* add gpd link-list to active list */
 void msdc_add_gpd(struct mmc_host *host, gpd_t *gpd, int num)
 {
@@ -520,15 +510,6 @@ int msdc_dma_config(struct mmc_host *host, struct dma_config *cfg)
 	MSG(DMA, "[SD%d] DMA_CFG  = 0x%x\n", host->id, MSDC_READ32(MSDC_DMA_CFG));
 
 	return 0;
-}
-
-void msdc_dma_resume(struct mmc_host *host)
-{
-	u32 base = host->base;
-
-	MSDC_SET_FIELD(MSDC_DMA_CTRL, MSDC_DMA_CTRL_RESUME, 1);
-
-	MSG(DMA, "[SD%d] DMA resume\n", host->id);
 }
 
 void msdc_dma_start(struct mmc_host *host)

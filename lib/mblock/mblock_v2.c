@@ -1305,24 +1305,6 @@ int mblock_sanity_check(void *fdt, mblock_info_t *mblock_info,
 
 }
 
-u64 mblock_get_memory_size(mblock_info_t *mblock_info)
-{
-	u64 total_size = 0;
-	unsigned int i;
-
-	for (i = 0; i < mblock_info->mblock_num; i++) {
-		if (mblock_info->mblock[i].start)
-			total_size += mblock_info->mblock[i].size;
-	}
-
-	for (i = 0; i < mblock_info->reserved_num; i++) {
-		if (mblock_info->reserved[i].start)
-			total_size += mblock_info->reserved[i].size;
-	}
-
-	return total_size;
-}
-
 const reserved_t *mblock_query_reserved
 	(mblock_info_t *mblock_info, const char *name,
 	reserved_t *index)
@@ -1339,19 +1321,5 @@ const reserved_t *mblock_query_reserved
         }
     }
     return 0;
-}
-
-int mblock_query_reserved_count(mblock_info_t *mblock_info, const char *name)
-{
-    reserved_t *p_reserved;
-    int i = 0;
-
-    for_each_mblock_reserved(mblock_info, p_reserved) {
-        if ((strlen(p_reserved->name) && strlen(name)) &&
-                (strlen(p_reserved->name) == strlen(name)) &&
-                (strncmp(p_reserved->name, name, strlen(name)) == 0))
-            i++;
-    }
-    return i;
 }
 

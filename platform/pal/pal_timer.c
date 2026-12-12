@@ -38,29 +38,3 @@
 #include <pal_timer.h>
 #include <platform/mt_gpt.h>
 
-struct delay_info g_delay_info;
-
-uint32_t pal_get_timer(uint32_t base)
-{
-	return (uint32_t)get_timer((unsigned long)base);
-}
-
-void pal_mdelay(uint32_t ms)
-{
-	g_delay_info.total_delay_ms += ms;
-	mdelay((unsigned long)ms);
-	return;
-}
-
-void pal_udelay(uint32_t us)
-{
-	g_delay_info.total_delay_us += us;
-	udelay((unsigned long)us);
-	return;
-}
-
-uint32_t get_total_delay()
-{
-	return g_delay_info.total_delay_ms + g_delay_info.total_delay_us / 1000;
-}
-

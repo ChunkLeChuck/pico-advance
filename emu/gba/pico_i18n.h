@@ -15,7 +15,6 @@
 enum { LANG_EN, LANG_FR, LANG_DE, LANG_ES, LANG_IT, LANG_NL, LANG_PT, LANG_RU, LANG_JA, LANG_KO,
        LANG_ZH_CN, LANG_ZH_TW, LANG_PL, LANG_TR, LANG_AR, LANG_HE, LANG_FA, LANG_N };
 
-const char *pico_lang_code(int lang);   /* "en", "fr", ... "zh-cn" */
 const char *pico_lang_name(int lang);   /* the language's name in itself (UTF-8, as drawn) */
 int  pico_lang(void);                   /* the saved setting */
 void pico_lang_set(int lang);           /* change it (the caller persists the settings) */

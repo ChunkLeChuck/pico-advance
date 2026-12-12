@@ -55,21 +55,10 @@ int  pico_bigrun_on_guest(void);
 
 /* The menu rows every system shows: the option and the big core's clock. */
 enum { PICO_BIG_ROW_ON, PICO_BIG_ROW_CLOCK };
-const char *pico_bigrun_row_label(int row);
 /* the row's value written at p (the end is returned); active: this game runs on the big core */
 char *pico_bigrun_row_value(int sys, int row, int active, char *p);
 /* Left/Right/A on a row. 1 = a setting changed (the caller persists the settings); *note, when
  * set, is a line for the menu's status. Call it between frames only. */
 int  pico_bigrun_row_change(int sys, int row, int dir, int act, const char **note);
-
-/* Load testing (oem smp:noio,1): a running hash of the sound a game's core makes, frame by frame,
- * noted after 600, 1200 and 1800 frames with sound, and the time those frames took in the core
- * (t0: the 13 MHz tick before the frame). oem smp:fh reads them. A game started from reset with
- * no buttons pressed gives the same three hashes on the boot core and on the big core. */
-void pico_bigrun_test_reset(void);
-/* the game's system RAM (pico_core_memory.h), hashed too at the 1800th frame; after the reset */
-struct pico_core_memory;
-void pico_bigrun_test_memory(const struct pico_core_memory *m);
-void pico_bigrun_test_frame(unsigned t0, const void *pcm, unsigned bytes);
 
 #endif

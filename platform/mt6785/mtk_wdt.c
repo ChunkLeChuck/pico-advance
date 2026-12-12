@@ -408,13 +408,6 @@ void mtk_wdt_init(void)
 #endif
 }
 
-BOOL mtk_is_rgu_trigger_reset(void)
-{
-	if (is_rgu_trigger_rst)
-		return TRUE;
-	return FALSE;
-}
-
 extern BOOT_ARGUMENT *g_boot_arg;
 int mtk_wdt_boot_check(void)
 {
@@ -456,46 +449,6 @@ void mtk_arch_full_reset(void)
 
 	while (1);
 
-}
-
-void rgu_swsys_reset(WD_SYS_RST_TYPE reset_type)
-{
-	if (reset_type == WD_MD_RST) {
-		unsigned int wdt_dbg_ctrl;
-
-		wdt_dbg_ctrl = DRV_Reg32(MTK_WDT_SWSYSRST);
-		wdt_dbg_ctrl |= MTK_WDT_SWSYS_RST_KEY;
-		wdt_dbg_ctrl |= 0x80;/* 1<<7 */
-		DRV_WriteReg32(MTK_WDT_SWSYSRST, wdt_dbg_ctrl);
-		udelay(1000);
-		wdt_dbg_ctrl = DRV_Reg32(MTK_WDT_SWSYSRST);
-		wdt_dbg_ctrl |= MTK_WDT_SWSYS_RST_KEY;
-		wdt_dbg_ctrl &= (~0x80);/* ~(1<<7) */
-		DRV_WriteReg32(MTK_WDT_SWSYSRST, wdt_dbg_ctrl);
-		dprintf(CRITICAL, "fwq rgu lk md reset\n");
-	}
-}
-
-void rgu_release_rg_mcu_pwr_on(void)
-{
-	unsigned int wdt_dbg_ctrl;
-
-	wdt_dbg_ctrl = DRV_Reg32(MTK_WDT_DEBUG_CTL);
-	wdt_dbg_ctrl &= (~MTK_RG_MCU_PWR_ON);
-	wdt_dbg_ctrl |= MTK_DEBUG_CTL_KEY;
-	DRV_WriteReg32(MTK_WDT_DEBUG_CTL, wdt_dbg_ctrl);
-	WDTLOG("RGU %s:MTK_WDT_DEBUG_CTL(%x)\n", __func__, wdt_dbg_ctrl);
-}
-
-void rgu_release_rg_mcu_pwr_iso_dis(void)
-{
-	unsigned int wdt_dbg_ctrl;
-
-	wdt_dbg_ctrl = DRV_Reg32(MTK_WDT_DEBUG_CTL);
-	wdt_dbg_ctrl &= (~MTK_RG_MCU_PWR_ISO_DIS);
-	wdt_dbg_ctrl |= MTK_DEBUG_CTL_KEY;
-	DRV_WriteReg32(MTK_WDT_DEBUG_CTL, wdt_dbg_ctrl);
-	WDTLOG("RGU %s:MTK_WDT_DEBUG_CTL(%x)\n", __func__, wdt_dbg_ctrl);
 }
 
 #else

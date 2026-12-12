@@ -63,8 +63,6 @@
 #include <platform/verified_boot.h>
 
 void *g_fdt;
-DTBO_SRC g_dtbo_load_src = DTBO_FROM_STANDALONE;
-extern u32 g_64bit_dtb_size;
 extern int g_is_64bit_kernel;
 extern char *p_AB_suffix;
 
@@ -78,11 +76,6 @@ static char dtbo_part_name_full[DTBO_PART_NAME_LEN + 1];
 extern int mboot_recovery_load_raw_part(char *part_name, unsigned long *addr, unsigned int size);
 extern int unshield_recovery_detection(void);
 extern int mboot_common_load_part(char *part_name, char *img_name, unsigned long addr);
-
-DTBO_SRC get_dtbo_src(void)
-{
-	return g_dtbo_load_src;
-}
 
 void setup_kernel_fdt(void *fdt)
 {

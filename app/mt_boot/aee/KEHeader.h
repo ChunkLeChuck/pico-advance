@@ -146,5 +146,3 @@ typedef enum {
 	IPANIC_DT_SHUTDOWN_LOG = 30 ,
 	IPANIC_DT_RESERVED31 = 31 ,
 } IPANIC_DT;
-
-int kedump_get_data_info(int index, char **name, u32 *offset, u32 *size);

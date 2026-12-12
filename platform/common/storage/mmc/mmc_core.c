@@ -397,26 +397,6 @@ static int mmc_go_pre_idle(struct mmc_host *host, struct mmc_card *card)
 }
 #endif
 
-int mmc_sleep_awake(struct mmc_host *host, struct mmc_card *card, int sleep)
-{
-	struct mmc_command cmd;
-	u32 timeout;
-
-	if (card->raw_ext_csd[EXT_CSD_S_A_TIMEOUT]) {
-		timeout = ((1 << card->raw_ext_csd[EXT_CSD_S_A_TIMEOUT]) * 100) / 1000000;
-	} else {
-		timeout = CMD_TIMEOUT;
-	}
-
-	cmd.opcode  = MMC_CMD_SLEEP_AWAKE;
-	cmd.rsptyp  = RESP_R1B;
-	cmd.arg     = (card->rca << 16) | (sleep << 15);
-	cmd.retries = CMD_RETRIES;
-	cmd.timeout = timeout;
-
-	return mmc_cmd(host, &cmd);
-}
-
 
 int mmc_send_status(struct mmc_host *host, struct mmc_card *card, u32 *status)
 {
@@ -970,38 +950,6 @@ int mmc_send_relative_addr(struct mmc_host *host, struct mmc_card *card, unsigne
 
 	return err;
 }
-
-#ifdef FEATURE_MMC_SDCARD
-int mmc_send_tuning_blk(struct mmc_host *host, struct mmc_card *card, u32 *buf)
-{
-	int err;
-	struct mmc_command cmd;
-
-	cmd.opcode  = SD_CMD_SEND_TUNING_BLOCK;
-	cmd.arg     = 0;
-	cmd.rsptyp  = RESP_R1;
-	cmd.retries = CMD_RETRIES;
-	cmd.timeout = CMD_TIMEOUT;
-
-	msdc_set_blknum(host, 1);
-	msdc_set_blklen(host, 64);
-	msdc_set_timeout(host, 100000000, 0);
-	err = mmc_cmd(host, &cmd);
-	if (err != MMC_ERR_NONE)
-		goto out;
-
-	err = msdc_pio_read(host, buf, 64);
-	if (err != MMC_ERR_NONE)
-		goto out;
-
-#if MMC_DEBUG
-	mmc_dump_tuning_blk((u8*)buf);
-#endif
-
-out:
-	return err;
-}
-#endif
 
 int mmc_switch(struct mmc_host *host, struct mmc_card *card,
                u8 set, u8 index, u8 value, u8 mode)
@@ -1563,38 +1511,6 @@ int mmc_clr_write_prot(struct mmc_host *host, u32 addr)
 	return mmc_cmd(host, &cmd);
 }
 
-//SDHC and SDXC does not support this command
-int mmc_send_write_prot(struct mmc_card *card, u32 wp_addr, u32 *wp_status)
-{
-	int err;
-	struct mmc_command cmd;
-	struct mmc_host *host = card->host;
-	u8 *buf = (u8*)wp_status;
-
-	if (!(card->csd.cmdclass & CCC_WRITE_PROT))
-		return MMC_ERR_INVALID;
-
-	cmd.opcode  = MMC_CMD_SEND_WRITE_PROT;
-	cmd.rsptyp  = RESP_R1;
-	cmd.arg     = wp_addr;
-	cmd.retries = 3;
-	cmd.timeout = CMD_TIMEOUT;
-
-	msdc_set_blknum(host, 1);
-	msdc_set_blklen(host, 4);
-	msdc_set_timeout(host, 100000000, 0);
-	err = mmc_cmd(host, &cmd);
-	if (err != MMC_ERR_NONE)
-		goto out;
-
-	err = msdc_pio_read(host, (u32*)buf, 4);
-	if (err != MMC_ERR_NONE)
-		goto out;
-
-out:
-	return err;
-}
-
 #if defined(FEATURE_ERASE)
 int mmc_erase_start(struct mmc_card *card, u64 addr)
 {
@@ -1709,25 +1625,6 @@ int mmc_tune_timing(struct mmc_host *host, struct mmc_card *card)
 }
 #endif
 #endif
-
-u64 mmc_get_wpg_size(struct mmc_card *card)
-{
-	u64 size;
-
-	if (mmc_card_mmc(card)) {
-		size = card->wp_size * 512;
-	} else {
-		if (card->csd.write_prot_grp) {
-			/* SDSC could support write protect group */
-			size = (card->csd.write_prot_grpsz + 1) * (1 << card->csd.write_blkbits);
-		} else {
-			/* SDHC and SDXC don't support write protect group */
-			size = 0;
-		}
-	}
-
-	return size;
-}
 
 #if defined(MMC_MSDC_DRV_CTP)
 /* need reset some register while switch to hs400 mode with emmc50 */
@@ -2118,121 +2015,6 @@ out:
 	return err;
 }
 
-int mmc_set_erase_grp_def(struct mmc_card *card, int enable)
-{
-	int err = MMC_ERR_FAILED;
-
-	if (mmc_card_sd(card) || !mmc_card_highcaps(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4)
-		goto out;
-
-	err = mmc_set_ext_csd(card, EXT_CSD_ERASE_GRP_DEF,
-		EXT_CSD_ERASE_GRP_DEF_EN & enable);
-
-out:
-	return err;
-}
-
-int mmc_set_gp_size(struct mmc_card *card, u8 id, u32 size)
-{
-	int i;
-	int err = MMC_ERR_FAILED;
-	u8 gp[] = { EXT_CSD_GP1_SIZE_MULT, EXT_CSD_GP2_SIZE_MULT,
-	            EXT_CSD_GP3_SIZE_MULT, EXT_CSD_GP4_SIZE_MULT};
-	u8 arg;
-	u8 *ext_csd = &card->raw_ext_csd[0];
-
-	if (mmc_card_sd(card) || !mmc_card_highcaps(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4)
-		goto out;
-
-	id--;
-	size /= 512 * 1024;
-	size /= (ext_csd[EXT_CSD_HC_WP_GPR_SIZE] * ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE]);
-
-	/* 143-144: GP_SIZE_MULT_X_0-GP_SIZE_MULT_X_2 */
-	for (i = 0; i < 3; i++) {
-		arg  = (u8)(size & 0xFF);
-		size = size >> 8;
-		err = mmc_set_ext_csd(card, gp[id] + i, arg);
-		if (err)
-			goto out;
-	}
-
-out:
-	return err;
-}
-
-int mmc_set_enh_size(struct mmc_card *card, u32 size)
-{
-	int i;
-	int err = MMC_ERR_FAILED;
-	u8 arg;
-	u8 *ext_csd = &card->raw_ext_csd[0];
-
-	if (mmc_card_sd(card) || !mmc_card_highcaps(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4)
-		goto out;
-
-	/* need to set ERASE_GRP_DEF first?? */
-	if (0 == (card->raw_ext_csd[EXT_CSD_ERASE_GRP_DEF] & EXT_CSD_ERASE_GRP_DEF_EN))
-		goto out;
-
-	size /= (512 * 1024);
-	size /= (ext_csd[EXT_CSD_HC_WP_GPR_SIZE] * ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE]);
-
-	/* 140-142: ENH_SIZE_MULT0-ENH_SIZE_MULT2 */
-	for (i = 0; i < 3; i++) {
-		arg  = (u8)(size & 0xFF);
-		size = size >> 8;
-		err = mmc_set_ext_csd(card, EXT_CSD_ENH_SIZE_MULT + i, arg);
-		if (err)
-			goto out;
-	}
-
-out:
-	return err;
-}
-
-int mmc_set_enh_start_addr(struct mmc_card *card, u32 addr)
-{
-	int i;
-	int err = MMC_ERR_FAILED;
-	u8 arg;
-
-	if (mmc_card_sd(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4)
-		goto out;
-
-	/* need to set ERASE_GRP_DEF first?? */
-	if (0 == (card->raw_ext_csd[EXT_CSD_ERASE_GRP_DEF] & EXT_CSD_ERASE_GRP_DEF_EN))
-		goto out;
-
-	/* start address would be round to protect group aligned. */
-	if (mmc_card_highcaps(card))
-		addr = addr / 512; /* in sector unit. otherwise in byte unit */
-
-	/* 136-139: ENH_START_ADDR0-ENH_START_ADDR3 */
-	for (i = 0; i < 4; i++) {
-		arg  = (u8)(addr & 0xFF);
-		addr = addr >> 8;
-		err = mmc_set_ext_csd(card, EXT_CSD_ENH_START_ADDR + i, arg);
-		if (err)
-			goto out;
-	}
-
-out:
-	return err;
-}
-
 int mmc_set_boot_bus(struct mmc_card *card, u8 rst_bwidth, u8 mode, u8 bwidth)
 {
 	int err = MMC_ERR_FAILED;
@@ -2263,47 +2045,6 @@ int mmc_set_part_config(struct mmc_card *card, u8 cfg)
 		goto out;
 
 	err = mmc_set_ext_csd(card, EXT_CSD_PART_CFG, cfg);
-
-out:
-	return err;
-}
-
-int mmc_set_part_attr(struct mmc_card *card, u8 attr)
-{
-	int err = MMC_ERR_FAILED;
-
-	if (mmc_card_sd(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4)
-		goto out;
-
-	if (!card->ext_csd.enh_attr_en) {
-		err = MMC_ERR_INVALID;
-		goto out;
-	}
-
-	attr &= 0x1F;
-	attr |= (card->raw_ext_csd[EXT_CSD_PART_ATTR] & 0x1F);
-
-	err = mmc_set_ext_csd(card, EXT_CSD_PART_ATTR, attr);
-
-out:
-	return err;
-}
-
-int mmc_set_part_compl(struct mmc_card *card)
-{
-	int err = MMC_ERR_FAILED;
-
-	if (mmc_card_sd(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4)
-		goto out;
-
-	err = mmc_set_ext_csd(card, EXT_CSD_PART_SET_COMPL,
-	                      EXT_CSD_PART_SET_COMPL_BIT);
 
 out:
 	return err;

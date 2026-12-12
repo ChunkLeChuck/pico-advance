@@ -49,15 +49,5 @@
 #define OAEP_ZERO_HASH_CHK_FAIL       (0x000e)
 #define OAEP_INVALID_FORMAT           (0x000f)
 
-unsigned int oaep_encode(unsigned char *msg,
-							unsigned int msg_sz,
-							unsigned char *encoded_msg,
-							unsigned int encoded_msg_sz);
-
-unsigned int oaep_decode(unsigned char *encoded_msg,
-							unsigned int encoded_msg_sz,
-							unsigned char *msg,
-							unsigned int *msg_sz);
-
 #endif /* __OAEP_H__ */
 

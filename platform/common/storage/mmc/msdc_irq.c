@@ -219,13 +219,6 @@ void msdc_irq_init(struct mmc_host *host)
 #endif
 }
 
-void msdc_irq_deinit(struct mmc_host *host)
-{
-#if defined(MSDC_USE_IRQ)
-	//UNREGISTER_MSDC_IRQ_HANDLER(host->id); //Light: Comment it out to solve build error in CTP
-#endif
-}
-
 extern u32 mth_get_gic_pending_reg(u32 user); //Light temp
 #if defined(MMC_MSDC_DRV_LK)
 u32 msdc_lk_intr_wait(struct mmc_host *host, u32 intrs)

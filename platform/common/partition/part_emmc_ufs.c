@@ -174,16 +174,6 @@ u64 emmc_write(u32 part_id, u64 offset, void *data, u64 size)
 	return (u64)dev->write(dev, data, offset, (int)size, part_id);
 }
 
-u64 emmc_read(u32 part_id, u64 offset, void *data, u64 size)
-{
-	part_dev_t *dev = mt_part_get_device();
-
-	if (!dev) {
-		pal_log_err(PART_COMMON_TAG"%s, err(no dev)\n", __func__);
-		return -1;
-	}
-	return (u64)dev->read(dev, offset, data, (int)size, part_id);
-}
 int emmc_erase(u32 part_id, u64 offset, u64 size)
 {
 	part_dev_t *dev = mt_part_get_device();

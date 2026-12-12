@@ -844,10 +844,6 @@ out:
 	return rc;
 }
 
-/* Bring both consoles to the same state and the same first frame. host: state holds size bytes
- * to send; guest: state receives up to cap bytes, *got its size. 0 ready (the session started) */
-static int np_begin(int host, unsigned int delay, void *state, unsigned int size, unsigned int cap,
-		    unsigned int *got);
 /* a start's costs from nought (oem npstat) */
 static unsigned int s_np_begin_tick;
 static void np_stats_reset(void)
@@ -866,71 +862,6 @@ static void np_stats_end(void)
 	np_step_close();
 	s_np_phase = PICO_NP_IDLE;
 	s_np_begin_ms = GPT_US(gpt4_get_current_tick() - s_np_begin_tick) / 1000u;
-}
-
-int pico_np_begin(int host, unsigned int delay, void *state, unsigned int size, unsigned int cap,
-		  unsigned int *got)
-{
-	np_stats_reset();
-	g_np_begin_info = size;
-	g_np_begin_rc = np_begin(host, delay, state, size, cap, got);
-	if (g_np_begin_rc && s_np_cancel) {
-		g_np_begin_rc = -11;					/* cancelled here: */
-		pico_link_flush(500u);		/* the 'X' reaches the other console before Bluetooth goes */
-	}
-	else if (g_np_begin_rc && s_np_other_gone) g_np_begin_rc = -8;	/* cancelled there */
-	np_stats_end();
-	return g_np_begin_rc;
-}
-
-static int np_begin(int host, unsigned int delay, void *state, unsigned int size, unsigned int cap,
-		    unsigned int *got)
-{
-	unsigned char *b = (unsigned char *)state, m[16];
-	int rc;
-
-	if (pico_link_state() != LINK_OPEN)
-		return -1;
-	s_blob_out = s_blob_in = 0;
-	s_np_cancel = s_np_other_gone = 0;
-	s_zw = 0;				/* (this start's states cross as they are) */
-	s_np_their_caps = 0;
-	np_phase(PICO_NP_WAITING, 0);
-	/* Nothing is thrown away here: the two consoles reach this point at different times (one
-	 * card is slower), and what the first one sends must still be there for the second. The
-	 * guest says when it is ready ('G'); the host sends its state only then. */
-	if (host) {
-		if (!np_wait_kind('G', 30000000u))
-			return -7;			/* the guest never came */
-		if (np_get32(s_np_msg + 1) != size) {	/* another core build: the games would part */
-			g_np_begin_info = np_get32(s_np_msg + 1);
-			m[0] = 'X';
-			np_send(m, 1);
-			return -8;
-		}
-		np_phase(PICO_NP_SEND_STATE, size);
-		if ((rc = np_blob_send(b, size)) != 0)
-			return rc;
-	} else {
-		unsigned int have = 0;
-		m[0] = 'G';
-		np_put32(m + 1, size);			/* our core's state size: the host checks it */
-		if (np_send(m, 5) != 0)
-			return -2;
-		np_phase(PICO_NP_RECV_STATE, size);
-		if ((rc = np_blob_recv(b, cap, &have)) != 0)
-			return rc;
-		if (got) *got = have;
-	}
-	/* both ready: each says so and waits for the other */
-	np_phase(PICO_NP_STARTING, 0);
-	m[0] = 'R';
-	if (np_send(m, 1) != 0)
-		return -2;
-	if (!np_wait_kind('R', 30000000u))
-		return -6;
-	/* not emptied: the other console may have run its first frame and sent its pads already */
-	return np_start(host, delay, 0);
 }
 
 /* ---- the start of a linked session (GB/GBC/GBA link cable) ----
@@ -1152,7 +1083,6 @@ long pico_np_clock(void)
 /* this console's pads for the frame, as the runner's port reader hands them to the core */
 static unsigned int s_np_pad[2];
 void pico_np_set_pads(unsigned int p1, unsigned int p2) { s_np_pad[0] = p1; s_np_pad[1] = p2; }
-unsigned int pico_np_pad(unsigned int port) { return port < 2 ? s_np_pad[port] : 0u; }
 
 /* ---- the self test: oem btnp:h|g[:SECONDS[:DELAY]] ----
  * Lockstep at 60 frames a second for SECONDS (default 10) with a known pad pattern on each side:
@@ -1248,15 +1178,8 @@ static void cmd_nparm(const char *arg, void *data, unsigned sz)
 
 /* two numbers a runner reports for oem npstat (the SNES core's arena use, now and at its peak) */
 static volatile unsigned int s_np_note[2];
-void pico_np_note(unsigned int now, unsigned int peak) { s_np_note[0] = now; s_np_note[1] = peak; }
 /* the link cable's traffic (GB/GBC): bytes each machine clocked out */
 static volatile unsigned int s_np_cable[2], s_np_cable_dbg[4];
-void pico_np_cable_note(unsigned int a, unsigned int b) { s_np_cable[0] = a; s_np_cable[1] = b; }
-/* what the linked machines saw: the pads ports 0 and 1 read last, the machine watched, selected */
-void pico_np_cable_dbg(unsigned int p0, unsigned int p1, unsigned int view, unsigned int sel)
-{
-	s_np_cable_dbg[0] = p0; s_np_cable_dbg[1] = p1; s_np_cable_dbg[2] = view; s_np_cable_dbg[3] = sel;
-}
 
 /* oem npstat - the session's state and what it cost */
 /* oem npdump:0|1 - the runner writes the next hashed state to the card (/states/gba/np_dump.bin), to

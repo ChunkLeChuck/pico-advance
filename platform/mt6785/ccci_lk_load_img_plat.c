@@ -166,28 +166,6 @@ static struct _udc_info udc_size;
 extern BOOT_ARGUMENT *g_boot_arg;
 #endif
 
-void plat_md_bank4_amms_pos_notify_secure(unsigned long ap_view_addr,
-	unsigned long md_view_addr, unsigned long length)
-{
-	unsigned long addr_get,length_get;
-	mt_secure_call(MTK_SIP_LK_AMMS_MD_POS_ADDR_AARCH32, ap_view_addr, 0, 0, 0);
-	addr_get = mt_secure_call(MTK_SIP_LK_AMMS_GET_MD_POS_ADDR_AARCH32, 0, 0, 0, 0);
-	mt_secure_call(MTK_SIP_LK_AMMS_MD_POS_MD_VIEW_ADDR_AARCH32, md_view_addr, 0, 0, 0);
-	mt_secure_call(MTK_SIP_LK_AMMS_MD_POS_LENGTH_AARCH32, length, 0, 0, 0);
-	length_get = mt_secure_call(MTK_SIP_LK_AMMS_GET_MD_POS_LENGTH_AARCH32, 0, 0, 0, 0);
-	ALWAYS_LOG("mt_secure_call: set_pos_addr = 0x%lx(0x%lx), get_pos_addr = 0x%lx length=0x%lx get_length=0x%lx\n",
-		ap_view_addr, md_view_addr, addr_get, length, length_get);
-}
-
-void plat_amms_pos_notify_secure(void *addr)
-{
-	/* notify other user, such as ATF */
-	if (amms_pos_size_at_img)
-		plat_md_bank4_amms_pos_notify_secure(
-			(unsigned long)(addr + amms_pos_offset),
-			0x40000000 + amms_pos_offset, amms_pos_size_at_img);
-}
-
 static int cal_share_mem_size(void)
 {
 	unsigned int md1_phy_cap_gear;

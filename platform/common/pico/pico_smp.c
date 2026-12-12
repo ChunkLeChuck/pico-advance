@@ -604,23 +604,10 @@ static void cmd_smp(const char *arg, void *data, unsigned sz)
 /* ---- opt-in public API (see pico_smp.h). Nothing here runs at boot. ---- */
 
 #define CPC_CTRL_ENABLE  (1u << 16)   /* set in MCUCFG_CPC_FLOW when the firmware is patched */
-#define SRAM_PARAM_BASE  SMP_SRAM  /* parameter page cpu0 writes before a core powers on */
 
 int pico_smp_available(void)
 {
 	return (rd32(MCUCFG_CPC_FLOW) & CPC_CTRL_ENABLE) ? 1 : 0;
-}
-
-int pico_smp_core_up(unsigned n, unsigned entry_pa, unsigned shared_pa, unsigned pt_pa)
-{
-	if (!pico_smp_available())
-		return -1;                 /* stock firmware: a power-on would hang - refuse */
-	if (n < 1u || n > 7u)
-		return -2;
-	*(volatile unsigned *)(SRAM_PARAM_BASE + 32u) = shared_pa;   /* BC[8] shared-block base */
-	*(volatile unsigned *)(SRAM_PARAM_BASE + 36u) = pt_pa;       /* BC[9] page-table base */
-	arch_clean_cache_range(entry_pa & ~63u, 512);
-	return (int)smc4(PSCI_CPU_ON, n << 8, entry_pa, 0);
 }
 
 /* Before a reset or power off: a warm reset does not power the other cores down, and a core

@@ -54,7 +54,6 @@ struct img_load_config {
 	uint32_t num_load_addr;
 };
 
-uint32_t loader(struct img_load_config *img_load_config, struct img_info *img_info);
 uint8_t decompress_kernel(uint8_t *in, void *out, int32_t inlen, int32_t outlen);
 uint8_t kernel_needs_decompress(void);
 

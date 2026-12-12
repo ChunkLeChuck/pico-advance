@@ -101,11 +101,7 @@ struct ipanic_oops_header {
 
 const char *mrdump_mode2string(uint8_t mode);
 
-struct mrdump_control_block *aee_mrdump_get_params(void);
 struct mrdump_control_block *mrdump_cb_addr(void);
-int mrdump_cb_size(void);
-
-void aee_mrdump_flush_cblock(struct mrdump_control_block *bufp);
 
 void voprintf(char type, const char *msg, va_list ap);
 void voprintf_verbose(const char *msg, ...);

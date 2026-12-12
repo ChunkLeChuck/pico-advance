@@ -36,6 +36,5 @@
 
 #ifndef _MT_PUMP_EXPRESS_H_
 #define _MT_PUMP_EXPRESS_H_
-void pumpex_reset_adapter(void);
 void pumpex_reset_adapter_enable(int en);
 #endif

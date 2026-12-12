@@ -186,56 +186,6 @@ static void show_stock_boot_logo(void)
 }
 
 /*
- * Custom interface : charging state
- *
- */
-void mt_disp_enter_charging_state(void)
-{
-	mt_logo_get_custom_if();
-
-	if (logo_cust_if->enter_charging_state) {
-		logo_cust_if->enter_charging_state();
-	} else {
-		dprintf(INFO, "[lk logo: %s %d]do nothing \n",__FUNCTION__,__LINE__);
-	}
-
-	return;
-}
-
-
-/*
- * Show full battery when poweroff charging
- *
- */
-void mt_disp_show_battery_full(void)
-{
-	dprintf(INFO, "[lk logo: %s %d]\n",__FUNCTION__,__LINE__);
-	mt_disp_show_battery_capacity(100);
-}
-
-
-/*
- * Show animation when poweroff charging
- *
- */
-void mt_disp_show_battery_capacity(UINT32 capacity)
-{
-	dprintf(INFO, "[lk logo: %s %d]capacity =%d\n",__FUNCTION__,__LINE__, capacity);
-	mt_logo_get_custom_if();
-
-	if (logo_cust_if->show_battery_capacity) {
-		logo_cust_if->show_battery_capacity(capacity);
-	} else {
-		init_fb_screen();
-
-		fill_animation_battery_by_ver(capacity, mt_get_fb_addr(), (void *)mt_get_tempfb_addr(), logo_addr, phical_screen, show_animationm_ver);
-
-		mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
-	}
-
-}
-
-/*
  * Show charging over logo
  *
  */
@@ -249,27 +199,6 @@ void mt_disp_show_charger_ov_logo(void)
 	} else {
 		init_fb_screen();
 		fill_animation_logo(CHARGER_OV_INDEX, mt_get_fb_addr(), (void *)mt_get_tempfb_addr(), logo_addr, phical_screen);
-		mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
-	}
-
-	return;
-}
-
-/*
- * Show low battery logo
- *
- */
-void mt_disp_show_low_battery(void)
-{
-	dprintf(INFO, "[lk logo: %s %d]\n",__FUNCTION__,__LINE__);
-	mt_logo_get_custom_if();
-
-	if (logo_cust_if->show_boot_logo) {
-		logo_cust_if->show_boot_logo();
-	} else {
-		init_fb_screen();
-		//show_logo(2);
-		fill_animation_logo(LOW_BATTERY_INDEX, mt_get_fb_addr(), (void *)mt_get_tempfb_addr(), logo_addr, phical_screen);
 		mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
 	}
 
@@ -308,20 +237,5 @@ void mt_disp_show_plug_charger(void)
 	}
 
 	return;
-}
-
-/*
- * Fill rectangle region for with black  or other color
- *
- */
-void mt_disp_fill_rect(UINT32 left, UINT32 top,
-                       UINT32 right, UINT32 bottom,
-                       UINT32 color)
-{
-	dprintf(INFO, "[lk logo: %s %d]\n",__FUNCTION__,__LINE__);
-	init_fb_screen();
-	RECT_REGION_T rect = {left, top, right, bottom};
-
-	fill_rect_with_color(mt_get_fb_addr(), rect, color, phical_screen);
 }
 

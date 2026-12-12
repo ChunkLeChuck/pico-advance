@@ -265,15 +265,6 @@ bool ram_console_get_wdt_status(unsigned int *wdt_status)
 	return false;
 }
 
-bool ram_console_get_fiq_step(unsigned int *fiq_step)
-{
-	if (fiq_step && U_VAR(set_flag)) {
-		*fiq_step = U_VAR(fiq_step);
-		return true;
-	}
-	return false;
-}
-
 bool ram_console_get_exp_type(unsigned int *exp_type)
 {
 	if (exp_type && U_VAR(set_flag)) {
@@ -362,16 +353,6 @@ bool ram_console_is_abnormal_boot(void)
 	return false;
 }
 
-void ram_console_lk_save(unsigned int val, int index)
-{
-	struct reboot_reason_lk *rr_lk;
-	if (ram_console && ram_console->off_lk < ram_console_size) {
-		rr_lk = (void*)ram_console + ram_console->off_lk;
-		if (index < RAM_CONSOLE_LK_SIZE)
-			rr_lk->last_func[index] = val;
-	}
-}
-
 /* default can be either sram or dram */
 void ram_console_addr_size(unsigned int *addr, unsigned int *size)
 {
@@ -408,20 +389,6 @@ u32 ram_console_sram_offset(void)
 	return g_boot_arg->ram_console_memory_info_offset;
 }
 
-void sram_plat_dbg_info_addr_size(unsigned int *addr, unsigned int *size)
-{
-	struct ram_console_memory_info *memory_info = NULL;
-
-	if (addr == NULL || size == NULL) {
-		LOG("%s. get plat dbg info args invalid\n", MOD);
-		return;
-	}
-
-	memory_info = ram_console_atag_memory_info();
-	*addr = memory_info->sram_plat_dbg_info_addr;
-	*size = memory_info->sram_plat_dbg_info_size;
-}
-
 void sram_log_store_addr_size(unsigned int *addr, unsigned int *size)
 {
 	struct ram_console_memory_info *memory_info = NULL;
@@ -434,20 +401,6 @@ void sram_log_store_addr_size(unsigned int *addr, unsigned int *size)
 	memory_info = ram_console_atag_memory_info();
 	*addr = memory_info->sram_log_store_addr;
 	*size = memory_info->sram_log_store_size;
-}
-
-void sram_mrdump_addr_size(unsigned int *addr, unsigned int *size)
-{
-	struct ram_console_memory_info *memory_info = NULL;
-
-	if (addr == NULL || size == NULL) {
-		LOG("%s. get mrdump info args invalid\n", MOD);
-		return;
-	}
-
-	memory_info = ram_console_atag_memory_info();
-	*addr = memory_info->mrdump_addr;
-	*size = memory_info->mrdump_size;
 }
 
 void pstore_addr_size(unsigned int *addr, unsigned int *size)

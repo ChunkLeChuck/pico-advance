@@ -292,12 +292,9 @@ void msdc_power(struct mmc_host *host, u8 mode);
 void msdc_set_driving_by_id(u32 id, struct msdc_cust *msdc_cap, bool sd_18);
 void msdc_get_driving_by_id(u32 id, struct msdc_cust *msdc_cap, bool sd_18);
 void msdc_set_ies_by_id(u32 id, int set_ies);
-void msdc_set_sr_by_id(u32 id, int clk, int cmd, int dat, int rst, int ds);
 void msdc_set_smt_by_id(u32 id, int set_smt);
 void msdc_set_tdsel_by_id(u32 id, u32 flag, u32 value);
 void msdc_set_rdsel_by_id(u32 id, u32 flag, u32 value);
-void msdc_get_tdsel_by_id(u32 id, u32 *value);
-void msdc_get_rdsel_by_id(u32 id, u32 *value);
 void msdc_dump_clock_sts(struct mmc_host *host);
 void msdc_dump_ldo_sts(struct mmc_host *host);
 void msdc_dump_padctl_by_id(u32 id);
@@ -335,9 +332,6 @@ void msdc_apply_timing(unsigned int id);
 #define msdc_set_ies(host, set_ies) \
 	msdc_set_ies_by_id(host->id, set_ies)
 
-#define msdc_set_sr(host, clk, cmd, dat, rst, ds) \
-	msdc_set_sr_by_id(host->id, clk, cmd, dat, rst, ds)
-
 #define msdc_set_smt(host, set_smt) \
 	msdc_set_smt_by_id(host->id, set_smt)
 
@@ -346,12 +340,6 @@ void msdc_apply_timing(unsigned int id);
 
 #define msdc_set_rdsel(host, flag, value) \
 	msdc_set_rdsel_by_id(host->id, flag, value)
-
-#define msdc_get_tdsel(host, value) \
-	msdc_get_tdsel_by_id(host->id, value)
-
-#define msdc_get_rdsel(host, value) \
-	msdc_get_rdsel_by_id(host->id, value)
 
 #define msdc_dump_padctl(host) \
 	msdc_dump_padctl_by_id(host->id)

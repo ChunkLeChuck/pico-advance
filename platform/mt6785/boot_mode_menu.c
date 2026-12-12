@@ -152,37 +152,6 @@ void boot_mode_menu_select()
 	return;
 }
 
-BOOL boot_menu_key_trigger(void)
-{
-#if 1
-	//wait
-	ulong begin = get_timer(0);
-	dprintf(INFO, "\n%s Check  boot menu\n",MODULE_NAME);
-	dprintf(INFO, "%s Wait 50ms for special keys\n",MODULE_NAME);
-
-	//let some case of recovery mode pass.
-	if (unshield_recovery_detection()) {
-		return TRUE;
-	}
-
-	while (get_timer(begin)<50) {
-		if (mtk_detect_key(MT65XX_BOOT_MENU_KEY)) {
-			mtk_wdt_disable();
-			boot_mode_menu_select();
-			mtk_wdt_init();
-			return TRUE;
-		}
-	}
-#endif
-	return FALSE;
-}
-
-BOOL boot_menu_detection(void)
-{
-	return boot_menu_key_trigger();
-}
-
-
 int unshield_recovery_detection(void)
 {
 	//because recovery_check_command_trigger's BOOL is different from the BOOL in this file.

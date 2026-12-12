@@ -73,16 +73,6 @@ LCM_PARAMS *_get_lcm_params_by_handle(disp_lcm_handle *plcm)
 	}
 }
 
-LCM_DRIVER *_get_lcm_driver_by_handle(disp_lcm_handle *plcm)
-{
-	if (plcm) {
-		return plcm->drv;
-	} else {
-		DISPERR("WARNING, invalid lcm handle: 0x%08x\n", (unsigned int)plcm);
-		return NULL;
-	}
-}
-
 
 static DISP_MODULE_ENUM _get_dst_module_by_lcm(disp_lcm_handle *plcm)
 {
@@ -384,7 +374,6 @@ FAIL:
 
 
 extern int ddp_dsi_dump(DISP_MODULE_ENUM module, int level);
-extern int DSI_BIST_Pattern_Test(DISP_MODULE_ENUM module, void* cmdq, bool enable, unsigned int color);
 extern int ddp_dsi_start(DISP_MODULE_ENUM module, cmdqRecHandle cmdq);
 
 int disp_lcm_init(disp_lcm_handle *plcm)
@@ -526,16 +515,6 @@ int disp_lcm_y(disp_lcm_handle *plcm)
 }
 
 
-LCM_INTERFACE_ID disp_lcm_get_interface_id(disp_lcm_handle *plcm)
-{
-	DISPFUNC();
-
-	if (_is_lcm_inited(plcm))
-		return plcm->lcm_if_id;
-	else
-		return LCM_INTERFACE_NOTDEFINED;
-}
-
 int disp_lcm_update(disp_lcm_handle *plcm, int x, int y, int w, int h, int force)
 {
 
@@ -569,50 +548,6 @@ int disp_lcm_update(disp_lcm_handle *plcm, int x, int y, int w, int h, int force
 }
 
 
-int disp_lcm_esd_check(disp_lcm_handle *plcm)
-{
-	DISPFUNC();
-	LCM_DRIVER *lcm_drv = NULL;
-
-	if (_is_lcm_inited(plcm)) {
-		lcm_drv = plcm->drv;
-		if (lcm_drv->esd_check) {
-			lcm_drv->esd_check();
-		} else {
-			DISPERR("FATAL ERROR, lcm_drv->esd_check is null\n");
-			return -1;
-		}
-
-		return 0;
-	} else {
-		DISPERR("lcm_drv is null\n");
-		return -1;
-	}
-}
-
-
-
-int disp_lcm_esd_recover(disp_lcm_handle *plcm)
-{
-	DISPFUNC();
-	LCM_DRIVER *lcm_drv = NULL;
-
-	if (_is_lcm_inited(plcm)) {
-		lcm_drv = plcm->drv;
-		if (lcm_drv->esd_recover) {
-			lcm_drv->esd_recover();
-		} else {
-			DISPERR("FATAL ERROR, lcm_drv->esd_check is null\n");
-			return -1;
-		}
-
-		return 0;
-	} else {
-		DISPERR("lcm_drv is null\n");
-		return -1;
-	}
-}
-
 int disp_lcm_suspend(disp_lcm_handle *plcm)
 {
 	DISPFUNC();
@@ -638,34 +573,6 @@ int disp_lcm_suspend(disp_lcm_handle *plcm)
 	}
 }
 
-int disp_lcm_resume(disp_lcm_handle *plcm)
-{
-	DISPFUNC();
-	LCM_DRIVER *lcm_drv = NULL;
-
-	if (_is_lcm_inited(plcm)) {
-		lcm_drv = plcm->drv;
-
-		if (lcm_drv->resume_power) {
-			lcm_drv->resume_power();
-		}
-
-		if (lcm_drv->resume) {
-			lcm_drv->resume();
-		} else {
-			DISPERR("FATAL ERROR, lcm_drv->resume is null\n");
-			return -1;
-		}
-
-		return 0;
-	} else {
-		DISPERR("lcm_drv is null\n");
-		return -1;
-	}
-}
-
-
-
 int disp_lcm_set_backlight(disp_lcm_handle *plcm, int level)
 {
 	DISPFUNC();
@@ -689,11 +596,6 @@ int disp_lcm_set_backlight(disp_lcm_handle *plcm, int level)
 
 
 
-
-int disp_lcm_ioctl(disp_lcm_handle *plcm, LCM_IOCTL ioctl, unsigned int arg)
-{
-	return 0;
-}
 
 int disp_lcm_is_inited(disp_lcm_handle *plcm)
 {

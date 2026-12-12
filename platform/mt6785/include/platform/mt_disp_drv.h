@@ -68,7 +68,6 @@ void   mt_disp_power(BOOL on);
 void   mt_disp_update(UINT32 x, UINT32 y, UINT32 width, UINT32 height);
 UINT32 mt_disp_get_lcd_time(void);
 const char* mt_disp_get_lcm_id(void);
-UINT32 mt_disp_get_redoffset_32bit(void);
 
 BOOL DISP_DetectDevice(void);
 
@@ -80,10 +79,6 @@ void   mt_free_logo_from_mblock(void)__attribute__((weak));
 void*  mt_get_fb_addr(void);
 UINT32 mt_get_fb_size(void);
 void*  mt_get_tempfb_addr(void);
-
-void mt_disp_fill_rect(UINT32 left, UINT32 top,
-                       UINT32 right, UINT32 bottom,
-                       UINT32 color);
 
 void mt_disp_draw_prog_bar(DISP_PROG_BAR_DIRECT direct,
                            UINT32 left, UINT32 top,

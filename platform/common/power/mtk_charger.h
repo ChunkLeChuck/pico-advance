@@ -71,7 +71,6 @@ struct charger_custom_data {
 
 unsigned int chr_fdt_getprop_bool(const void *fdt, int nodeoffset, const char *name);
 unsigned int chr_fdt_getprop_u32(const void *fdt, int nodeoffset, const char *name);
-void chr_fdt_getprop_char_array(const void *fdt, int nodeoffset, const char *name, char *out_value);
 void init_charger_custom_data(void);
 int init_cust_data_from_dt(void);
 

@@ -45,7 +45,6 @@ typedef struct unsparse_data
 } unsparse_data_t;
 
 bool is_sparse_image(uint8* data, uint32 length);
-bool support_sparse_image(void);
 uint64 unspared_size(uint8* data);
 void init_unsparse_status(unsparse_status_t* status,  partition_info_struct_t* partition);
 void write_sparse_data(unsparse_status_t* status, uint8* data, uint32 length);

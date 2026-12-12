@@ -48,7 +48,4 @@ void systracker_put(void **data);
 int dfd_get(void **data, int *len);
 void dfd_put(void **data);
 
-int etb_get(void **data, int *len);
-void etb_put(void **data);
-
 #endif

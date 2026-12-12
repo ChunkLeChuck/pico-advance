@@ -25,9 +25,6 @@ enum { PSK_STEP, PSK_SWITCH, PSK_PAGE, PSK_ACTION, PSK_PICK, PSK_INFO };
 const char *pico_set_name(int id);        /* English: put through tr() to show */
 const char *pico_set_about(int id);       /* the line that says more, or 0 */
 int  pico_set_kind(int id);
-int  pico_set_page(int id);               /* the page it opens (PSP_*), PSP_NONE for none */
-int  pico_set_page_row(int page);         /* the row that opens a page */
-const char *pico_set_page_name(int page);
 /* its value as shown (translated), "" for a page or the theme's own; *num a level 0..100 where
  * there is one (brightness, volume), else -1 */
 void pico_set_value(int id, char *buf, int n, int *num);

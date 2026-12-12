@@ -112,7 +112,6 @@ struct dt_table_entry {
 int customized_get_odm_mdtbo_index(void) __attribute__((weak));
 
 int get_odm_mdtbo_index(void);
-char *load_overlay_dtbo(char *part_name, unsigned int *size, uint64_t recovery_dtbo_offset);
 int get_dtbo_index(void);
 void set_dtbo_index(int dtbo_idx);
 

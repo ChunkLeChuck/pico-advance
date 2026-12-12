@@ -213,8 +213,6 @@ EXTERN void mu3d_hal_start_qmu(int q_ep_num, u8 dir);
 EXTERN void mu3d_hal_flush_qmu(int q_ep_num, u8 dir);
 EXTERN void mu3d_hal_restart_qmu(int q_ep_num, u8 dir);
 EXTERN void mu3d_hal_reset_qmu_ep(int q_ep_num, u8 dir);
-EXTERN void mu3d_hal_send_stall(int q_ep_num, u8 dir);
 EXTERN u8 mu3d_hal_cal_checksum(u8 *data, int len);
-EXTERN void *mu3d_hal_gpd_virt_to_phys(void *vaddr, u8 dir, u32 num);
 
 #endif

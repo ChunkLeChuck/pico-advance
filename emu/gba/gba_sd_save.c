@@ -218,7 +218,6 @@ int gba_sd_write_state(fat_vol *v, const char *rom, int slot, const void *buf, u
  * /gammaos/settings.bin, the serialized settings block (ayaneo_settings_serialize). A card from an
  * older build has them in /gba/settings.bin, read when the new file is not there yet; the next
  * save writes the new place. Read by the SD gate before the intro (skip intro, brightness...). */
-extern int  ayaneo_settings_serialize(unsigned char *b, int cap);
 extern void ayaneo_settings_deserialize(const unsigned char *b, int len);
 
 int gba_sd_settings_load(fat_vol *v)
@@ -239,12 +238,6 @@ int gba_sd_settings_write(fat_vol *v, const unsigned char *b, int n)
 	if (n <= 0) return -1;
 	fat_wr_mkpath(v, "/gammaos");
 	return fat_wr_put(v, "/gammaos", "settings.bin", b, (uint32_t)n);
-}
-
-int gba_sd_settings_save(fat_vol *v)
-{
-	unsigned char b[256];
-	return gba_sd_settings_write(v, b, ayaneo_settings_serialize(b, (int)sizeof b));
 }
 
 /* the same files, written off the caller's thread (status gets ok or fail once it is on the card) */

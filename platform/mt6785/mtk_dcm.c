@@ -112,15 +112,6 @@ int dcm_topckg(ENUM_TOPCKG_DCM on)
 	return 0;
 }
 
-void dcm_infracfg_ao_emi_indiv(int on)
-{
-}
-
-int dcm_infra_preset(int on)
-{
-	return 0;
-}
-
 int dcm_infra(ENUM_INFRA_DCM on)
 {
 	dcm_infracfg_ao_infra_bus_dcm(on);
@@ -169,17 +160,7 @@ int dcm_mcusys(ENUM_MCUSYS_DCM on)
 	return 0;
 }
 
-int dcm_mcusys_preset(int on)
-{
-	return 0;
-}
-
 int dcm_big_core(ENUM_BIG_CORE_DCM on)
-{
-	return 0;
-}
-
-int dcm_stall_preset(int on)
 {
 	return 0;
 }
@@ -230,16 +211,6 @@ int dcm_emi(ENUM_EMI_DCM on)
 }
 
 int dcm_lpdma(ENUM_LPDMA_DCM on)
-{
-	return 0;
-}
-
-int dcm_pwrap(ENUM_PWRAP_DCM on)
-{
-	return 0;
-}
-
-int dcm_mcsi_preset(int on)
 {
 	return 0;
 }
@@ -519,64 +490,6 @@ void dcm_disable(unsigned int type)
 
 }
 
-void dcm_restore(unsigned int type)
-{
-	int i;
-	DCM *dcm;
-	unsigned int init_dcm_type_pre = init_dcm_type;
-
-	dcm_warn("[%s]type:0x%X\n", __func__, type);
-
-	mutex_lock(&dcm_lock);
-
-	for (i = 0, dcm = &dcm_array[0]; type && (i < NR_DCM_TYPE); i++, dcm++) {
-		if (type & dcm->typeid) {
-			type &= ~(dcm->typeid);
-
-			if (dcm->disable_refcnt > 0)
-				dcm->disable_refcnt--;
-			if (dcm->disable_refcnt == 0) {
-				if (dcm->saved_state)
-					init_dcm_type |= dcm->typeid;
-				else
-					init_dcm_type &= ~(dcm->typeid);
-
-				dcm->current_state = dcm->saved_state;
-				dcm->func(dcm->current_state);
-			}
-
-			dcm_info("[%s 0x%X] current state:%d (%d)\n",
-				 dcm->name, dcm->typeid, dcm->current_state,
-				 dcm->disable_refcnt);
-
-		}
-	}
-
-	if (init_dcm_type_pre != init_dcm_type) {
-		dcm_warn("[%s]type:0x%X, init_dcm_type=0x%X->0x%X\n",
-			 __func__, type, init_dcm_type_pre, init_dcm_type);
-		dcm_smc_msg_send(init_dcm_type);
-	}
-
-	mutex_unlock(&dcm_lock);
-}
-
-
-void dcm_dump_state(int type)
-{
-	int i;
-	DCM *dcm;
-
-	dcm_info("\n******** dcm dump state *********\n");
-	for (i = 0, dcm = &dcm_array[0]; i < NR_DCM_TYPE; i++, dcm++) {
-		if (type & dcm->typeid) {
-			dcm_info("[%s 0x%X] current state:%d (%d)\n",
-				 dcm->name, dcm->typeid, dcm->current_state,
-				 dcm->disable_refcnt);
-		}
-	}
-}
-
 void dcm_dump_regs(void)
 {
 	dcm_info("\n******** dcm dump register *********\n");
@@ -708,20 +621,3 @@ int mt_dcm_init(void)
 	return 0;
 }
 late_initcall(mt_dcm_init);
-
-/**** public APIs *****/
-void mt_dcm_disable(void)
-{
-	if (!dcm_initiated)
-		return;
-
-	dcm_disable(all_dcm_type);
-}
-
-void mt_dcm_restore(void)
-{
-	if (!dcm_initiated)
-		return;
-
-	dcm_restore(all_dcm_type);
-}

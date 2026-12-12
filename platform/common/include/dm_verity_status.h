@@ -53,7 +53,6 @@ uint32_t seccfg_get_dm_verity_state(uint32_t *dm_verity_state);
 uint32_t seccfg_set_dm_verity_state(uint32_t dm_verity_state);
 
 void get_dm_verity_status(uint32_t *status);
-void clear_dm_verity_status(void);
 void dm_verity_handler(uint32_t hashtree_error_mode);
 void get_hash_tree_error_mode(uint32_t *hashtree_error_mode);
 

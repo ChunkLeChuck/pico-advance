@@ -49,17 +49,8 @@ static inline const char *snes_oss_line(const snes_pack *p, uint32_t i)
 /* Resolve a resource id hash to its ResEntry (open-addressed probe). NULL if absent. */
 const snes_res_entry *snes_res_find(const snes_pack *p, uint32_t hash);
 /* Convenience typed lookups (return NULL / -1 on miss). */
-const snes_img_entry  *snes_res_img(const snes_pack *p, uint32_t hash);   /* TEXTURE */
-const snes_spr_entry  *snes_res_spr(const snes_pack *p, uint32_t hash);   /* SPRITE */
 const snes_font_entry *snes_res_font(const snes_pack *p, uint32_t hash);
-int snes_pack_set_locale(snes_pack *p, const char *name);
-const snes_anim_entry *snes_res_anim(const snes_pack *p, uint32_t hash);
-const snes_sanim_entry*snes_res_sanim(const snes_pack *p, uint32_t hash);
 const snes_snd_entry  *snes_res_snd(const snes_pack *p, uint32_t hash);
-const snes_scene_entry*snes_res_scene(const snes_pack *p, uint32_t hash);
-
-/* image pixel base + whether rgb565 */
-const uint8_t *snes_img_pixels(const snes_pack *p, const snes_img_entry *im);
 
 /* A text from the pack's tables as it is shown: snes_text_hook, when set, takes the table's text
  * (the English, for a language the pack has no table of) and gives what to show (its translation,
@@ -67,8 +58,5 @@ const uint8_t *snes_img_pixels(const snes_pack *p, const snes_img_entry *im);
  * letters); 0 leaves texts as they are. The LK sets both (gba_snes_menu.c). */
 extern const char *(*snes_text_hook)(const char *text);
 extern const char *(*snes_text_order)(const char *text);
-/* localized string lookup by key (default/first locale). Returns the key if absent. */
-const char *snes_text(const snes_pack *p, const char *key);
-const char *snes_text_locale(const snes_pack *p, int locale_idx, const char *key);
 
 #endif

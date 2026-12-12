@@ -1806,10 +1806,6 @@ void pico_ra_state_loaded_from(fat_vol *v, const char *dir, const char *rom, con
 	}
 }
 
-unsigned pico_ra_progress_size(void) { return X && s_game_on ? X->progress_size() : 0; }
-int pico_ra_progress_save(void *buf, unsigned cap) { return X && s_game_on ? X->progress_save(buf, cap) : -1; }
-void pico_ra_progress_load(const void *buf, unsigned len) { if (X && s_game_on) X->progress_load(buf, len); }
-
 /* ---- the in-game menu's list ---- */
 
 int pico_ra_game_loaded(void) { return X && s_game_on; }
@@ -2018,26 +2014,4 @@ const char *pico_ra_short(void)
 	X->summary(&s);
 	snprintf(b, sizeof b, "%u/%u", s.unlocked, s.total);
 	return b;
-}
-
-int pico_ra_item(int i, unsigned *id, char *title, unsigned tcap, char *line, unsigned lcap, int *unlocked, unsigned *points)
-{
-	struct ra_achievement a;
-	if (!X || X->achievement(i, &a) != 0) return -1;
-	if (id) *id = a.id;
-	copy_n(title, tcap, a.title);
-	if (a.measured[0] && a.state != RA_ACH_UNLOCKED) snprintf(line, lcap, "%s (%s)", a.text, a.measured);
-	else copy_n(line, lcap, a.text);
-	if (unlocked) *unlocked = a.state == RA_ACH_UNLOCKED;
-	if (points) *points = a.points;
-	return 0;
-}
-
-void pico_ra_game_summary(char *line, unsigned cap)
-{
-	struct ra_summary s;
-	if (!X) { copy_n(line, cap, ""); return; }
-	X->summary(&s);
-	if (!s.game_loaded) copy_n(line, cap, "No achievements for this game");
-	else snprintf(line, cap, "%u of %u unlocked, %u of %u points", s.unlocked, s.total, s.points_unlocked, s.points_total);
 }

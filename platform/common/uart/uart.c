@@ -305,10 +305,6 @@ void uart_init_early(void)
 	uart_setbrg();
 }
 
-void uart_init(void)
-{
-}
-
 int uart_putc(const char c )
 {
 	unsigned int status;

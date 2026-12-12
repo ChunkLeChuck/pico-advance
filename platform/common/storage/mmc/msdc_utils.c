@@ -74,9 +74,3 @@ unsigned int msdc_ntohl(unsigned int n)
 	*b   = ((n) & 0xFF);
 	return t;
 }
-
-void msdc_get_field(volatile u32 *reg, u32 field, u32 *val)
-{
-	u32 tv = (u32)*reg;
-	*val = ((tv & (field)) >> (msdc_uffs((unsigned int)field) - 1));
-}

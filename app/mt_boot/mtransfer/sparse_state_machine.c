@@ -305,9 +305,4 @@ inline uint64 unspared_size(uint8* data)
 	return size;
 }
 
-inline bool support_sparse_image(void)
-{
-	return true;
-}
-
 

@@ -40,7 +40,6 @@
 #include "platform/disp_drv_platform.h"
 
 /*#define OVL_NUM           (2)*/
-#define OVL_REG_BACK_MAX  (40)
 
 #define OVL_LAYER_OFFSET        (0x20)
 #define OVL_RDMA_DEBUG_OFFSET   (0x4)
@@ -71,13 +70,6 @@ enum OVL_INPUT_FORMAT {
 	OVL_INPUT_FORMAT_UNKNOWN    = 32,
 };
 
-typedef struct {
-	unsigned int address;
-	unsigned int value;
-} OVL_REG;
-
-static int reg_back_cnt[OVL_NUM];
-static OVL_REG reg_back[OVL_NUM][OVL_REG_BACK_MAX];
 static enum OVL_INPUT_FORMAT ovl_input_fmt_convert(DpColorFormat fmt);
 static unsigned int ovl_input_fmt_byte_swap(enum OVL_INPUT_FORMAT inputFormat);
 static unsigned int ovl_input_fmt_bpp(enum OVL_INPUT_FORMAT inputFormat);
@@ -352,46 +344,6 @@ int OVLROI(DISP_MODULE_ENUM module,
 	return 0;
 }
 
-int OVLLayerSwitch(DISP_MODULE_ENUM module,
-                   unsigned layer,
-                   unsigned int en,
-                   void * handle)
-{
-	int idx = ovl_index(module);
-	ASSERT(layer<=3);
-
-	switch (layer) {
-		case 0:
-			DISP_REG_SET_FIELD(handle,SRC_CON_FLD_L0_EN, idx*DISP_INDEX_OFFSET+DISP_REG_OVL_SRC_CON, en);
-			break;
-		case 1:
-			DISP_REG_SET_FIELD(handle,SRC_CON_FLD_L1_EN, idx*DISP_INDEX_OFFSET+DISP_REG_OVL_SRC_CON, en);
-			break;
-		case 2:
-			DISP_REG_SET_FIELD(handle,SRC_CON_FLD_L2_EN, idx*DISP_INDEX_OFFSET+DISP_REG_OVL_SRC_CON, en);
-			break;
-		case 3:
-			DISP_REG_SET_FIELD(handle,SRC_CON_FLD_L3_EN, idx*DISP_INDEX_OFFSET+DISP_REG_OVL_SRC_CON, en);
-			break;
-		default:
-			DDPERR("invalid layer=%d\n", layer);           // invalid layer
-			ASSERT(0);
-	}
-
-	return 0;
-}
-
-int OVL3DConfig(DISP_MODULE_ENUM module,
-                unsigned int layer_id,
-                unsigned int en_3d,
-                unsigned int landscape,
-                unsigned int r_first,
-                void *handle)
-{
-
-	return 0;
-}
-
 void OVLLayerConfig(DISP_MODULE_ENUM module,
                    unsigned int layer,
                    unsigned int source,
@@ -631,61 +583,6 @@ static unsigned int ovl_input_fmt_reg_value(enum OVL_INPUT_FORMAT inputFormat)
 	}
 	return reg_value;
 }
-
-void OVLRegStore(DISP_MODULE_ENUM module)
-{
-	int i =0;
-	int idx = ovl_index(module);
-
-	static const unsigned int regs[] = {
-		//start
-		DISP_REG_OVL_INTEN       , DISP_REG_OVL_EN         ,DISP_REG_OVL_DATAPATH_CON,
-		// roi
-		DISP_REG_OVL_ROI_SIZE    , DISP_REG_OVL_ROI_BGCLR  ,
-		//layers enable
-		DISP_REG_OVL_SRC_CON,
-		//layer0
-		DISP_REG_OVL_RDMA0_CTRL  , DISP_REG_OVL_L0_CON     ,DISP_REG_OVL_L0_SRC_SIZE,
-		DISP_REG_OVL_L0_OFFSET   , DISP_REG_OVL_L0_ADDR    ,DISP_REG_OVL_L0_PITCH,
-		DISP_REG_OVL_L0_SRCKEY   ,
-		//layer1
-		DISP_REG_OVL_RDMA1_CTRL  , DISP_REG_OVL_L1_CON     ,DISP_REG_OVL_L1_SRC_SIZE,
-		DISP_REG_OVL_L1_OFFSET   , DISP_REG_OVL_L1_ADDR    ,DISP_REG_OVL_L1_PITCH,
-		DISP_REG_OVL_L1_SRCKEY   ,
-		//layer2
-		DISP_REG_OVL_RDMA2_CTRL  , DISP_REG_OVL_L2_CON     ,DISP_REG_OVL_L2_SRC_SIZE,
-		DISP_REG_OVL_L2_OFFSET   , DISP_REG_OVL_L2_ADDR    ,DISP_REG_OVL_L2_PITCH,
-		DISP_REG_OVL_L2_SRCKEY   ,
-		//layer3
-		DISP_REG_OVL_RDMA3_CTRL  , DISP_REG_OVL_L3_CON     ,DISP_REG_OVL_L3_SRC_SIZE,
-		DISP_REG_OVL_L3_OFFSET   , DISP_REG_OVL_L3_ADDR    ,DISP_REG_OVL_L3_PITCH,
-		DISP_REG_OVL_L3_SRCKEY   ,
-	};
-
-	reg_back_cnt[idx] = sizeof(regs)/sizeof(unsigned int);
-	ASSERT(reg_back_cnt[idx]  <= OVL_REG_BACK_MAX);
-
-
-	for (i =0; i< reg_back_cnt[idx]; i++) {
-		reg_back[idx][i].address = regs[i];
-		reg_back[idx][i].value   = DISP_REG_GET(regs[i]);
-	}
-	DDPDBG("store %d cnt registers on ovl %d",reg_back_cnt[idx],idx);
-
-}
-
-void OVLRegRestore(DISP_MODULE_ENUM module,void * handle)
-{
-	int idx = ovl_index(module);
-	int i = reg_back_cnt[idx];
-	while (i > 0) {
-		i--;
-		DISP_REG_SET(handle,reg_back[idx][i].address, reg_back[idx][i].value);
-	}
-	DDPDBG("restore %d cnt registers on ovl %d",reg_back_cnt[idx],idx);
-	reg_back_cnt[idx] = 0;
-}
-
 
 int  OVLClockOn(DISP_MODULE_ENUM module,void * handle)
 {

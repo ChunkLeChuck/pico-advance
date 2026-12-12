@@ -59,7 +59,6 @@ typedef void * cmdqRecHandle;
     (((x) + ((n) - 1)) & ~((n) - 1))
 
 int primary_display_use_cmdq = CMDQ_DISABLE;
-int primary_display_use_m4u = 0;
 DISP_PRIMARY_PATH_MODE primary_display_mode = DIRECT_LINK_MODE;
 static UINT32 disp_fb_bpp = 32;     ///ARGB8888
 static UINT32 disp_fb_pages = 3;     ///double buffer
@@ -69,18 +68,6 @@ static UINT32 display_init;
 extern int ddp_dsi_set_lcm_utils(DISP_MODULE_ENUM module, LCM_DRIVER *lcm_drv);
 extern int ddp_dsi_dump(DISP_MODULE_ENUM module, int level);
 extern void disp_path_clock_on(char *str);
-
-
-typedef struct _disp_dfo_item {
-	char name[32];
-	int  value;
-} disp_dfo_item_t;
-
-static disp_dfo_item_t disp_dfo_setting[] = {
-	{"LCM_FAKE_WIDTH",  0},
-	{"LCM_FAKE_HEIGHT", 0},
-	{"DISP_DEBUG_SWITCH",   0}
-};
 
 
 typedef struct {
@@ -347,187 +334,6 @@ static int _convert_disp_input_to_ovl(OVL_CONFIG_STRUCT *dst, disp_input_config*
 		return -1;
 	}
 }
-
-void _dump_lcm_info_by_video_printf(void)
-{
-	LCM_DRIVER *l = NULL;
-	LCM_PARAMS *p = NULL;
-
-	disp_lcm_handle *plcm = pgc->plcm;
-	if (plcm == NULL) {
-		DISPERR("plcm is null\n");
-		return;
-	}
-
-	l = plcm->drv;
-	p = plcm->params;
-
-	if (l && p) {
-		video_printf("[LCM], name: %s\n", l->name);
-
-		video_printf("[LCM] resolution: %d x %d\n", p->width, p->height);
-		video_printf("[LCM] physical size: %d x %d\n", p->physical_width, p->physical_height);
-		video_printf("[LCM] physical size: %d x %d\n", p->physical_width, p->physical_height);
-
-		switch (p->lcm_if) {
-			case LCM_INTERFACE_DSI0:
-				video_printf("[LCM] interface: DSI0\n");
-				break;
-			case LCM_INTERFACE_DSI1:
-				video_printf("[LCM] interface: DSI1\n");
-				break;
-			case LCM_INTERFACE_DPI0:
-				video_printf("[LCM] interface: DPI0\n");
-				break;
-			case LCM_INTERFACE_DPI1:
-				video_printf("[LCM] interface: DPI1\n");
-				break;
-			case LCM_INTERFACE_DBI0:
-				video_printf("[LCM] interface: DBI0\n");
-				break;
-			default:
-				video_printf("[LCM] interface: unknown\n");
-				break;
-		}
-
-		switch (p->type) {
-			case LCM_TYPE_DBI:
-				video_printf("[LCM] Type: DBI\n");
-				break;
-			case LCM_TYPE_DSI:
-				video_printf("[LCM] Type: DSI\n");
-
-				break;
-			case LCM_TYPE_DPI:
-				video_printf("[LCM] Type: DPI\n");
-				break;
-			default:
-				video_printf("[LCM] TYPE: unknown\n");
-				break;
-		}
-
-		if (p->type == LCM_TYPE_DSI) {
-			switch (p->dsi.mode) {
-				case CMD_MODE:
-					video_printf("[LCM] DSI Mode: CMD_MODE\n");
-					break;
-				case SYNC_PULSE_VDO_MODE:
-					video_printf("[LCM] DSI Mode: SYNC_PULSE_VDO_MODE\n");
-					break;
-				case SYNC_EVENT_VDO_MODE:
-					video_printf("[LCM] DSI Mode: SYNC_EVENT_VDO_MODE\n");
-					break;
-				case BURST_VDO_MODE:
-					video_printf("[LCM] DSI Mode: BURST_VDO_MODE\n");
-					break;
-				default:
-					video_printf("[LCM] DSI Mode: Unknown\n");
-					break;
-			}
-		}
-
-		if (p->type == LCM_TYPE_DSI) {
-			video_printf("[LCM] LANE_NUM: %d, data_format: %d\n",
-				p->dsi.LANE_NUM, p->dsi.data_format.format);
-			video_printf("[LCM] vact: %d, vbp: %d, vfp: %d, vact_line: %d,"
-				"hact: %d, hbp: %d, hfp: %d, hblank: %d\n",
-				p->dsi.vertical_sync_active,
-				p->dsi.vertical_backporch,
-				p->dsi.vertical_frontporch,
-				p->dsi.vertical_active_line,
-				p->dsi.horizontal_sync_active,
-				p->dsi.horizontal_backporch,
-				p->dsi.horizontal_frontporch,
-				p->dsi.horizontal_blanking_pixel);
-			video_printf("[LCM] pll_select: %d, pll_div1: %d,"
-				" pll_div2: %d, fbk_div: %d,fbk_sel: %d, rg_bir: %d\n",
-				p->dsi.pll_select,
-				p->dsi.pll_div1,
-				p->dsi.pll_div2,
-				p->dsi.fbk_div,
-				p->dsi.fbk_sel,
-				p->dsi.rg_bir);
-			video_printf("[LCM] rg_bic: %d, rg_bp: %d, PLL_CLOCK: %d,"
-				" dsi_clock: %d, ssc_range: %d, ssc_disable: %d,"
-				" compatibility_for_nvk: %d, cont_clock: %d\n",
-				p->dsi.rg_bic,
-				p->dsi.rg_bp,
-				p->dsi.PLL_CLOCK,
-				p->dsi.dsi_clock,
-				p->dsi.ssc_range,
-				p->dsi.ssc_disable,
-				p->dsi.compatibility_for_nvk,
-				p->dsi.cont_clock);
-			video_printf("[LCM] lcm_ext_te_enable: %d,"
-				" noncont_clock: %d, noncont_clock_period: %d\n",
-				p->dsi.lcm_ext_te_enable,
-				p->dsi.noncont_clock,
-				p->dsi.noncont_clock_period);
-		}
-	}
-
-	return;
-}
-
-unsigned int mt_disp_parse_dfo_setting(void)
-{
-	unsigned int i, j=0 ;
-	char tmp[11];
-	char *buffer = NULL;
-	char *ptr = NULL;
-
-	buffer = (char *)get_env("DFO");
-	DISPMSG("env buffer = %s\n", buffer);
-
-	if (buffer != NULL) {
-		for (i = 0; i< (sizeof(disp_dfo_setting)/sizeof(disp_dfo_item_t)); i++) {
-			j = 0;
-
-			memset((void*)tmp, 0, sizeof(tmp)/sizeof(tmp[0]));
-
-			ptr = strstr(buffer, disp_dfo_setting[i].name);
-
-			if (ptr == NULL) continue;
-
-			DISPMSG("disp_dfo_setting[%d].name = [%s]\n", i, ptr);
-
-			do {} while ((*ptr++) != ',');
-
-			do {tmp[j++] = *ptr++;}
-			while (*ptr != ',' && j < sizeof(tmp)/sizeof(tmp[0]));
-
-			disp_dfo_setting[i].value = atoi((const char*)tmp);
-
-			DISPMSG("disp_dfo_setting[%d].name = [%s|%d]\n", i, tmp, disp_dfo_setting[i].value);
-		}
-	} else {
-		DISPMSG("env buffer = NULL\n");
-	}
-
-	return 0;
-}
-
-int mt_disp_get_dfo_setting(const char *string, unsigned int *value)
-{
-	char *disp_name;
-	int  disp_value;
-	unsigned int i = 0;
-
-	if (string == NULL)
-		return -1;
-
-	for (i=0; i<(sizeof(disp_dfo_setting)/sizeof(disp_dfo_item_t)); i++) {
-		disp_name = disp_dfo_setting[i].name;
-		disp_value = disp_dfo_setting[i].value;
-		if (!strcmp(disp_name, string)) {
-			*value = disp_value;
-			DISPMSG("%s = [DEC]%d [HEX]0x%08x\n", disp_name, disp_value, disp_value);
-			return 0;
-		}
-	}
-
-	return 0;
-}
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int primary_display_is_lcm_connected(void)
@@ -538,31 +344,6 @@ int primary_display_is_lcm_connected(void)
 const char* primary_display_get_lcm_name(void)
 {
 	return disp_lcm_get_name(pgc->plcm);
-}
-
-int primary_display_change_lcm_resolution(unsigned int width, unsigned int height)
-{
-	if (pgc->plcm) {
-		DISPMSG("LCM Resolution will be changed, original: %dx%d, now: %dx%d\n", pgc->plcm->params->width, pgc->plcm->params->height, width, height);
-		// align with 4 is the minimal check, to ensure we can boot up into kernel, and could modify dfo setting again using meta tool
-		// otherwise we will have a panic in lk(root cause unknown).
-		if (width >pgc->plcm->params->width || height > pgc->plcm->params->height || width == 0 || height == 0 || width %4 || height %2) {
-			DISPERR("Invalid resolution: %dx%d\n", width, height);
-			return -1;
-		}
-
-		if (primary_display_is_video_mode()) {
-			DISPERR("Warning!!!Video Mode can't support multiple resolution!\n");
-			return -1;
-		}
-
-		pgc->plcm->params->width = width;
-		pgc->plcm->params->height = height;
-
-		return 0;
-	} else {
-		return -1;
-	}
 }
 
 int primary_display_init(char *lcm_name)
@@ -681,24 +462,6 @@ done:
 	return ret;
 }
 
-// register rdma done event
-int primary_display_wait_for_idle(void)
-{
-	DISP_STATUS ret = DISP_STATUS_OK;
-
-	DISPFUNC();
-
-	_primary_path_lock();
-
-	_primary_path_unlock();
-	return ret;
-}
-
-int primary_display_wait_for_dump(void)
-{
-	return 0;
-}
-
 static long int get_current_time_us(void)
 {
 	return get_timer(0);
@@ -750,42 +513,6 @@ int primary_display_suspend(void)
 
 	_primary_path_unlock();
 	return ret;
-}
-
-int primary_display_resume(void)
-{
-	DISP_STATUS ret = DISP_STATUS_OK;
-
-	DISPFUNC();
-
-	_primary_path_lock();
-
-	disp_path_clock_on("Primary Display Path");
-	pgc->state = 1;
-
-	_primary_path_unlock();
-	return ret;
-}
-
-int primary_display_is_alive(void)
-{
-	unsigned int temp = 0;
-	DISPFUNC();
-	_primary_path_lock();
-	temp = pgc->state;
-	_primary_path_unlock();
-
-	return temp;
-}
-int primary_display_is_sleepd(void)
-{
-	unsigned int temp = 0;
-	DISPFUNC();
-	_primary_path_lock();
-	temp = !pgc->state;
-	_primary_path_unlock();
-
-	return temp;
 }
 
 #if defined(MTK_ROUND_CORNER_SUPPORT) && !defined(DISP_HW_RC)
@@ -852,87 +579,6 @@ int primary_display_get_height(void)
 		DISPERR("lcm_params is null!\n");
 		return 0;
 	}
-}
-
-int primary_display_get_bpp(void)
-{
-	return 32;
-}
-
-int primary_display_get_info(void *dispif_info)
-{
-#if 0
-	memset((void*)dispif_info, 0, sizeof(mtk_dispif_info_t));
-
-	switch (pgc->lcm_param->type) {
-		case LCM_TYPE_DBI: {
-			dispif_info->displayType = DISPIF_TYPE_DBI;
-			dispif_info->displayMode = DISPIF_MODE_COMMAND;
-			dispif_info->isHwVsyncAvailable = 1;
-			DISPMSG("DISP Info: DBI, CMD Mode, HW Vsync enable\n");
-			break;
-		}
-		case LCM_TYPE_DPI: {
-			dispif_info->displayType = DISPIF_TYPE_DPI0;
-			dispif_info->displayMode = DISPIF_MODE_VIDEO;
-			dispif_info->isHwVsyncAvailable = 1;
-			DISPMSG("DISP Info: DPI, VDO Mode, HW Vsync enable\n");
-			break;
-		}
-		case LCM_TYPE_DSI: {
-			dispif_info->displayType = DISPIF_TYPE_DSI0;
-			if (pgc->lcm_param->dsi.mode == CMD_MODE) {
-				dispif_info->displayMode = DISPIF_MODE_COMMAND;
-				dispif_info->isHwVsyncAvailable = 1;
-				DISPMSG("DISP Info: DSI, CMD Mode, HW Vsync enable\n");
-			} else {
-				dispif_info->displayMode = DISPIF_MODE_VIDEO;
-				dispif_info->isHwVsyncAvailable = 1;
-				DISPMSG("DISP Info: DSI, VDO Mode, HW Vsync enable\n");
-			}
-
-			break;
-		}
-		default:
-			break;
-	}
-
-
-	dispif_info->displayWidth = primary_display_get_width();
-	dispif_info->displayHeight = primary_display_get_height();
-
-
-	if (dispif_info->displayWidth * dispif_info->displayHeight <= 240*432) {
-		dispif_info->physicalHeight= dispif_info->physicalWidth= 0;
-	} else if (dispif_info->displayWidth * dispif_info->displayHeight <= 320*480) {
-		dispif_info->physicalHeight= dispif_info->physicalWidth= 0;
-	} else if (dispif_info->displayWidth * dispif_info->displayHeight <= 480*854) {
-		dispif_info->physicalHeight= dispif_info->physicalWidth= 0;
-	} else {
-		dispif_info->physicalHeight= dispif_info->physicalWidth= 0;
-	}
-
-	dispif_info->isConnected = 1;
-
-
-#endif
-	return 0;
-}
-
-int primary_display_get_pages(void)
-{
-	return 3;
-}
-
-int primary_display_config_output()
-{
-	return 0;
-}
-int primary_display_diagnose(void)
-{
-	int ret = 0;
-	dpmgr_check_status(pgc->dpmgr_handle);
-	return ret;
 }
 
 int primary_display_trigger(int blocking)
@@ -1171,71 +817,6 @@ UINT32 DISP_GetScreenWidth(void)
 UINT32 DISP_GetScreenHeight(void)
 {
 	return primary_display_get_height();
-}
-UINT32 DISP_GetActiveHeight(void)
-{
-	if (pgc->plcm == NULL) {
-		pgc->plcm = disp_lcm_probe(NULL, LCM_INTERFACE_NOTDEFINED);
-		DISPERR("lcm handle is null, after probe:0x%08x\n", (unsigned int)pgc->plcm);
-		if (pgc->plcm == NULL)return 0;
-	}
-
-	if (pgc->plcm->params) {
-		return pgc->plcm->params->physical_height;
-	} else {
-		DISPERR("lcm_params is null!\n");
-		return 0;
-	}
-}
-
-UINT32 DISP_GetActiveWidth(void)
-{
-	if (pgc->plcm == NULL) {
-		pgc->plcm = disp_lcm_probe(NULL, LCM_INTERFACE_NOTDEFINED);
-		DISPERR("lcm handle is null, after probe:0x%08x\n", (unsigned int)pgc->plcm);
-		if (pgc->plcm == NULL)return 0;
-	}
-
-	if (pgc->plcm->params) {
-		return pgc->plcm->params->physical_width;
-	} else {
-		DISPERR("lcm_params is null!\n");
-		return 0;
-	}
-}
-
-int primary_display_capture_framebuffer(unsigned int *pbuf)
-{
-	return 0;
-}
-
-UINT32 DISP_GetPanelBPP(void)
-{
-#if 0
-	PANEL_COLOR_FORMAT fmt;
-	disp_drv_init_context();
-
-	if (disp_if_drv->get_panel_color_format == NULL) {
-		return DISP_STATUS_NOT_IMPLEMENTED;
-	}
-
-	fmt = disp_if_drv->get_panel_color_format();
-	switch (fmt) {
-		case PANEL_COLOR_FORMAT_RGB332:
-			return 8;
-		case PANEL_COLOR_FORMAT_RGB444:
-			return 12;
-		case PANEL_COLOR_FORMAT_RGB565:
-			return 16;
-		case PANEL_COLOR_FORMAT_RGB666:
-			return 18;
-		case PANEL_COLOR_FORMAT_RGB888:
-			return 24;
-		default:
-			return 0;
-	}
-#endif
-	return 0;
 }
 
 UINT32 DISP_GetScreenBpp(void)

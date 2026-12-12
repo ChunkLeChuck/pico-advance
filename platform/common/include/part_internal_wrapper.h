@@ -34,9 +34,4 @@
 
 #include <platform/mt_typedefs.h>
 
-extern int partition_get_index_wrapper(char *name);
-extern char* part_get_r_name_wrapper(char *name);
-extern u64 part_get_offset_wrapper(char *name);
-extern u64 part_get_size_wrapper(char *name);
-
 #endif /* __PART_INTERNAL_WRAPPER_H__ */

@@ -43,14 +43,6 @@ static char buf[PRINT_BUFFER_LEN];
 
 extern unsigned int boot_time;
 
-void spin(uint32_t usecs)
-{
-	bigtime_t start = current_time_hires();
-
-	while ((current_time_hires() - start) < usecs)
-		;
-}
-
 void halt(void)
 {
 	enter_critical_section(); // disable ints

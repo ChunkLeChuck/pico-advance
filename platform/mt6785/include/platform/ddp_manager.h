@@ -105,27 +105,6 @@ disp_path_handle dpmgr_create_path(DDP_SCENARIO_ENUM scenario, cmdqRecHandle cmd
 */
 int dpmgr_destroy_path(disp_path_handle dp_handle);
 
-/* add dump to path, for primary path , support OVL0, UFOE and OD.
-  * for sub path ,support OVL1.
- * return 0 if success or -1 if fail.
- * dp_handle: disp path handle.
-*/
-int dpmgr_path_add_dump(disp_path_handle dp_handle, ENGINE_DUMP engine,int encmdq);
-
-/* remove dump to path. shoud match between  add dump and remove dump.
- * return 0 if success or -1 if fail.
- * dp_handle: disp path handle.
- * encmdq: 1 use command queue, 0 not.
-*/
-int dpmgr_path_remove_dump(disp_path_handle dp_handle, int encmdq);
-
-
-/* query current dst module.
- * return module enum.
- * dp_handle: disp path handle.
-*/
-DISP_MODULE_ENUM dpmgr_path_get_dst_module(disp_path_handle dp_handle);
-
 
 /* set dst module, the default dst module maybe not right, so set real dst module on this path.
  * return 0.
@@ -178,14 +157,6 @@ int dpmgr_path_start(disp_path_handle dp_handle, int encmdq);
 int dpmgr_path_stop(disp_path_handle dp_handle, int encmdq);
 
 
-/* reset path , it will reset this path by calling each drviers reset function.
- * return 0.
- * dp_handle: disp path handle.
- * encmdq: 1 use command queue, 0 not.
-*/
-int dpmgr_path_reset(disp_path_handle dp_handle, int encmdq);
-
-
 /* config data , it will config input or output data of  this path.
  * now config contains three parts:
  *    1. dst dirty .it means dst with & dst hight need be updated.
@@ -197,14 +168,6 @@ int dpmgr_path_reset(disp_path_handle dp_handle, int encmdq);
  * encmdq: 1 use command queue, 0 not.
 */
 int dpmgr_path_config(disp_path_handle dp_handle, disp_ddp_path_config * config, int encmdq);
-
-
-/* path flush, this will enable mutex
- * return 0.
- * dp_handle: disp path handle.
- * encmdq: 1 use command queue, 0 not.
-*/
-int dpmgr_path_flush(disp_path_handle dp_handle,int encmdq);
 
 
 /* this will dump modules info on this path.
@@ -250,14 +213,6 @@ int dpmgr_signal_event(disp_path_handle dp_handle, DISP_PATH_EVENT event);
 */
 int dpmgr_enable_event(disp_path_handle dp_handle, DISP_PATH_EVENT event);
 
-
-/* disable event, related irq will not be received.
- * return 0.
- * dp_handle:   disp path handle.
- * event: path event.
-*/
-int dpmgr_disable_event(disp_path_handle dp_handle, DISP_PATH_EVENT event);
-
 /* map event to irq can change mappling between path event and irq .
  * return 0.
  * dp_handle:   disp path handle.
@@ -287,13 +242,6 @@ int dpmgr_wait_event_timeout(disp_path_handle dp_handle, DISP_PATH_EVENT event, 
 int dpmgr_wait_event(disp_path_handle dp_handle, DISP_PATH_EVENT event);
 
 
-/* power on, turn on each modules clk.
- * return 0.
-* dp_handle: disp path handle.
-* encmdq: 1 use command queue, 0 not.
-*/
-int dpmgr_path_power_on(disp_path_handle dp_handle, CMDQ_SWITCH encmdq);
-
 /* power 0ff,  turn off each modules clk, if all hande are closed. top clock will be off.
  * return 0.
 * dp_handle: disp path handle.
@@ -315,28 +263,6 @@ int dpmgr_set_lcm_utils(disp_path_handle dp_handle, void *lcm_drv);
 * dp_handle: disp path handle.
 */
 int dpmgr_path_is_busy(disp_path_handle dp_handle);
-
-
-/* add parameter to this path.
- * return 0.
- * dp_handle: disp path handle.
- * io_evnet: not defined.
- * data    :  data.
-*/
-
-int dpmgr_path_is_idle(disp_path_handle dp_handle);
-
-int dpmgr_path_set_parameter(disp_path_handle dp_handle, int io_evnet, void * data);
-
-
-/* get parameter of this path.
- * return 0.
- * dp_handle: disp path handle.
- * io_evnet: not defined.
- * data    :  data.
-*/
-
-int dpmgr_path_get_parameter(disp_path_handle dp_handle,int io_evnet, void * data );
 
 
 /* get last config parameter of path

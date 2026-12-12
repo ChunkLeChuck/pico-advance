@@ -203,30 +203,3 @@ void mrdump_read_log(void *data, int len, u64 offset_src)
 	dev->read(dev, part_offset, (uchar *)data, len, part_id);
 }
 
-void mrdump_read_expdb(void *data, int len, u64 offset_src)
-{
-	dprintf(CRITICAL, "%s: Enter\n", __func__);
-
-	int index = partition_get_index("expdb");
-	part_dev_t *dev = mt_part_get_device();
-	if (index == -1 || dev == NULL) {
-		dprintf(CRITICAL, "%s: no %s partition[%d]\n", __func__, "expdb", index);
-		return;
-	}
-	int part_id = partition_get_region(index);
-	u64 part_size = partition_get_size(index);
-	if (part_size < offset_src) {
-		dprintf(CRITICAL, "%s: partition size(%llx) is less then reserved (%llx)\n", __func__, part_size, offset_src);
-		return;
-	}
-	if ((offset_src + len) > (part_size - MRDUMP_EXPDB_DRAM_KLOG_OFFSET)) {
-		dprintf(CRITICAL, "%s: log size(0x%x) too big.\n", __func__, len);
-		return;
-	}
-	u64 part_offset = partition_get_offset(index) + offset_src;
-
-	dprintf(CRITICAL, "%s: offset %lld size %lld\n", __func__, part_offset, part_size);
-
-	dev->read(dev, part_offset, (uchar *)data, len, part_id);
-}
-

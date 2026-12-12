@@ -44,14 +44,6 @@ const struct plt_cfg_pc_latch cfg_pc_latch = {
 	.version = LASTPC_V2,
 };
 
-const struct plt_cfg_return_stack cfg_return_stack = {
-	.nr_max_core = 8,
-	.nr_max_big = 2,
-	.nr_entry = 8,
-	.dump = NULL,
-	.decode = NULL,
-};
-
 int plt_lastbus_is_timeout(const struct plt_cfg_bus_latch *self);
 int plt_lastbus_dump(const struct plt_cfg_bus_latch *self, char *buf, int *wp);
 void plat_perisys_monitor_init(const struct plt_cfg_bus_latch *self);
@@ -126,21 +118,6 @@ struct plt_circular_buffer_op circular_buffer_op = {
 /******* dfd *******/
 #include "dfd.h"
 
-const struct plt_cfg_dfd cfg_dfd = {
-	.version = DFD_V3_0,
-	.sw_version = DFD_SW_V3,
-	.nr_header_row = 0,
-	.buffer_addr = 0x0c600000,
-	.buffer_length = 0x62000,
-	.large_buffer_length = 0x500000,
-	.plat_sram_flag1 = 0,
-	.plat_sram_flag2 = 0,
-	.dfd_disable_devinfo_index = 7,
-	.dfd_disable_bit = 29,
-	.chip_id_offset = 0x18,
-	.chip_id = {'6','7','8','5',0,0,0,0},
-};
-
 struct plt_dfd_op dfd_op = {
 	.acquire_ram_control = NULL,
 	.release_ram_control = NULL,
@@ -149,8 +126,5 @@ struct plt_dfd_op dfd_op = {
 
 /******* etb *******/
 #include "etb.h"
-const struct plt_cfg_etb cfg_etb = {
-	.nr_etb = 0,
-};
 
 #endif

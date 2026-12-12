@@ -50,8 +50,6 @@
 
 #define DM_VERITY_ERROR_WAIT_TIME (5000)
 
-unsigned int g_verity_mode = VERITY_MODE_RESTART;
-
 static void show_dm_verity_error(void)
 {
 	unsigned int wait_time = 0;

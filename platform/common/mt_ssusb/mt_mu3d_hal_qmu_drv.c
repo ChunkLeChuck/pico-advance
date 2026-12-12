@@ -124,88 +124,6 @@ void gpd_ptr_align(u8 dir, u32 num, struct tgpd *ptr)
 }
 
 /*
- * bd_virt_to_phys - map bd virtual address to physical address
- * @args - arg1: virtual address, arg2: dir, arg3: ep number
- * @return - physical address
- */
-void *bd_virt_to_phys(void *vaddr, u8 dir, u32 num)
-{
-	void *ptr;
-
-	if (dir == USB_DIR_OUT) {
-		ptr = (vaddr - rx_bd_offset[num]);
-	} else {
-		ptr = (vaddr - tx_bd_offset[num]);
-	}
-
-	return ptr;
-}
-
-/*
- * bd_phys_to_virt - map bd physical address to virtual address
- * @args - arg1: physical address, arg2: dir, arg3: ep number
- * @return - virtual address
- */
-void *bd_phys_to_virt(void *paddr, u8 dir, u32 num)
-{
-	void *ptr;
-
-	DBG_I("paddr: %p\n", paddr);
-	DBG_I("num: %d\n", num);
-
-	if (dir == USB_DIR_OUT) {
-		DBG_I("rx_bd_offset[%d]: %p\n", num, (void *)rx_bd_offset[num]);
-		ptr = (paddr + rx_bd_offset[num]);
-	} else {
-		DBG_I("tx_bd_offset[%d]: %p\n", num, (void *)tx_bd_offset[num]);
-		ptr = (paddr + tx_bd_offset[num]);
-	}
-	DBG_I("ptr: %p\n", ptr);
-
-	return ptr;
-}
-
-/*
- * mu3d_hal_gpd_virt_to_phys - map gpd virtual address to physical address
- * @args - arg1: virtual address, arg2: dir, arg3: ep number
- * @return - physical address
- */
-void *mu3d_hal_gpd_virt_to_phys(void *vaddr, u8 dir, u32 num)
-{
-	void *ptr;
-
-	if (dir == USB_DIR_OUT) {
-		ptr = (vaddr - rx_gpd_offset[num]);
-	} else {
-		ptr = (vaddr - tx_gpd_offset[num]);
-	}
-	return ptr;
-}
-
-/*
- * gpd_phys_to_virt - map gpd physical address to virtual address
- * @args - arg1: physical address, arg2: dir, arg3: ep number
- * @return - virtual address
- */
-void *gpd_phys_to_virt(void *paddr, u8 dir, u32 num)
-{
-	void *ptr;
-
-	DBG_I("paddr: %p\n", paddr);
-	DBG_I("num:   %d\n", num);
-
-	if (dir == USB_DIR_OUT) {
-		DBG_I("rx_gpd_offset[%d]: %p\n", num, (void *)rx_gpd_offset[num]);
-		ptr = (paddr + rx_gpd_offset[num]);
-	} else {
-		DBG_I("tx_gpd_offset[%d]: %p\n", num, (void *)tx_gpd_offset[num]);
-		ptr = (paddr + tx_gpd_offset[num]);
-	}
-	DBG_I("ptr: %p\n", ptr);
-	return ptr;
-}
-
-/*
  * init_bd_list - initialize bd management list
  * @args - arg1: dir, arg2: ep number, arg3: bd virtual addr, arg4: bd ioremap addr, arg5: bd number
  */
@@ -816,27 +734,6 @@ void mu3d_hal_stop_qmu(int q_ep_num, u8 dir)
 }
 
 /*
- * mu3d_hal_send_stall - send stall
- * @args - arg1: ep number, arg2: dir
- */
-void mu3d_hal_send_stall(int q_ep_num,  u8 dir)
-{
-	if (dir == USB_DIR_IN) {
-		USB_WRITECSR32(U3D_TX1CSR0, q_ep_num, USB_READCSR32(U3D_TX1CSR0, q_ep_num) | TX_SENDSTALL);
-		while (!(USB_READCSR32(U3D_TX1CSR0, q_ep_num) & TX_SENTSTALL));
-		USB_WRITECSR32(U3D_TX1CSR0, q_ep_num, USB_READCSR32(U3D_TX1CSR0, q_ep_num) | TX_SENTSTALL);
-		USB_WRITECSR32(U3D_TX1CSR0, q_ep_num, USB_READCSR32(U3D_TX1CSR0, q_ep_num) &~ TX_SENDSTALL);
-		DBG_I("EP[%d] SENTSTALL!\n",q_ep_num);
-	} else if (dir == USB_DIR_OUT) {
-		USB_WRITECSR32(U3D_RX1CSR0, q_ep_num, USB_READCSR32(U3D_RX1CSR0, q_ep_num) | RX_SENDSTALL);
-		while (!(USB_READCSR32(U3D_RX1CSR0, q_ep_num) & RX_SENTSTALL));
-		USB_WRITECSR32(U3D_RX1CSR0, q_ep_num, USB_READCSR32(U3D_RX1CSR0, q_ep_num) | RX_SENTSTALL);
-		USB_WRITECSR32(U3D_RX1CSR0, q_ep_num, USB_READCSR32(U3D_RX1CSR0, q_ep_num) &~ RX_SENDSTALL);
-		DBG_I("EP[%d] SENTSTALL!\n",q_ep_num);
-	}
-}
-
-/*
  * mu3d_hal_reset_qmu_ep - clear toggle(or sequence) number
  * @args - arg1: ep number, arg2: dir
  */
@@ -857,16 +754,6 @@ void mu3d_hal_reset_qmu_ep(int q_ep_num,  u8 dir)
 		mdelay(1);
 		writel(0, U3D_EP_RST);
 	}
-}
-
-/*
- * mu3d_hal_restart_qmu - clear toggle(or sequence) number and start qmu
- * @args - arg1: ep number, arg2: dir
- */
-void mu3d_hal_restart_qmu_ep(int q_ep_num,  u8 dir)
-{
-	mu3d_hal_reset_qmu_ep(q_ep_num, dir);
-	mu3d_hal_start_qmu(q_ep_num, dir);
 }
 
 /*

@@ -57,8 +57,6 @@ extern void rtc_writeif_lock(void);
 
 extern void rtc_bbpu_power_down(void);
 
-extern U16 rtc_rdwr_uart_bits(U16 *val);
-
 extern bool rtc_boot_check(bool can_alarm_boot);
 
 extern void Set_Clr_RTC_PDN1_bit13(bool flag);

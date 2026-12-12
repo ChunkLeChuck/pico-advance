@@ -113,8 +113,6 @@ static unsigned char usb_config_value = 0;
 EP0_STATE ep0_state = EP0_IDLE;
 int set_address = 0;
 
-u8 g_qmu_init = 0;
-
 #define EP0 0
 
 /* USB transfer directions */
@@ -199,16 +197,6 @@ static void handle_ept_complete(struct udc_endpoint *ept);
 extern void mt_usb_phy_poweron(void);
 extern void mt_usb_phy_savecurrent(void);
 extern void mt_usb_phy_recover(void);
-
-/* get_max_packet_size */
-int get_max_packet_size(int enable_u3)
-{
-	if (enable_u3 != 0) {
-		return EP0_MAX_PACKET_SIZE;
-	} else {
-		return EP0_MAX_PACKET_SIZE_U3;
-	}
-}
 
 void board_usb_init(void)
 {
@@ -892,21 +880,6 @@ static void mt_udc_flush_fifo(u8 ep_num, u8 dir)
 static void mt_udc_flush_ep0_fifo(void)
 {
 	mt_udc_flush_fifo(0, 0);
-}
-
-/* is_tx_ep_busy: used by usbtty.c */
-int mt_ep_busy(struct udc_endpoint *endpoint)
-{
-	int ep_num = endpoint->num;
-	u32 csr = 0;
-
-	if (endpoint->in == 0) { /* USB_DIR_OUT: val is 0x0; in == 0 here */
-		DBG_I("mt_ep_busy: ep%d is RX endpoint\n", ep_num);
-	} else {
-		csr = USB_READCSR32(U3D_TX1CSR0, ep_num);
-	}
-
-	return (csr & TX_TXPKTRDY);
 }
 
 static void udc_clean_sentstall(unsigned int ep_num, u8 dir)

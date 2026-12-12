@@ -57,7 +57,6 @@ typedef enum {
 	EMMC_OTP_GP3
 } OTP_WP_GROUP;
 
-u32 mmc_wrap_otp_get_size(u32 group_id);
 u32 mmc_wrap_otp_lock(u32 group_id);
 u32 mmc_wrap_otp_status(u32 group_id, u32 *status);
 int mmc_wrap_otp_write(u32 group_id, u64 offset, uchar *buf, u64 size);

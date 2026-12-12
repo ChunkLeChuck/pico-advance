@@ -542,16 +542,6 @@ void DSI_exit_ULPS(DISP_MODULE_ENUM module)
 	}
 }
 
-bool DSI_clk_HS_state(DISP_MODULE_ENUM module, void* cmdq)
-{
-	int i = DSI_MODULE_BEGIN(module);
-	struct DSI_PHY_LCCON_REG tmpreg;
-
-	DSI_READREG32(struct DSI_PHY_LCCON_REG*, &tmpreg,  &DSI_REG[i]->DSI_PHY_LCCON);
-
-	return tmpreg.LC_HS_TX_EN ? TRUE : FALSE;
-}
-
 void DSI_clk_HS_mode(DISP_MODULE_ENUM module, cmdqRecHandle cmdq, bool enter)
 {
 	int i = 0;
@@ -974,49 +964,6 @@ void DSI_PHY_clk_switch(DISP_MODULE_ENUM module, void* cmdq, int on)
 			DSI_DPHY_clk_switch(module, cmdq, on);
 	}
 	DDPDUMP("<===DSI_PHY_clk_switch \n");
-}
-
-enum DSI_STATUS DSI_BIST_Pattern_Test(DISP_MODULE_ENUM module, void* cmdq, bool enable, unsigned int color)
-{
-	int i = 0;
-	void* temp;
-	for (i = DSI_MODULE_BEGIN(module); i <= DSI_MODULE_END(module); i++) {
-		if (enable) {
-			DSI_OUTREG32(cmdq, &DSI_REG[i]->DSI_BIST_PATTERN, color);
-			/* DSI_OUTREG32(&DSI_REG->DSI_BIST_CON, AS_UINT32(&temp_reg)); */
-			/* DSI_OUTREGBIT(DSI_BIST_CON_REG, DSI_REG->DSI_BIST_CON, SELF_PAT_MODE, 1); */
-			//DSI_OUTREGBIT(cmdq, struct DSI_BIST_CON_REG, DSI_REG[i]->DSI_BIST_CON,
-			//	      SELF_PAT_MODE, 1);
-			DISP_REG_SET_FIELD(cmdq, DSI_BIST_CON_FLD_SELF_PAT_MODE, DSI_REG_BASE[i] + DISP_REG_DSI_BIST_CON, 1);
-			dprintf(INFO, "DSI_BIST_Pattern_Test SELF_PAT_MODE\n");
-
-			if (!_dsi_is_video_mode(module)) {
-				struct DSI_T0_INS t0;
-				t0.CONFG = 0x09;
-				t0.Data_ID = 0x39;
-				t0.Data0 = 0x2c;
-				t0.Data1 = 0;
-				temp =&t0;
-
-				//DSI_OUTREG32(cmdq, &DSI_CMDQ_REG[i]->data[0], AS_UINT32((void*)&t0));
-			    DSI_OUTREG32(cmdq, &DSI_CMDQ_REG[i]->data[0], AS_UINT32(temp));
-				DSI_OUTREG32(cmdq, DSI_REG_BASE[i] + DISP_REG_DSI_CMDQ_CON, 1);
-
-				/* DSI_OUTREGBIT(DSI_START_REG,DSI_REG->DSI_START,DSI_START,0); */
-				DSI_OUTREG32(cmdq, DSI_REG_BASE[i] + DISP_REG_DSI_START, 0);
-				DSI_OUTREG32(cmdq, DSI_REG_BASE[i] + DISP_REG_DSI_START, 1);
-				/* DSI_OUTREGBIT(DSI_START_REG,DSI_REG->DSI_START,DSI_START,1); */
-			}
-		} else {
-			/* if disable dsi pattern, need enable mutex, can't just start dsi */
-			/* so we just disable pattern bit, do not start dsi here */
-			/* DSI_WaitForNotBusy(module,cmdq); */
-			/* DSI_OUTREGBIT(cmdq, DSI_BIST_CON_REG, DSI_REG[i]->DSI_BIST_CON, SELF_PAT_MODE, 0); */
-			DSI_OUTREG32(cmdq, DSI_REG_BASE[i] + DISP_REG_DSI_BIST_CON, 0x00);
-		}
-
-	}
-	return DSI_STATUS_OK;
 }
 
 void DSI_DPHY_Calc_VDO_Timing(DISP_MODULE_ENUM module, void* cmdq, LCM_DSI_PARAMS *dsi_params)
@@ -3005,17 +2952,6 @@ void DSI_Set_LFR(DISP_MODULE_ENUM module, cmdqRecHandle cmdq,unsigned int mode,
 	}
 }
 
-void DSI_LFR_UPDATE(DISP_MODULE_ENUM module,cmdqRecHandle cmdq)
-{
-	unsigned int i=0;
-	for (i = DSI_MODULE_BEGIN(module); i <= DSI_MODULE_END(module); i++) {
-		//DSI_OUTREGBIT(cmdq, struct DSI_LFR_CON_REG,DSI_REG[i]->DSI_LFR_CON,LFR_UPDATE,0);
-		//DSI_OUTREGBIT(cmdq, struct DSI_LFR_CON_REG,DSI_REG[i]->DSI_LFR_CON,LFR_UPDATE,1);
-		DISP_REG_SET_FIELD(cmdq, DSI_LFR_CON_FLD_DSI_LFR_UPDATE, DSI_REG_BASE[i] + DISP_REG_DSI_LFR_CON, 0);
-		DISP_REG_SET_FIELD(cmdq, DSI_LFR_CON_FLD_DSI_LFR_UPDATE, DSI_REG_BASE[i] + DISP_REG_DSI_LFR_CON, 1);
-	}
-}
-
 void DSI_Set_VM_CMD(DISP_MODULE_ENUM module, cmdqRecHandle cmdq)
 {
 
@@ -3382,12 +3318,6 @@ void DSI_set_cmdq_V2_DSI1(void *cmdq, unsigned cmd, unsigned char count, unsigne
 	DSI_set_cmdq_V2(DISP_MODULE_DSI1, cmdq, cmd, count, para_list, force_update);
 }
 
-void DSI_set_cmdq_V2_DSIDual(void *cmdq, unsigned cmd, unsigned char count,
-                             unsigned char *para_list, unsigned char force_update)
-{
-	DSI_set_cmdq_V2(DISP_MODULE_DSIDUAL, cmdq, cmd, count, para_list, force_update);
-}
-
 void DSI_set_cmdq_V3_Wrapper_DSI0(LCM_setting_table_V3 *para_tbl, unsigned int size, unsigned char force_update)
 {
 	DSI_set_cmdq_V3(DISP_MODULE_DSI0, NULL, para_tbl, size, force_update);
@@ -3590,42 +3520,6 @@ static int ddp_dsi_polling_irq(DISP_MODULE_ENUM module, int bit, int timeout)
 
 DDP_MODULE_DRIVER ddp_driver_dsi0 = {
 	.module         = DISP_MODULE_DSI0,
-	.init           = ddp_dsi_init,
-	.deinit         = ddp_dsi_deinit,
-	.config         = ddp_dsi_config,
-	.trigger        = ddp_dsi_trigger,
-	.start          = ddp_dsi_start,
-	.stop           = ddp_dsi_stop,
-	.reset          = ddp_dsi_reset,
-	.power_on       = ddp_dsi_power_on,
-	.power_off      = ddp_dsi_power_off,
-	.is_idle        = ddp_dsi_is_idle,
-	.is_busy        = ddp_dsi_is_busy,
-	.dump_info      = ddp_dsi_dump,
-	.set_lcm_utils  = ddp_dsi_set_lcm_utils,
-	.polling_irq    = ddp_dsi_polling_irq
-};
-
-DDP_MODULE_DRIVER ddp_driver_dsi1 = {
-	.module         = DISP_MODULE_DSI1,
-	.init           = ddp_dsi_init,
-	.deinit         = ddp_dsi_deinit,
-	.config         = ddp_dsi_config,
-	.trigger        = ddp_dsi_trigger,
-	.start          = ddp_dsi_start,
-	.stop           = ddp_dsi_stop,
-	.reset          = ddp_dsi_reset,
-	.power_on       = ddp_dsi_power_on,
-	.power_off      = ddp_dsi_power_off,
-	.is_idle        = ddp_dsi_is_idle,
-	.is_busy        = ddp_dsi_is_busy,
-	.dump_info      = ddp_dsi_dump,
-	.set_lcm_utils  = ddp_dsi_set_lcm_utils,
-	.polling_irq    = ddp_dsi_polling_irq
-};
-
-DDP_MODULE_DRIVER ddp_driver_dsidual = {
-	.module         = DISP_MODULE_DSIDUAL,
 	.init           = ddp_dsi_init,
 	.deinit         = ddp_dsi_deinit,
 	.config         = ddp_dsi_config,

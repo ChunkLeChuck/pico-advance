@@ -46,23 +46,5 @@
 #define RSA_OAEP_EXPTMOD_FAIL         (0x000b)
 #define RSA_OAEP_INVALID_MSG_SZ_BUF   (0x000c)
 
-
-unsigned int rsa_oaep_encrypt(unsigned char *msg,
-			      unsigned long msg_sz,
-			      unsigned char *key_e,
-			      unsigned long key_e_sz,
-			      unsigned char *key_n,
-			      unsigned long key_n_sz,
-			      unsigned char *emsg,
-			      unsigned long *emsg_sz);
-
-unsigned int rsa_oaep_decrypt(unsigned char *emsg,
-			      unsigned long emsg_sz,
-			      unsigned char *key_d,
-			      unsigned long key_d_sz,
-			      unsigned char *key_n,
-			      unsigned long key_n_sz,
-			      unsigned char *msg,
-			      unsigned long *msg_sz);
 #endif /* __RSA_OAEP_H__ */
 

@@ -174,21 +174,6 @@ bool cmdline_append(const char *append_string)
 	return true;
 }
 
-bool cmdline_overwrite(const char *overwrite_string)
-{
-	int cmd_len;
-	cmd_len = strlen(overwrite_string);
-	if (cmd_len > CMDLINE_LEN - 1) {
-		pal_log_err(CMDLINE_OVERFLOW_STR"\n");
-		panic(CMDLINE_OVERFLOW_STR);
-		return false;
-	}
-	enter_critical_section();
-	strncpy(g_cmdline, overwrite_string, CMDLINE_LEN - 1);
-	exit_critical_section();
-	return true;
-}
-
 bool cmdline_clear_string(void)
 {
 	int i = 0;

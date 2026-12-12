@@ -44,8 +44,6 @@ struct misc_message {
 };
 
 extern BOOL recovery_check_command_trigger(void) __attribute__((weak));
-BOOL check_ota_result(void);
-BOOL clear_ota_result(void);
 
 struct bootloader_message {
     char command[32];

@@ -39,10 +39,6 @@
 #define BOOTIMG_TYPE_RECOVERY	(1)
 
 /* these APIs are used only by legacy verified boot */
-int mboot_android_load_bootimg_hdr(char *part_name, unsigned long addr);
-int mboot_android_load_bootimg(char *part_name, unsigned long addr);
-int mboot_android_load_recoveryimg_hdr(char *part_name, unsigned long addr);
-int mboot_android_load_recoveryimg(char *part_name, unsigned long addr);
 int mboot_android_load_factoryimg_hdr(char *part_name, unsigned long addr);
 int mboot_android_load_factoryimg(char *part_name, unsigned long addr);
 

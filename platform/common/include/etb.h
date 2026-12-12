@@ -47,8 +47,6 @@ struct plt_cfg_etb {
 	struct cfg_etb etb[];
 };
 
-extern const struct plt_cfg_etb cfg_etb;
-
 #define DEM_ATB_CLK 0x70
 /* ETB registers, "CoreSight Components TRM", 9.3 */
 #define ETB_DEPTH       0x04

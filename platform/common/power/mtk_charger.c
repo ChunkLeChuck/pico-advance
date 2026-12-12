@@ -76,8 +76,6 @@ struct charger_custom_data chr_cust_data;
 extern bool g_boot_menu;
 extern void mtk_wdt_restart(void);
 
-void mt65xx_bat_init(void){}
-
 void __attribute__((weak)) check_bat_status(void)
 {
 	dprintf(CRITICAL, "%s: Please implement check_bat_status() if you don't use mtk charger.\n", __func__);
@@ -138,19 +136,6 @@ unsigned int chr_fdt_getprop_bool(const void *fdt, int nodeoffset,
 		return true;
 	else
 		return false;
-}
-
-void chr_fdt_getprop_char_array(const void *fdt, int nodeoffset,
-                                const char *name, char *out_value)
-{
-	const void *data = NULL;
-	int len = 0;
-
-	data = fdt_getprop(fdt, nodeoffset, name, &len);
-	if (len > 0 && data)
-		memcpy(out_value, data, len);
-	else
-		memset(out_value, 0, len);
 }
 
 unsigned int chr_fdt_getprop_u32(const void *fdt, int nodeoffset,

@@ -35,10 +35,6 @@
 #include <platform/verified_boot.h>
 #include <platform/sec_policy.h>
 
-#define SHA256_HASH_SZ (32)
-
-unsigned char g_binding_hash[SHA256_HASH_SZ] = {0};
-
 struct policy_part_map g_policy_map[] = {
 	{0,                 "default",     0, 0, 0, DEFAULT_SEC_POLICY_1, DEFAULT_SEC_POLICY_2, DEFAULT_SEC_POLICY_3, DEFAULT_SEC_POLICY_4, 0},
 	{PL_SW_ID,          "preloader",   0, 0, 0, PL_SEC_POLICY_1, PL_SEC_POLICY_2, PL_SEC_POLICY_3, PL_SEC_POLICY_4, PL_BINDING_HASH},
@@ -153,50 +149,6 @@ static char get_sec_policy(unsigned int policy_entry_idx)
 	return sec_policy;
 }
 
-static unsigned char chr_to_hex(unsigned char input)
-{
-	unsigned char output = 0;
-	if (input >= '0' && input <= '9')
-		output = input - '0' + 0x0;
-	if (input >= 'A' && input <= 'F')
-		output = input - 'A' + 0xa;
-	if (input >= 'a' && input <= 'f')
-		output = input - 'a' + 0xa;
-
-	return output;
-}
-
-unsigned char *get_binding_hash(unsigned int policy_entry_idx)
-{
-	unsigned int i = 0;
-
-	if (!g_policy_map[policy_entry_idx].hash)
-		return NULL;
-
-	for (i = 0; i < SHA256_HASH_SZ; i++) {
-		unsigned char chr0, chr1 = 0;
-		chr0 = g_policy_map[policy_entry_idx].hash[i * 2];
-		chr1 = g_policy_map[policy_entry_idx].hash[i * 2 + 1];
-		g_binding_hash[i] = (chr_to_hex(chr0) << 4) | (chr_to_hex(chr1));
-	}
-
-	return g_binding_hash;
-}
-
-/* bypass hashbind: return 0, need hashbind: return 1 */
-unsigned int get_hash_binding_policy(unsigned int policy_entry_idx)
-{
-	unsigned char sec_policy = 0;
-	sec_policy = get_sec_policy(policy_entry_idx);
-
-	if (HASH_BIND_BIT_SET(sec_policy))
-		/* need hash bind */
-		return 1;
-	else
-		/* skip hash bind */
-		return 0;
-}
-
 /* bypass auth check: return 0, need auth check: return 1 */
 unsigned int get_vfy_policy(unsigned int policy_entry_idx)
 {
@@ -229,26 +181,6 @@ unsigned int get_dl_policy(unsigned int policy_entry_idx)
 unsigned int get_sw_id(unsigned int policy_entry_idx)
 {
 	return g_policy_map[policy_entry_idx].sw_id;
-}
-
-unsigned int is_all_partition_writable(unsigned int *write_all_perm)
-{
-	unsigned int ret = 0;
-	unsigned int i = 0;
-	unsigned int num_of_entries = sizeof(g_policy_map)/sizeof(struct policy_part_map);
-
-	*write_all_perm = 1;
-
-	for (i = 0; i < num_of_entries; i++) {
-		/* if any partition in the table is not writeable, then write/format
-		without specifying partion name is not allowed */
-		if (get_dl_policy(i)) {
-			*write_all_perm = 0;
-			break;
-		}
-	}
-
-	return ret;
 }
 
 

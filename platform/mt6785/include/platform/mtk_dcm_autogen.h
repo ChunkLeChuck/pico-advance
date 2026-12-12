@@ -96,97 +96,36 @@
 #define INFRA_AXIMEM_IDLE_BIT_EN_0 (INFRACFG_AO_BASE + 0xa30)
 
 /* INFRACFG_AO */
-bool dcm_infracfg_ao_infra_bus_dcm_is_on(void);
 void dcm_infracfg_ao_infra_bus_dcm(int on);
-bool dcm_infracfg_ao_infra_emi_local_dcm_is_on(void);
-void dcm_infracfg_ao_infra_emi_local_dcm(int on);
-bool dcm_infracfg_ao_infra_rx_p2p_dcm_is_on(void);
 void dcm_infracfg_ao_infra_rx_p2p_dcm(int on);
-bool dcm_infracfg_ao_peri_bus_dcm_is_on(void);
 void dcm_infracfg_ao_peri_bus_dcm(int on);
-bool dcm_infracfg_ao_peri_module_dcm_is_on(void);
 void dcm_infracfg_ao_peri_module_dcm(int on);
-/* INFRACFG_AO_MEM */
-bool dcm_infracfg_ao_mem_dcm_emi_group_is_on(void);
-void dcm_infracfg_ao_mem_dcm_emi_group(int on);
-/* PWRAP */
-bool dcm_pwrap_pmic_wrap_is_on(void);
-void dcm_pwrap_pmic_wrap(int on);
 /* EMI */
-bool dcm_emi_emi_dcm_is_on(void);
 void dcm_emi_emi_dcm(int on);
 /* DRAMC_CH0_TOP0 */
-bool dcm_dramc_ch0_top0_ddrphy_is_on(void);
 void dcm_dramc_ch0_top0_ddrphy(int on);
 /* CHN0_EMI */
-bool dcm_chn0_emi_chn_emi_dcm_is_on(void);
 void dcm_chn0_emi_chn_emi_dcm(int on);
 /* DRAMC_CH0_TOP5 */
-bool dcm_dramc_ch0_top5_ddrphy_is_on(void);
 void dcm_dramc_ch0_top5_ddrphy(int on);
 /* DRAMC_CH1_TOP0 */
-bool dcm_dramc_ch1_top0_ddrphy_is_on(void);
 void dcm_dramc_ch1_top0_ddrphy(int on);
 /* DRAMC_CH1_TOP5 */
-bool dcm_dramc_ch1_top5_ddrphy_is_on(void);
 void dcm_dramc_ch1_top5_ddrphy(int on);
-/* VPU_IOMMU */
-bool dcm_vpu_iommu_vpu_mmu_dcm_cfg_is_on(void);
-void dcm_vpu_iommu_vpu_mmu_dcm_cfg(int on);
-/* SSPM */
-bool dcm_sspm_sspm_dcm_is_on(void);
-void dcm_sspm_sspm_dcm(int on);
-/* AUDIO */
-bool dcm_audio_aud_mas_ahb_ck_dcm_is_on(void);
-void dcm_audio_aud_mas_ahb_ck_dcm(int on);
-/* MSDC1 */
-bool dcm_msdc1_dcmen_dcm_is_on(void);
-void dcm_msdc1_dcmen_dcm(int on);
-bool dcm_msdc1_hgdmacken_dcm_is_on(void);
-void dcm_msdc1_hgdmacken_dcm(int on);
-bool dcm_msdc1_macmdcken_dcm_is_on(void);
-void dcm_msdc1_macmdcken_dcm(int on);
-bool dcm_msdc1_mpsccken_dcm_is_on(void);
-void dcm_msdc1_mpsccken_dcm(int on);
-bool dcm_msdc1_mrctlcken_dcm_is_on(void);
-void dcm_msdc1_mrctlcken_dcm(int on);
-bool dcm_msdc1_msdcken_dcm_is_on(void);
-void dcm_msdc1_msdcken_dcm(int on);
-bool dcm_msdc1_mshbfcken_dcm_is_on(void);
-void dcm_msdc1_mshbfcken_dcm(int on);
-bool dcm_msdc1_mspccken_dcm_is_on(void);
-void dcm_msdc1_mspccken_dcm(int on);
-bool dcm_msdc1_mvoldtcken_dcm_is_on(void);
-void dcm_msdc1_mvoldtcken_dcm(int on);
-bool dcm_msdc1_mwctlcken_dcm_is_on(void);
-void dcm_msdc1_mwctlcken_dcm(int on);
 /* MP_CPUSYS_TOP */
-bool dcm_mp_cpusys_top_adb_dcm_is_on(void);
 void dcm_mp_cpusys_top_adb_dcm(int on);
-bool dcm_mp_cpusys_top_apb_dcm_is_on(void);
 void dcm_mp_cpusys_top_apb_dcm(int on);
-bool dcm_mp_cpusys_top_bus_pll_div_dcm_is_on(void);
 void dcm_mp_cpusys_top_bus_pll_div_dcm(int on);
-bool dcm_mp_cpusys_top_core_stall_dcm_is_on(void);
 void dcm_mp_cpusys_top_core_stall_dcm(int on);
-bool dcm_mp_cpusys_top_cpubiu_dbg_cg_is_on(void);
 void dcm_mp_cpusys_top_cpubiu_dbg_cg(int on);
-bool dcm_mp_cpusys_top_cpubiu_dcm_is_on(void);
 void dcm_mp_cpusys_top_cpubiu_dcm(int on);
-bool dcm_mp_cpusys_top_cpu_pll_div_0_dcm_is_on(void);
 void dcm_mp_cpusys_top_cpu_pll_div_0_dcm(int on);
-bool dcm_mp_cpusys_top_cpu_pll_div_1_dcm_is_on(void);
 void dcm_mp_cpusys_top_cpu_pll_div_1_dcm(int on);
-bool dcm_mp_cpusys_top_fcm_stall_dcm_is_on(void);
 void dcm_mp_cpusys_top_fcm_stall_dcm(int on);
-bool dcm_mp_cpusys_top_last_cor_idle_dcm_is_on(void);
 void dcm_mp_cpusys_top_last_cor_idle_dcm(int on);
-bool dcm_mp_cpusys_top_misc_dcm_is_on(void);
 void dcm_mp_cpusys_top_misc_dcm(int on);
-bool dcm_mp_cpusys_top_mp0_qdcm_is_on(void);
 void dcm_mp_cpusys_top_mp0_qdcm(int on);
 /* CPCCFG_REG */
-bool dcm_cpccfg_reg_emi_wfifo_is_on(void);
 void dcm_cpccfg_reg_emi_wfifo(int on);
 
 #endif

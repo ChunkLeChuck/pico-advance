@@ -536,11 +536,6 @@ FAIL:
  * Parameter :
  * Return :
  ***********************************/
-signed int pwrap_read_nochk(unsigned int adr, unsigned int *rdata)
-{
-	return _pwrap_wacs2_nochk(0, adr, 0, rdata);
-}
-
 signed int pwrap_write_nochk(unsigned int adr, unsigned int wdata)
 {
 	return _pwrap_wacs2_nochk(1, adr, wdata, 0);
@@ -837,11 +832,6 @@ static inline void pwrap_dump_ap_register(void)
 		PWRAPERR("addr:0x%x = 0x%x\n", reg_addr, reg_value);
 #endif
 	}
-}
-
-void pwrap_dump_all_register(void)
-{
-	pwrap_dump_ap_register();
 }
 
 static int is_pwrap_init_done(void)

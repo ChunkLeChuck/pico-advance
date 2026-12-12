@@ -12,7 +12,6 @@
 /* Video functions */
 int drv_video_init(void);
 
-int	video_init	(void *videobase);
 void	video_putc	(const char c);
 void	video_puts	(const char *s);
 void	video_printf	(const char *fmt, ...);
@@ -21,10 +20,6 @@ void	video_printf	(const char *fmt, ...);
 void video_clean_screen(void);
 void video_set_cursor(int row, int col);
 int  video_get_rows(void);
-int  video_get_colums(void);
-
-void video_set_fg_color(unsigned char r, unsigned char g, unsigned char b);
-void video_set_bg_color(unsigned char r, unsigned char g, unsigned char b);
 void video_set_default_color(void);
 
 #endif

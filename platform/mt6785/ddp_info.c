@@ -165,44 +165,6 @@ int ddp_get_module_max_irq_bit(DISP_MODULE_ENUM module)
     return 0;
 }
 */
-unsigned int ddp_module_to_idx(int module)
-{
-	unsigned int id = 0;
-	switch (module) {
-	case DISP_MODULE_AAL0:
-	case DISP_MODULE_COLOR0:
-	case DISP_MODULE_RDMA0:
-	case DISP_MODULE_WDMA0:
-	case DISP_MODULE_OVL0:
-	case DISP_MODULE_GAMMA0:
-	case DISP_MODULE_PWM0:
-	case DISP_MODULE_OD:
-	case DISP_MODULE_SPLIT0:
-	case DISP_MODULE_DSI0:
-	case DISP_MODULE_DPI:
-	case DISP_MODULE_DITHER0:
-	case DISP_MODULE_CCORR0:
-	case DISP_MODULE_POSTMASK:
-		id = 0;
-		break;
-
-	case DISP_MODULE_COLOR1:
-	case DISP_MODULE_RDMA1:
-	case DISP_MODULE_DSI1:
-	case DISP_MODULE_OVL1:
-	case DISP_MODULE_WDMA1:
-		id = 1;
-		break;
-	case DISP_MODULE_RDMA2:
-	case DISP_MODULE_DSIDUAL:
-		id = 2;
-		break;
-	default:
-		DDPERR("ddp_module_to_idx, module=0x%x\n", module);
-	}
-
-	return id;
-}
 
 
 int ddp_enable_module_clock(DISP_MODULE_ENUM module)

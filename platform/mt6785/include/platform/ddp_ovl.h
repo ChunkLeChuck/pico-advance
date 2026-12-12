@@ -56,12 +56,6 @@ int OVLROI( DISP_MODULE_ENUM module,
             unsigned int bgColor,// border color
             void * handle);
 
-// switch layer on/off
-int OVLLayerSwitch(DISP_MODULE_ENUM module,
-                   unsigned layer,
-                   unsigned int en,
-                   void * handle);
-
 // configure layer property
 void OVLLayerConfig(DISP_MODULE_ENUM module,
                    unsigned layer,
@@ -80,13 +74,6 @@ void OVLLayerConfig(DISP_MODULE_ENUM module,
                    unsigned int aen,
                    unsigned char alpha,// trancparency
                    void * handle);
-
-int OVL3DConfig(DISP_MODULE_ENUM module,
-                unsigned int layer_id,
-                unsigned int en_3d,
-                unsigned int landscape,
-                unsigned int r_first,
-                void * handle);
 
 void OVLDump(DISP_MODULE_ENUM module);
 extern void udelay(unsigned long usec);

@@ -48,20 +48,10 @@ static const unsigned char k_kind[PS_N] = {
 	PSK_SWITCH, PSK_SWITCH, PSK_SWITCH, PSK_SWITCH, PSK_SWITCH, PSK_SWITCH,
 	PSK_PICK, PSK_PAGE, PSK_STEP, PSK_STEP, PSK_STEP, PSK_STEP, PSK_STEP, PSK_STEP, PSK_SWITCH,
 	PSK_INFO, PSK_SWITCH };
-static const char *const k_page_name[PSP_N] = { "", "BIOS boot", "Game resume", "Date & Time" };
-static const signed char k_page_row[PSP_N] = { -1, PS_BIOS, PS_RESUME, PS_CLOCK };
 
 const char *pico_set_name(int id) { return id >= 0 && id < PS_N ? k_name[id] : ""; }
 const char *pico_set_about(int id) { return id >= 0 && id < PS_N ? k_about[id] : 0; }
 int  pico_set_kind(int id) { return id >= 0 && id < PS_N ? k_kind[id] : PSK_INFO; }
-int  pico_set_page_row(int page) { return page > 0 && page < PSP_N ? k_page_row[page] : -1; }
-const char *pico_set_page_name(int page) { return page >= 0 && page < PSP_N ? k_page_name[page] : ""; }
-int  pico_set_page(int id)
-{
-	int p;
-	for (p = 1; p < PSP_N; p++) if (k_page_row[p] == id) return p;
-	return PSP_NONE;
-}
 
 int pico_set_switch(int id)
 {

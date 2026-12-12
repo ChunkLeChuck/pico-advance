@@ -142,7 +142,6 @@ int  lui_game_starting(struct lui_progress *p);
 /* the runner's progress hook: B's level now; 1 when it was pressed (or oem nav:B), to cancel */
 int  lui_game_cancel_key(int b);
 /* the page, as the Controls page's: its rows (titles in English, values in the language) */
-int  lui_game_page(void);
 void lui_game_page_open(void);
 int  lui_game_rows(void);
 const char *lui_game_row_title(int i);

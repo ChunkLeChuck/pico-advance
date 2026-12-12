@@ -76,25 +76,17 @@ static inline bool mtk_charger_check_alias_name(
 	return false;
 }
 
-extern int mtk_charger_dump_register(struct mtk_charger_info *mchr_info);
 extern int mtk_charger_enable_charging(struct mtk_charger_info *mchr_info,
 	bool enable);
-extern int mtk_charger_get_ichg(struct mtk_charger_info *mchr_info,
-	unsigned int *ichg);
 extern int mtk_charger_set_ichg(struct mtk_charger_info *mchr_info,
 	unsigned int ichg);
-extern int mtk_charger_get_aicr(struct mtk_charger_info *mchr_info,
-	unsigned int *aicr);
 extern int mtk_charger_set_aicr(struct mtk_charger_info *mchr_info,
 	unsigned int aicr);
-extern int mtk_charger_set_mivr(struct mtk_charger_info *mchr_info,
-	unsigned int mivr);
 extern int mtk_charger_enable_power_path(struct mtk_charger_info *mchr_info,
 	bool enable);
 extern int mtk_charger_reset_pumpx(struct mtk_charger_info *mchr_info,
 	bool reset);
 extern int mtk_charger_reset_wdt(struct mtk_charger_info *mchr_info);
-extern int mtk_charger_sw_reset(struct mtk_charger_info *mchr_info);
 extern int mtk_charger_enable_wdt(struct mtk_charger_info *mchr_info, bool en);
 extern int mtk_charger_set_bl_driver(struct mtk_charger_info *mchr_info);
 

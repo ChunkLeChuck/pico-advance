@@ -31,7 +31,6 @@ typedef struct {
 } snes_mixer;
 
 void snes_audio_init(snes_mixer *mx);
-void snes_audio_stop_all(snes_mixer *mx);
 
 /* Start a voice. is_bgm routes to voice 0 (replacing any current BGM); SFX pick
  * the oldest free (or steal voice 1) slot. gain is 0..256. */

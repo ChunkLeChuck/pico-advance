@@ -99,7 +99,6 @@ typedef enum {
 	DDP_SIGNAL_WDMA1_SEL__WDMA1        =18
 } DISP_ENGINE_SIGNAL1;
 
-char* ddp_get_fmt_name(DISP_MODULE_ENUM module, unsigned int fmt);
 int ddp_dump_analysis(DISP_MODULE_ENUM module);
 int ddp_dump_reg(DISP_MODULE_ENUM module);
 int ddp_check_signal(DDP_SCENARIO_ENUM scenario);

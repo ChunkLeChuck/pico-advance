@@ -103,15 +103,10 @@ struct plt_dfd_op {
 	void (*setup_dfd_file_name)(const struct plt_cfg_dfd *cfg_dfd);
 };
 
-extern const struct plt_cfg_dfd cfg_dfd;
-extern const struct plt_cfg_return_stack cfg_return_stack;
 extern struct plt_dfd_op dfd_op;
-
-unsigned int get_efuse_dfd_disabled(void);
 
 unsigned int dfd_internal_dump_before_reboot();
 unsigned int dfd_internal_dump_get_decoded_lastpc(char* buf, unsigned int max_buf_size);
 
-extern unsigned int plt_get_dfd_dump_type();
 extern void plt_setup_dfd_file_name(const struct plt_cfg_dfd *cfg_dfd);
 #endif

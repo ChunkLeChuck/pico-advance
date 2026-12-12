@@ -442,32 +442,6 @@ int RDMAConfig(DISP_MODULE_ENUM module,
 	return 0;
 }
 
-int RDMAWait(DISP_MODULE_ENUM module,void * handle)
-{
-	unsigned int cnt = 0;
-	unsigned int idx = rdma_index(module);
-	// polling interrupt status
-	while ((DISP_REG_GET(idx*DISP_RDMA_INDEX_OFFSET+ DISP_REG_RDMA_INT_STATUS) & 0x4) != 0x4) {
-		cnt++;
-		if (cnt>1000) {
-			DDPERR("RDMA%dWait timeout! \n", idx);
-			DISP_REG_SET(handle,idx*DISP_RDMA_INDEX_OFFSET+ DISP_REG_RDMA_INT_STATUS , 0x0);
-			return -1;
-		}
-	}
-	DDPMSG(" RDMA%dWait cnt=%d \n", idx, cnt);
-	DISP_REG_SET(handle,idx*DISP_RDMA_INDEX_OFFSET+ DISP_REG_RDMA_INT_STATUS , 0x0);
-
-	return 0;
-}
-
-void RDMASetTargetLine(DISP_MODULE_ENUM module, unsigned int line,void * handle)
-{
-	unsigned int idx = rdma_index(module);
-
-	DISP_REG_SET(handle,idx*DISP_RDMA_INDEX_OFFSET+ DISP_REG_RDMA_TARGET_LINE, line);
-}
-
 /* A real refresh edge for the presenter: RDMA0 raises FRAME_END at the end of every scanned
  * frame in video mode. Clear that flag (the status register is write-zero-to-clear, so write
  * all ones except bit 2), then poll until it rises again. Bounded by timeout_us. Returns 1 on
@@ -945,49 +919,6 @@ static int RDMAConfig_l(DISP_MODULE_ENUM module, disp_ddp_path_config* pConfig, 
 	}
 
 	return 0;
-}
-
-void rdma_enable_color_transform(DISP_MODULE_ENUM module)
-{
-	unsigned int idx = rdma_index(module);
-	UINT32 value =  DISP_REG_GET(DISP_REG_RDMA_SIZE_CON_0 + DISP_RDMA_INDEX_OFFSET * idx);
-	value = value | REG_FLD_VAL((SIZE_CON_0_FLD_MATRIX_EXT_MTX_EN), 1) |
-	        REG_FLD_VAL((SIZE_CON_0_FLD_MATRIX_ENABLE), 1);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_SIZE_CON_0, value);
-}
-
-void rdma_disable_color_transform(DISP_MODULE_ENUM module)
-{
-	unsigned int idx = rdma_index(module);
-	UINT32 value =  DISP_REG_GET(DISP_REG_RDMA_SIZE_CON_0 + DISP_RDMA_INDEX_OFFSET * idx);
-	value = value | REG_FLD_VAL((SIZE_CON_0_FLD_MATRIX_EXT_MTX_EN), 0) |
-	        REG_FLD_VAL((SIZE_CON_0_FLD_MATRIX_ENABLE), 0);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_SIZE_CON_0, value);
-}
-
-void rdma_set_color_matrix(DISP_MODULE_ENUM module,
-                           rdma_color_matrix *matrix,
-                           rdma_color_pre *pre,
-                           rdma_color_post *post)
-{
-	unsigned int idx = rdma_index(module);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C00, matrix->C00);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C01, matrix->C01);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C02, matrix->C02);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C10, matrix->C10);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C11, matrix->C11);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C12, matrix->C12);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C20, matrix->C20);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C21, matrix->C21);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_C22, matrix->C22);
-
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_PRE_ADD_0, pre->ADD0);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_PRE_ADD_1, pre->ADD1);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_PRE_ADD_2, pre->ADD2);
-
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_POST_ADD_0, post->ADD0);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_POST_ADD_1, post->ADD1);
-	DISP_REG_SET(NULL, idx * DISP_RDMA_INDEX_OFFSET + DISP_REG_RDMA_POST_ADD_2, post->ADD2);
 }
 
 DDP_MODULE_DRIVER ddp_driver_rdma = {

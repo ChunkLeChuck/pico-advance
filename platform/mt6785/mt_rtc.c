@@ -154,20 +154,6 @@ void rtc_bbpu_power_down(void)
 	pmic_power_hold(0);
 }
 
-U16 rtc_rdwr_uart_bits(U16 *val)
-{
-	U16 pdn2;
-
-	if (val) {
-		pdn2 = RTC_Read(RTC_PDN2) & ~RTC_PDN2_UART_MASK;
-		pdn2 |= (*val & (RTC_PDN2_UART_MASK >> RTC_PDN2_UART_SHIFT)) << RTC_PDN2_UART_SHIFT;
-		RTC_Write(RTC_PDN2, pdn2);
-		rtc_write_trigger();
-	}
-
-	return (RTC_Read(RTC_PDN2) & RTC_PDN2_UART_MASK) >> RTC_PDN2_UART_SHIFT;
-}
-
 bool rtc_reset_bbpu_alarm_status(void)
 {
 	u16 bbpu;

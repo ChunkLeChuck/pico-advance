@@ -138,16 +138,6 @@ struct mtk_charger_info *mtk_charger_get_by_name(const char *name)
 			return -EINVAL; \
 	} while (0)
 
-int mtk_charger_dump_register(struct mtk_charger_info *mchr_info)
-{
-	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
-
-	if (mchr_info->mchr_ops->dump_register)
-		return mchr_info->mchr_ops->dump_register(mchr_info);
-	else
-		return -EOPNOTSUPP;
-}
-
 int mtk_charger_enable_charging(struct mtk_charger_info *mchr_info,
 	bool enable)
 {
@@ -155,17 +145,6 @@ int mtk_charger_enable_charging(struct mtk_charger_info *mchr_info,
 
 	if (mchr_info->mchr_ops->enable_charging)
 		return mchr_info->mchr_ops->enable_charging(mchr_info, enable);
-	else
-		return -EOPNOTSUPP;
-}
-
-int mtk_charger_get_ichg(struct mtk_charger_info *mchr_info,
-	unsigned int *ichg)
-{
-	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
-
-	if (mchr_info->mchr_ops->get_ichg)
-		return mchr_info->mchr_ops->get_ichg(mchr_info, ichg);
 	else
 		return -EOPNOTSUPP;
 }
@@ -181,17 +160,6 @@ int mtk_charger_set_ichg(struct mtk_charger_info *mchr_info,
 		return -EOPNOTSUPP;
 }
 
-int mtk_charger_get_aicr(struct mtk_charger_info *mchr_info,
-	unsigned int *aicr)
-{
-	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
-
-	if (mchr_info->mchr_ops->get_aicr)
-		return mchr_info->mchr_ops->get_aicr(mchr_info, aicr);
-	else
-		return -EOPNOTSUPP;
-}
-
 int mtk_charger_set_aicr(struct mtk_charger_info *mchr_info,
 	unsigned int aicr)
 {
@@ -203,17 +171,6 @@ int mtk_charger_set_aicr(struct mtk_charger_info *mchr_info,
 		return -EOPNOTSUPP;
 }
 
-int mtk_charger_get_adc(struct mtk_charger_info *mchr_info, int chan,
-	unsigned int *data)
-{
-	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
-
-	if (mchr_info->mchr_ops->get_adc)
-		return mchr_info->mchr_ops->get_adc(mchr_info, chan, data);
-	else
-		return -EOPNOTSUPP;
-}
-
 int mtk_charger_get_vbus(struct mtk_charger_info *mchr_info,
 	unsigned int *vbus)
 {
@@ -221,17 +178,6 @@ int mtk_charger_get_vbus(struct mtk_charger_info *mchr_info,
 
 	if (mchr_info->mchr_ops->get_adc)
 		return mchr_info->mchr_ops->get_vbus(mchr_info, vbus);
-	else
-		return -EOPNOTSUPP;
-}
-
-int mtk_charger_set_mivr(struct mtk_charger_info *mchr_info,
-	unsigned int mivr)
-{
-	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
-
-	if (mchr_info->mchr_ops->set_mivr)
-		return mchr_info->mchr_ops->set_mivr(mchr_info, mivr);
 	else
 		return -EOPNOTSUPP;
 }
@@ -278,16 +224,6 @@ int mtk_charger_reset_wdt(struct mtk_charger_info *mchr_info)
 		return -EOPNOTSUPP;
 }
 
-int mtk_charger_sw_reset(struct mtk_charger_info *mchr_info)
-{
-	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
-
-	if (mchr_info->mchr_ops->sw_reset)
-		return mchr_info->mchr_ops->sw_reset(mchr_info);
-	else
-		return -EOPNOTSUPP;
-}
-
 int mtk_charger_check_charging_mode(struct mtk_charger_info *mchr_info)
 {
 	MTK_CHG_CHECK_INFO_OPS(mchr_info, mchr_info->mchr_ops);
@@ -299,24 +235,6 @@ int mtk_charger_check_charging_mode(struct mtk_charger_info *mchr_info)
 }
 
 /* The following APIs are from MTK's originall solution */
-void pumpex_reset_adapter(void)
-{
-	unsigned int aicr = 500;
-	int ret = 0;
-	struct mtk_charger_info *mchr_info = NULL;
-
-	mchr_info = mtk_charger_get_by_name("primary_charger");
-	if (!mchr_info)
-		return;
-
-	ret = mtk_charger_set_aicr(mchr_info, aicr);
-	if (ret < 0)
-		dprintf(CRITICAL, "%s: set aicr failed, ret = %d\n",
-			__func__, ret);
-
-	dprintf(CRITICAL, "PE+ adapter reset back to 5v.\r\n");
-}
-
 void pumpex_reset_adapter_enable(int en)
 {
 	int ret = 0;

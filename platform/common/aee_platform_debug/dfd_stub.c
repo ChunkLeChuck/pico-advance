@@ -6,16 +6,7 @@
  */
 #include <sys/types.h>
 
-typedef unsigned long long u64_t;
-struct reg_collector;
-
-u64_t dfd_decode(const u64_t *raw, const struct reg_collector *collector, const int count_header_row)
-{
-	(void)raw; (void)collector; (void)count_header_row;
-	return 0;
-}
 unsigned int dfd_get_decoded_return_stack(char *buf, unsigned int max_buf_size) { (void)buf; (void)max_buf_size; return 0; }
-unsigned int get_efuse_dfd_disabled(void) { return 1; }
 unsigned int dfd_internal_dump_before_reboot(void) { return 0; }
 unsigned int dfd_internal_dump_get_decoded_lastpc(char *buf, unsigned int max_buf_size) { (void)buf; (void)max_buf_size; return 0; }
 int dfd_get(void **data, int *len) { (void)data; if (len) *len = 0; return 0; }

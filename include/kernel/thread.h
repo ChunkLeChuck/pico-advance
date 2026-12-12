@@ -103,14 +103,10 @@ void thread_become_idle(void) __NO_RETURN;
 void thread_set_name(const char *name);
 void thread_set_priority(int priority);
 thread_t *thread_create(const char *name, thread_start_routine entry, void *arg, int priority, size_t stack_size);
-thread_t *thread_create_on_stack(const char *name, thread_start_routine entry, void *arg, int priority,
-				 void *stack, size_t stack_size);
 status_t thread_resume(thread_t *);
 void thread_exit(int retcode) __NO_RETURN;
 void thread_sleep(time_t delay);
 
-void dump_thread(thread_t *t);
-void dump_all_threads(void);
 unsigned int thread_snapshot(char *out, unsigned int cap);
 int thread_code_words(const char *name, unsigned int *out, int n, unsigned int *wq);
 void dump_target_threads_stack(void);

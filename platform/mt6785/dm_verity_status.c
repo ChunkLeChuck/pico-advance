@@ -76,19 +76,3 @@ void get_dm_verity_status(uint32_t *status)
 	return;
 }
 
-void clear_dm_verity_status(void)
-{
-	uint32_t reg_val = 0;
-	uint32_t seccfg_ret = 0;
-
-	reg_val = DRV_Reg32(BOOT_MISC2);
-	reg_val &= ~BOOT_MISC2_DM_VERITY_ERR;
-	DRV_WriteReg32(BOOT_MISC2, reg_val);
-
-	seccfg_ret = seccfg_set_dm_verity_state(DM_VERITY_STATUS_OK);
-	if (seccfg_ret)
-		pal_log_err("[%s] seccfg_get_dm_verity_state fails(0x%x)\n",
-					__func__, seccfg_ret);
-	return;
-}
-

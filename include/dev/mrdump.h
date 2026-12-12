@@ -62,8 +62,6 @@ int check_ram_console_is_abnormal_boot(void) __attribute__((weak));
 
 /* extern functions */
 int usb_write_with_timeout(void *buf, unsigned len, time_t timeout);
-int usb_read_with_timeout(void *_buf, unsigned len, time_t timeout);
-void mrdump_key_secure_enable(void);
 
 #define MRDUMP_DEV_UNKNOWN 0
 #define MRDUMP_DEV_NONE 1

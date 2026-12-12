@@ -49,10 +49,6 @@ typedef uint32_t mutex_t;
 /* empty */
 
 /* functions */
-uint32_t pal_mutex_create(mutex_t *mutex);
-uint32_t pal_mutex_destroy(mutex_t *mutex);
-uint32_t pal_mutex_lock(mutex_t *mutex, uint32_t timeout);
-uint32_t pal_mutex_unlock(mutex_t *mutex);
 
 #endif /* __PAL_TIMER_H__ */
 

@@ -432,29 +432,6 @@ u32 mmc_wrap_blocks(int dev_num)
    So we can ensure to have 4 wp groups in the case of 8MB WP group size.
    Each wp group can be accessed and locked independently.
 */
-u32 mmc_wrap_otp_get_size(u32 group_id)
-{
-	struct mmc_card *card = mmc_get_card(MMC_HOST_ID);
-
-	if(!card || !mmc_card_mmc(card))
-		goto out;
-
-	if (card->csd.mmca_vsn < CSD_SPEC_VER_4){
-		msdc_pr_err("emmc version is below 4!\n");
-		goto out;
-	}
-
-	/* check wp support in this emmc */
-	if (card->csd.write_prot_grp == 0){
-		msdc_pr_err("write project not support in this emmc!\n");
-		goto out;
-	}
-
-	return card->wp_size * 512;
-out:
-	return 0;
-}
-
 u32 mmc_wrap_otp_lock(u32 group_id)
 {
 	int err = MMC_ERR_NONE;

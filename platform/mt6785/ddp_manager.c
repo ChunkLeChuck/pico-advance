@@ -358,66 +358,6 @@ int dpmgr_destroy_path(disp_path_handle dp_handle)
 	return 0;
 }
 
-int dpmgr_path_add_dump(disp_path_handle dp_handle, ENGINE_DUMP engine,int encmdq )
-{
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	ASSERT(handle->scenario ==DDP_SCENARIO_PRIMARY_DISP || handle->scenario ==DDP_SCENARIO_SUB_DISP);
-	cmdqRecHandle cmdqHandle = encmdq ? handle->cmdqhandle : NULL;
-	DISP_MODULE_ENUM wdma = ddp_is_scenario_on_primary(handle->scenario) ? DISP_MODULE_WDMA0: DISP_MODULE_WDMA0;
-	// update contxt
-	DDP_MANAGER_CONTEXT * context = _get_context();
-	context->module_usage_table[wdma]++;
-	context->module_path_table[wdma] = handle;
-	handle->scenario = DDP_SCENARIO_PRIMARY_ALL;
-	// update connected
-	_dpmgr_path_connect(handle->scenario,cmdqHandle);
-	ddp_mutex_set(handle->hwmutexid, handle->scenario, handle->mode, cmdqHandle);
-
-	//wdma just need start.
-	if (ddp_modules_driver[wdma] != 0) {
-		if (ddp_modules_driver[wdma]->init!= 0) {
-			ddp_modules_driver[wdma]->init(wdma, cmdqHandle);
-		}
-		if (ddp_modules_driver[wdma]->start!= 0) {
-			ddp_modules_driver[wdma]->start(wdma, cmdqHandle);
-		}
-	}
-	return 0;
-}
-
-int dpmgr_path_remove_dump(disp_path_handle dp_handle, int encmdq )
-{
-	/*int ret = 0;*/
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	ASSERT(handle->scenario ==DDP_SCENARIO_PRIMARY_DISP || handle->scenario ==DDP_SCENARIO_PRIMARY_ALL
-	       || handle->scenario ==DDP_SCENARIO_SUB_DISP || handle->scenario ==DDP_SCENARIO_SUB_ALL);
-	cmdqRecHandle cmdqHandle = encmdq ? handle->cmdqhandle : NULL;
-	DISP_MODULE_ENUM wdma = ddp_is_scenario_on_primary(handle->scenario) ? DISP_MODULE_WDMA0: DISP_MODULE_WDMA0;
-	// update contxt
-	DDP_MANAGER_CONTEXT * context = _get_context();
-	context->module_usage_table[wdma]--;
-	context->module_path_table[wdma] = 0;
-	//wdma just need stop
-	if (ddp_modules_driver[wdma] != 0) {
-		if (ddp_modules_driver[wdma]->stop!= 0) {
-			ddp_modules_driver[wdma]->stop(wdma, cmdqHandle);
-		}
-		if (ddp_modules_driver[wdma]->deinit!= 0) {
-			ddp_modules_driver[wdma]->deinit(wdma, cmdqHandle);
-		}
-	}
-	_dpmgr_path_disconnect(DDP_SCENARIO_PRIMARY_OVL_MEMOUT,cmdqHandle);
-
-	handle->scenario = DDP_SCENARIO_PRIMARY_DISP;
-	// update connected
-	_dpmgr_path_connect(handle->scenario,cmdqHandle);
-	ddp_mutex_set(handle->hwmutexid, handle->scenario, handle->mode, cmdqHandle);
-
-	return 0;
-}
-
 int dpmgr_path_set_dst_module(disp_path_handle dp_handle,DISP_MODULE_ENUM dst_module)
 {
 	ASSERT(dp_handle != NULL);
@@ -426,17 +366,6 @@ int dpmgr_path_set_dst_module(disp_path_handle dp_handle,DISP_MODULE_ENUM dst_mo
 	DISP_LOG_I("set dst module on scenario %s, module %s\n",
 	           ddp_get_scenario_name(handle->scenario),ddp_get_module_name(dst_module));
 	return ddp_set_dst_module(handle->scenario, dst_module);
-}
-
-DISP_MODULE_ENUM dpmgr_path_get_dst_module(disp_path_handle dp_handle)
-{
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	ASSERT((handle->scenario >= 0  && handle->scenario < DDP_SCENARIO_MAX));
-	DISP_MODULE_ENUM dst_module = ddp_get_dst_module(handle->scenario);
-	DISP_LOG_I("get dst module on scenario %s, module %s\n",
-	           ddp_get_scenario_name(handle->scenario),ddp_get_module_name(dst_module));
-	return dst_module;
 }
 
 int  dpmgr_path_init(disp_path_handle dp_handle, int encmdq)
@@ -560,29 +489,6 @@ int dpmgr_path_stop(disp_path_handle dp_handle, int encmdq)
 	return 0;
 }
 
-int dpmgr_path_reset(disp_path_handle dp_handle, int encmdq)
-{
-	int i=0;
-	int module_name ;
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	int * modules = ddp_get_scenario_list(handle->scenario);
-	int module_num = ddp_get_module_num(handle->scenario);
-	cmdqRecHandle cmdqHandle = encmdq ? handle->cmdqhandle : NULL;
-	DISP_LOG_I("path reset on scenario %s\n",ddp_get_scenario_name(handle->scenario));
-	for ( i=0; i< module_num; i++) {
-		module_name = modules[i];
-		if (ddp_modules_driver[module_name] != 0) {
-			if (ddp_modules_driver[module_name]->reset != 0) {
-				DISP_LOG_V("scenario %s  reset module %s \n",ddp_get_scenario_name(handle->scenario),
-				           ddp_get_module_name(module_name));
-				ddp_modules_driver[module_name]->reset(module_name, cmdqHandle);
-			}
-		}
-	}
-	return 0;
-}
-
 static unsigned int dpmgr_is_PQ(DISP_MODULE_ENUM module)
 {
 	unsigned int isPQ = 0;
@@ -696,15 +602,6 @@ int dpmgr_path_trigger(disp_path_handle dp_handle, void *trigger_loop_handle, in
 	return 0;
 }
 
-int dpmgr_path_flush(disp_path_handle dp_handle,int encmdq)
-{
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	cmdqRecHandle cmdqHandle = encmdq ? handle->cmdqhandle : NULL;
-	DISP_LOG_I("path flush on scenario %s\n",ddp_get_scenario_name(handle->scenario));
-	return ddp_mutex_enable(handle->hwmutexid,handle->scenario,cmdqHandle);
-}
-
 int dpmgr_path_power_off(disp_path_handle dp_handle, CMDQ_SWITCH encmdq)
 {
 	int i=0;
@@ -726,46 +623,6 @@ int dpmgr_path_power_off(disp_path_handle dp_handle, CMDQ_SWITCH encmdq)
 	handle->power_sate = 0;
 	path_top_clock_off();
 	return 0;
-}
-
-int dpmgr_path_power_on(disp_path_handle dp_handle, CMDQ_SWITCH encmdq)
-{
-	int i=0;
-	int module_name ;
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	int * modules = ddp_get_scenario_list(handle->scenario);
-	int module_num = ddp_get_module_num(handle->scenario);
-	DISP_LOG_I("path power on scenario %s\n",ddp_get_scenario_name(handle->scenario));
-	path_top_clock_on();
-	for ( i=0; i< module_num; i++) {
-		module_name = modules[i];
-		if (ddp_modules_driver[module_name] != 0) {
-			if (ddp_modules_driver[module_name]->power_on!= 0) {
-				DISP_LOG_I("%s power on\n",ddp_get_module_name(module_name));
-				ddp_modules_driver[module_name]->power_on(module_name, encmdq?handle->cmdqhandle:NULL); // now just 0;
-			}
-		}
-	}
-	//modules on this path will resume power on;
-	handle->power_sate = 1;
-	return 0;
-}
-
-int dpmgr_path_set_parameter(disp_path_handle dp_handle, int io_evnet, void * data)
-{
-	return 0;
-}
-
-int dpmgr_path_get_parameter(disp_path_handle dp_handle,int io_evnet, void * data )
-{
-	return 0;
-}
-
-int dpmgr_path_is_idle(disp_path_handle dp_handle)
-{
-	ASSERT(dp_handle != NULL);
-	return !dpmgr_path_is_busy(dp_handle);
 }
 
 int dpmgr_path_is_busy(disp_path_handle dp_handle)
@@ -848,17 +705,6 @@ int dpmgr_map_event_to_irq(disp_path_handle dp_handle, DISP_PATH_EVENT event, DD
 	return -1;
 }
 
-
-int dpmgr_disable_event(disp_path_handle dp_handle, DISP_PATH_EVENT event)
-{
-	ASSERT(dp_handle != NULL);
-	ddp_path_handle handle = (ddp_path_handle)dp_handle;
-	DISP_LOG_I("disable event %d on scenario %s \n",event,ddp_get_scenario_name(handle->scenario));
-	DPMGR_WQ_HANDLE *wq_handle = &handle->wq_list[event];
-	wq_handle->init = 0;
-	wq_handle->data= 0;
-	return 0;
-}
 
 int dpmgr_check_status(disp_path_handle dp_handle)
 {

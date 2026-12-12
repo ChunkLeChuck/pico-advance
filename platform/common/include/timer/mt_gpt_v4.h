@@ -79,9 +79,6 @@ extern void mdelay(unsigned long msec);
 extern void udelay(unsigned long usec);
 extern void mtk_timer_init(void);
 
-void gpt_one_shot_irq(unsigned int ms);
-int gpt_irq_init(void);
-void gpt_irq_ack();
 extern unsigned int gpt4_tick2time_us (unsigned int tick);
 extern unsigned int gpt4_get_current_tick (void);
 extern bool gpt4_timeout_tick (U32 start_tick, U32 timeout_tick);

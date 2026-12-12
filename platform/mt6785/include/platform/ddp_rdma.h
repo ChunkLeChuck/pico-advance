@@ -92,18 +92,8 @@ int RDMAConfig(DISP_MODULE_ENUM module,
                unsigned dsi_mode,
                void * handle); // ourput setting
 
-int RDMAWait(DISP_MODULE_ENUM module,void * handle);
-
-void RDMASetTargetLine(DISP_MODULE_ENUM module, unsigned int line,void * handle);
-
 void RDMADump(DISP_MODULE_ENUM module);
 
-void rdma_enable_color_transform(DISP_MODULE_ENUM module);
-void rdma_disable_color_transform(DISP_MODULE_ENUM module);
-void rdma_set_color_matrix(DISP_MODULE_ENUM module,
-                           rdma_color_matrix *matrix,
-                           rdma_color_pre *pre,
-                           rdma_color_post *post);
 void rdma_dump_analysis(DISP_MODULE_ENUM module);
 
 #endif

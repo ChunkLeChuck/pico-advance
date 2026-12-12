@@ -476,14 +476,6 @@ void msdc_set_signal_burst(struct mmc_host *host, int on)
 		MSDC_SET_FIELD(MSDC_PATCH_BIT1, MSDC_PB1_SINGLE_BURST, 0);
 }
 
-void msdc_enable_dcm(struct mmc_host *host, int on, u8 div1, u8 div2)
-{
-	u32 base = host->base;
-
-	/* Attention: write 0 is enable, write 1 is disable */
-	MSDC_SET_FIELD(MSDC_PATCH_BIT1, MSDC_PB1_DCM_EN, !!on);
-}
-
 void msdc_set_axi_burst_len(struct mmc_host *host, u8 len)
 {
 	u32 base = host->base;
@@ -660,13 +652,6 @@ void msdc_set_dmode(struct mmc_host *host, int mode)
 	}
 }
 
-int msdc_get_dmode(struct mmc_host *host)
-{
-	msdc_priv_t *priv = (msdc_priv_t*)host->priv;
-	int mode = priv->cfg.mode;
-	return mode;
-}
-
 void msdc_set_pio_bits(struct mmc_host *host, int bits)
 {
 	msdc_priv_t *priv = (msdc_priv_t*)host->priv;
@@ -682,27 +667,6 @@ void msdc_set_autocmd(struct mmc_host *host, int cmd, int on)
 		priv->autocmd |= cmd;
 	} else {
 		priv->autocmd &= ~cmd;
-	}
-}
-
-void msdc_set_reliable_write(struct mmc_host *host, int on)
-{
-	msdc_priv_t *priv = (msdc_priv_t*)host->priv;
-
-	if (on) {
-		priv->cmd23_flags |= MSDC_RELIABLE_WRITE;
-	} else {
-		priv->cmd23_flags &= ~MSDC_RELIABLE_WRITE;
-	}
-}
-
-void msdc_set_autocmd23_feature(struct mmc_host *host, int on)
-{
-	u32 base = host->base;
-	if (on) {
-		MSDC_SET_FIELD(MSDC_PATCH_BIT0, MSDC_PB0_BLKNUM_SEL, 0);
-	} else {
-		MSDC_SET_FIELD(MSDC_PATCH_BIT0, MSDC_PB0_BLKNUM_SEL, 1);
 	}
 }
 
@@ -2450,21 +2414,6 @@ void msdc_hard_reset(struct mmc_host *host)
 	msdc_card_power(host, 1);
 	mdelay(10);
 }
-
-void msdc_soft_reset(struct mmc_host *host)
-{
-	u32 base = host->base;
-	u32 tmo = 0x0000ffff;
-
-	MSDC_RESET();
-	MSDC_SET_FIELD(MSDC_DMA_CTRL, MSDC_DMA_CTRL_STOP, 1);
-	WAIT_COND((MSDC_READ32(MSDC_DMA_CFG) & MSDC_DMA_CFG_STS) == 0, 0xFFFF, tmo);
-
-	if (tmo == 0) {
-		MSG(DMA, "[SD%d] MSDC_DMA_CFG_STS != inactive\n", host->id);
-	}
-	MSDC_CLR_FIFO();
-}
 #endif
 
 void msdc_emmc_hard_reset(struct mmc_host *host)
@@ -3032,27 +2981,6 @@ int msdc_init(int id, struct mmc_host *host, int clksrc, int mode)
 	msdc_pr_info("[SD%d] Host controller intialization done\n", id);
 	return 0;
 }
-
-#if defined(MSDC_WITH_DEINIT)
-int msdc_deinit(struct mmc_host *host)
-{
-	u32 base = host->base;
-
-#if defined(FEATURE_MMC_CARD_DETECT)
-	msdc_card_detect(host, 0);
-#endif
-
-	msdc_intr_mask(host, 0x0001FFFB);
-	msdc_irq_deinit(host);
-
-	MSDC_RESET();
-	MSDC_CLR_FIFO();
-	MSDC_CLR_INT();
-	msdc_power(host, MMC_POWER_OFF);
-
-	return 0;
-}
-#endif
 
 int msdc_polling_CD_interrupt(struct mmc_host *host)
 {

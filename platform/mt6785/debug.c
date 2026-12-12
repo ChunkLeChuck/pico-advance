@@ -55,8 +55,3 @@ void platform_halt()
 	arch_disable_ints();
 	for (;;);
 }
-
-uint32_t debug_cycle_count()
-{
-	PANIC_UNIMPLEMENTED;
-}

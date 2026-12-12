@@ -84,29 +84,19 @@ static inline bool mtk_charger_check_alias_name(
 	return false;
 }
 
-int mtk_charger_dump_register(struct mtk_charger_info *mchr_info);
 int mtk_charger_enable_charging(struct mtk_charger_info *mchr_info,
 	bool enable);
-int mtk_charger_get_ichg(struct mtk_charger_info *mchr_info,
-	unsigned int *ichg);
 int mtk_charger_set_ichg(struct mtk_charger_info *mchr_info,
 	unsigned int ichg);
-int mtk_charger_get_aicr(struct mtk_charger_info *mchr_info,
-	unsigned int *aicr);
 int mtk_charger_set_aicr(struct mtk_charger_info *mchr_info,
 	unsigned int aicr);
-int mtk_charger_get_adc(struct mtk_charger_info *mchr_info, int chan,
-	unsigned int *data);
 int mtk_charger_get_vbus(struct mtk_charger_info *mchr_info,
 	unsigned int *vbus);
-int mtk_charger_set_mivr(struct mtk_charger_info *mchr_info,
-	unsigned int mivr);
 int mtk_charger_enable_power_path(struct mtk_charger_info *mchr_info,
 	bool enable);
 int mtk_charger_reset_pumpx(struct mtk_charger_info *mchr_info,
 	bool reset);
 int mtk_charger_reset_wdt(struct mtk_charger_info *mchr_info);
-int mtk_charger_sw_reset(struct mtk_charger_info *mchr_info);
 int mtk_charger_enable_wdt(struct mtk_charger_info *mchr_info, bool en);
 int mtk_charger_check_charging_mode(struct mtk_charger_info *mchr_info);
 

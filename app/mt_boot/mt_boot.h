@@ -65,8 +65,6 @@ bool get_atm_enable_status(void);
 bool cmdline_append(const char *append_string);
 void mboot_allocate_bootimg_from_mblock(struct bootimg_hdr *p_boot_hdr);
 int bldr_load_dtb(char* boot_load_partition);
-void msg_header_error(char *img_name);
-void msg_img_error(char *img_name);
 
 #endif  // _MT_BOOT_H_
 

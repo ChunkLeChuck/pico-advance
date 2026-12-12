@@ -38,7 +38,5 @@
 #include "lcm_drv.h"
 #include "lcm_common.h"
 
-int PMU_REG_MASK (kal_uint8 addr, kal_uint8 val, kal_uint8 mask);
-
 #endif
 

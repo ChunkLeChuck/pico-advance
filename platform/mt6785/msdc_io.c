@@ -740,38 +740,6 @@ void msdc_set_rdsel_by_id(u32 id, u32 flag, u32 value)
 	}
 }
 
-void msdc_get_tdsel_by_id(u32 id, u32 *value)
-{
-	if (id == 0) {
-		MSDC_GET_FIELD(MSDC0_GPIO_TDSEL0_ADDR, MSDC0_TDSEL0_CMD_MASK,
-			*value);
-#if (MSDC_MAX_NUM > 1)
-	} else if (id == 1) {
-		MSDC_GET_FIELD(MSDC1_GPIO_TDSEL0_ADDR, MSDC1_TDSEL0_CMD_MASK,
-			*value);
-#endif
-	}
-}
-
-void msdc_get_rdsel_by_id(u32 id, u32 *value)
-{
-	if (id == 0) {
-		MSDC_GET_FIELD(MSDC0_GPIO_RDSEL0_ADDR, MSDC0_RDSEL0_CMD_MASK,
-			*value);
-#if (MSDC_MAX_NUM > 1)
-	} else if (id == 1) {
-		MSDC_GET_FIELD(MSDC1_GPIO_RDSEL0_ADDR, MSDC1_RDSEL0_CMD_MASK,
-			*value);
-#endif
-	}
-}
-
-void msdc_set_sr_by_id(u32 id, int clk, int cmd, int dat, int rst, int ds)
-{
-	/*SR not supported*/
-	return;
-}
-
 void msdc_set_driving_by_id(u32 id, struct msdc_cust *msdc_cap, bool sd_18)
 {
 	if (id == 0) {

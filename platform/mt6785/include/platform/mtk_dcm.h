@@ -222,11 +222,7 @@ int dcm_rgu(ENUM_RGU_DCM on);
 int dcm_topckg(ENUM_TOPCKG_DCM on);
 int dcm_lpdma(ENUM_LPDMA_DCM on);
 
-void dcm_infracfg_ao_emi_indiv(int on);
-
 int mt_dcm_init(void);
-void mt_dcm_disable(void);
-void mt_dcm_restore(void);
 
 /* unit of frequency is MHz */
 int sync_dcm_set_cpu_freq(unsigned int cci, unsigned int mp0, unsigned int mp1, unsigned int mp2);

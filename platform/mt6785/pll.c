@@ -53,58 +53,6 @@
 #define PLL_PWR_CON0_ISO_EN_BIT 1
 #define PLL_CON0_EN_BIT 0
 
-extern void cmdline_append(const char* append_string);
-
-static void clk_bootargs(void)
-{
-	cmdline_append("clk_ignore_unused");
-}
-
-void mt_pll_turn_off(void)
-{
-	/*unsigned int temp;*/
-	clk_bootargs();
-#if 0
-    /***********************
-      * xPLL Frequency Disable
-      ************************/
-	temp = DRV_Reg32(TVDPLL_CON0);
-	DRV_WriteReg32(TVDPLL_CON0, temp & ~(1<<PLL_CON0_EN_BIT));
-
-	temp = DRV_Reg32(APLL1_CON0);
-	DRV_WriteReg32(APLL1_CON0, temp & ~(1<<PLL_CON0_EN_BIT));
-
-	temp = DRV_Reg32(APLL2_CON0);
-	DRV_WriteReg32(APLL2_CON0, temp & ~(1<<PLL_CON0_EN_BIT));
-
-    /******************
-    * xPLL PWR ISO Enable
-    *******************/
-	temp = DRV_Reg32(TVDPLL_PWR_CON0);
-	DRV_WriteReg32(TVDPLL_PWR_CON0, temp | (1<<PLL_PWR_CON0_ISO_EN_BIT));
-
-	temp = DRV_Reg32(APLL1_PWR_CON0);
-	DRV_WriteReg32(APLL1_PWR_CON0, temp | (1<<PLL_PWR_CON0_ISO_EN_BIT));
-
-	temp = DRV_Reg32(APLL2_PWR_CON0);
-	DRV_WriteReg32(APLL2_PWR_CON0, temp | (1<<PLL_PWR_CON0_ISO_EN_BIT));
-
-    /*************
-    * xPLL PWR OFF
-    **************/
-	temp = DRV_Reg32(TVDPLL_PWR_CON0);
-	DRV_WriteReg32(TVDPLL_PWR_CON0, temp & ~(1<<PLL_PWR_CON0_PWR_ON_BIT));
-
-	temp = DRV_Reg32(APLL1_PWR_CON0);
-	DRV_WriteReg32(APLL1_PWR_CON0, temp & ~(1<<PLL_PWR_CON0_PWR_ON_BIT));
-
-	temp = DRV_Reg32(APLL2_PWR_CON0);
-	DRV_WriteReg32(APLL2_PWR_CON0, temp & ~(1<<PLL_PWR_CON0_PWR_ON_BIT));
-#else
-	clk_bootargs();
-#endif
-}
-
 
 /*
  * AYANEO: read the ARM PLL output frequency in MHz. MTK PLL formula:

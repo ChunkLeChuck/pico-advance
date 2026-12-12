@@ -71,8 +71,6 @@ extern void arch_clean_cache_range(unsigned long start, unsigned int len);
 #define GBA_REVERSE_MS      180u
 static int g_reverse_punch = 0;
 static int g_reverse_is_gbc = 0;   /* 0 = GBA 240x160x5, 1 = GB/GBC 160x144x6, 2 = SNES, 3 = Genesis */
-static int g_reverse_snes_w, g_reverse_snes_h, g_reverse_snes_scale;
-static int g_reverse_gen_w, g_reverse_gen_h;   /* frozen Genesis frame dims (aspect-aware prerender) */
 volatile int g_dbg_arm_cnt;   /* incremented each time the driver arms the reverse */
 
 static void reverse_show_now(void);
@@ -100,45 +98,6 @@ void gbc_menu_arm_reverse(const unsigned short *game_frame)
 		arch_clean_cache_range(GBA_GAME_FREEZE_PA, 160u * 144u * 2u);
 		g_reverse_punch = 1;
 		g_reverse_is_gbc = 1;
-		reverse_show_now();
-	}
-}
-
-/* SNES variant: the frozen frame is 256/512 wide (RGB565) with an arbitrary stride, so
- * pack it CONTIGUOUS into GBA_GAME_FREEZE_PA (gba_punch_prerender assumes stride == width).
- * The reverse renders it at integer scale (4x/2x) centred - a brief transition, so the
- * slight width difference from the live aspect-stretched view is imperceptible. */
-void snes_menu_arm_reverse(const unsigned short *game_frame, unsigned sw, unsigned sh, unsigned spitch)
-{
-	g_dbg_arm_cnt++;
-	if (game_frame && sw && sh && sw <= 512 && sh <= 512) {
-		unsigned y; unsigned short *d = (unsigned short *)(uintptr_t)GBA_GAME_FREEZE_PA;
-		for (y = 0; y < sh; y++) memcpy(d + y * sw, game_frame + y * spitch, sw * 2u);
-		/* Flush to DRAM: this runs on the SNES emulation thread, but the reverse-punch that
-		 * reads GBA_GAME_FREEZE_PA runs on the menu thread. Without the write-back the menu
-		 * thread could read a stale (e.g. launch-time) copy from DRAM = the stale-frame bug. */
-		arch_clean_cache_range(GBA_GAME_FREEZE_PA, sw * sh * 2u);
-		g_reverse_snes_w = (int)sw; g_reverse_snes_h = (int)sh;
-		g_reverse_snes_scale = (sw <= 256) ? 4 : 2;
-		g_reverse_punch = 1;
-		g_reverse_is_gbc = 2;
-		reverse_show_now();
-	}
-}
-
-/* Genesis variant: the frozen frame is up to 320x240 (RGB565) at the core's 720px stride, so pack
- * it CONTIGUOUS into GBA_GAME_FREEZE_PA and record its dims. The reverse renders it with the same
- * aspect-mode geometry as the live display (ayaneo_genesis_punch_prerender honours g_genesis_aspect). */
-void genesis_menu_arm_reverse(const unsigned short *game_frame, unsigned sw, unsigned sh, unsigned spitch)
-{
-	g_dbg_arm_cnt++;
-	if (game_frame && sw && sh && sw <= 512 && sh <= 512) {
-		unsigned y; unsigned short *d = (unsigned short *)(uintptr_t)GBA_GAME_FREEZE_PA;
-		for (y = 0; y < sh; y++) memcpy(d + y * sw, game_frame + y * spitch, sw * 2u);
-		arch_clean_cache_range(GBA_GAME_FREEZE_PA, sw * sh * 2u);   /* emu thread -> menu thread (see above) */
-		g_reverse_gen_w = (int)sw; g_reverse_gen_h = (int)sh;
-		g_reverse_punch = 1;
-		g_reverse_is_gbc = 3;
 		reverse_show_now();
 	}
 }
@@ -253,15 +212,6 @@ static int dbg_name_match(const char *name, const char *sub)
  * the next movement's peak render us is measured clean (set at the start of an inject). */
 volatile int          g_dbg_key = -1;
 volatile int          g_dbg_key_hold;
-/* the key oem nav injects, for an in-game panel that reads the buttons itself: 1 << its code (0 left,
- * 1 right, 2 up, 3 down, 4 A, 5 B, ...) while it is held, one frame less each call; 0 when none.
- * A panel calls it once a frame. */
-unsigned pico_dbg_take_key(void)
-{
-	if (g_dbg_key_hold <= 0 || g_dbg_key < 0 || g_dbg_key > 11) return 0;
-	g_dbg_key_hold--;
-	return 1u << g_dbg_key;
-}
 volatile unsigned int g_dbg_menu_frames, g_dbg_menu_long;   /* loop periods seen / over 20 ms since the last peak reset */
 volatile int          g_dbg_peak_reset;
 
@@ -1179,16 +1129,6 @@ void gba_menu_present(void)
 		ayaneo_settings_persist_flush();
 		ayaneo_power_off_now();
 	}
-}
-/* Launch: the frame in the canvas becomes the frozen menu the game opens out of (the driver's
- * punch-hole), and stays on screen while the ROM loads. */
-void gba_menu_launch_snapshot(void)
-{
-	unsigned int cp, cw, ch;
-	unsigned int *cfb = ayaneo_canvas_back(&cp, &cw, &ch);
-	memcpy((void *)(uintptr_t)GBA_PUNCH_SNAP_PA, cfb, (size_t)cp * ch * 4);
-	gba_punch_ready = 1;
-	ayaneo_canvas_present();
 }
 void gba_menu_av_poll(void) { menu_av_poll(); }
 void gba_menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H) { menu_av_draw(fb, pitch, W, H); }

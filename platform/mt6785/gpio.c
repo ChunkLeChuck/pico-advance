@@ -310,36 +310,6 @@ S32 mt_get_gpio_smt_chip(u32 pin)
 	return ((reg & (1L << SMT_offset[pin].offset)) ? 1 : 0);
 }
 /*---------------------------------------------------------------------------*/
-S32 mt_set_gpio_ies_chip(u32 pin, u32 enable)
-{
-	if (pin >= MAX_GPIO_PIN)
-		return -ERINVAL;
-
-	if (IES_offset[pin].offset == (S8)-1)
-		return GPIO_IES_UNSUPPORTED;
-
-	if (enable == GPIO_IES_DISABLE)
-		GPIO_CLR_BITS(IES_addr[pin].addr, 1L << IES_offset[pin].offset);
-	else
-		GPIO_SET_BITS(IES_addr[pin].addr, 1L << IES_offset[pin].offset);
-
-	return RSUCCESS;
-}
-/*---------------------------------------------------------------------------*/
-S32 mt_get_gpio_ies_chip(u32 pin)
-{
-	u32 reg;
-
-	if (pin >= MAX_GPIO_PIN)
-		return -ERINVAL;
-
-	if (IES_offset[pin].offset == (S8)-1)
-		return GPIO_IES_UNSUPPORTED;
-
-	reg = GPIO_RD32(IES_addr[pin].addr);
-	return ((reg & (1L << IES_offset[pin].offset)) ? 1 : 0);
-}
-/*---------------------------------------------------------------------------*/
 S32 mt_set_gpio_pull_enable_chip(u32 pin, u32 en)
 {
 	if (pin >= MAX_GPIO_PIN)
@@ -544,18 +514,6 @@ S32 mt_get_gpio_smt(u32 pin)
 {
 	mt_gpio_pin_decrypt(&pin);
 	return mt_get_gpio_smt_chip(pin);
-}
-/*---------------------------------------------------------------------------*/
-S32 mt_set_gpio_ies(u32 pin, u32 enable)
-{
-	mt_gpio_pin_decrypt(&pin);
-	return mt_set_gpio_ies_chip(pin,enable);
-}
-/*---------------------------------------------------------------------------*/
-S32 mt_get_gpio_ies(u32 pin)
-{
-	mt_gpio_pin_decrypt(&pin);
-	return mt_get_gpio_ies_chip(pin);
 }
 /*---------------------------------------------------------------------------*/
 S32 mt_set_gpio_out(u32 pin, u32 output)

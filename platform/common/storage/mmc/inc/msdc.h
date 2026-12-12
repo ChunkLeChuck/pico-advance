@@ -334,8 +334,6 @@ extern void msdc_dump_card_status(u32 card_status);
 extern void msdc_dump_ocr_reg(u32 resp);
 extern void msdc_dump_rca_resp(u32 resp);
 
-extern void msdc_set_reliable_write(struct mmc_host *host, int on);
-extern void msdc_set_autocmd23_feature(struct mmc_host *host, int on);
 extern void msdc_set_autocmd(struct mmc_host *host, int cmd, int on);
 extern void msdc_set_pio_bits(struct mmc_host *host, int bits);
 extern void msdc_clr_fifo(struct mmc_host *host);
@@ -344,7 +342,6 @@ extern void msdc_intr_mask(struct mmc_host *host, u32 bits);
 extern int msdc_send_cmd(struct mmc_host *host, struct mmc_command *cmd);
 extern int msdc_wait_rsp(struct mmc_host *host, struct mmc_command *cmd);
 extern void msdc_abort(struct mmc_host *host);
-extern void msdc_irq_deinit(struct mmc_host *host);
 extern int msdc_init(int id, struct mmc_host *host, int clksrc, int mode);
 extern int msdc_pio_bread(struct mmc_host *host, uchar *dst, ulong src, ulong nblks);
 extern int msdc_pio_bwrite(struct mmc_host *host, ulong dst, uchar *src, ulong nblks);
@@ -366,7 +363,6 @@ extern int msdc_dma_send_sandisk_fwid(struct mmc_host *host, uchar *buf,u32 opco
 extern void msdc_set_startbit(struct mmc_host *host, u8 start_bit);
 extern void msdc_set_axi_burst_len(struct mmc_host *host, u8 len);
 extern void msdc_set_axi_outstanding(struct mmc_host *host, u8 rw, u8 num);
-extern void msdc_enable_dcm(struct mmc_host *host, int on, u8 div1, u8 div2);
 extern void msdc_set_blklen(struct mmc_host *host, u32 blklen);
 extern void msdc_set_timeout(struct mmc_host *host, u64 ns, u32 clks);
 extern int msdc_pio_read(struct mmc_host *host, u32 *ptr, u32 size);
@@ -375,7 +371,6 @@ extern int msdc_tune_rw_hs400(struct mmc_host *host, uchar *dst, ulong src, ulon
 extern int msdc_cmd(struct mmc_host *host, struct mmc_command *cmd);
 extern void msdc_set_blknum(struct mmc_host *host, u32 blknum);
 extern void msdc_config_bus(struct mmc_host *host, u32 width);
-extern int msdc_get_dmode(struct mmc_host *host);
 extern void msdc_dump_register(struct mmc_host *host);
 extern void msdc_emmc_hard_reset(struct mmc_host *host);
 #if defined(MMC_MSDC_DRV_CTP) || defined(MMC_MSDC_DRV_LK)
