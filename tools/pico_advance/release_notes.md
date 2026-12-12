@@ -13,7 +13,7 @@ Pico Advance replaces the bootloader of the KONKR Pocket Advance and runs GBA ga
 - **Smaller.** armGBA is the only emulator (gpSP is gone), cleaned up a lot of unused code.
 - Fix: starting linked play from a game no longer crashes when the card cannot be read.
 
-To update from 1.0.0, run the setup again. Your games, saves and labels won't be harmed
+To update from 1.0.0, open the new setup and run only step 3 (Console). Your games, saves and labels won't be harmed.
 
 **Which file to download**
 
