@@ -1795,7 +1795,6 @@ void mt_boot_init(const struct app_descriptor *app)
 {
 	unsigned usb_init = 0;
 	unsigned sz = 0;
-	int ret;
 
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(10); }   /* oem boottime: mt_boot app */
 	set_serial_num();

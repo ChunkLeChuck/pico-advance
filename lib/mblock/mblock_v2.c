@@ -66,7 +66,6 @@ static void mblock_version_check(void)
 
 int setup_mem_property_use_mblock_info(dt_dram_info *property, size_t p_size)
 {
-	dram_info_t *dram_info = &g_boot_arg->orig_dram_info;
 	dt_dram_info *p;
 	unsigned int i;
 	mblock_info_t * mblock_info = &g_boot_arg->mblock_info;
@@ -83,7 +82,6 @@ int setup_mem_property_use_mblock_info(dt_dram_info *property, size_t p_size)
 	 * be end of dram , we only need to setup one mem dts node accordingly */
 
 	if (p_size < 1) {
-		dprintf(CRITICAL, "dram_info->rank_num =%d is bigger than mem_property=%d\n", dram_info->rank_num, p_size);
 		return 1;
 	}
 	/* mblock is ordered, we can assum first mblock have the lowest value

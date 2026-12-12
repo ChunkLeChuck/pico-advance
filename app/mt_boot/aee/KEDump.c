@@ -535,11 +535,6 @@ static unsigned long long kedump_plat_write (void *data, unsigned long sz)
 	return datasize;
 }
 
-static void kedump_dev_close(void)
-{
-	return;
-}
-
 /* the min offset reserved for the header's size. */
 static unsigned long kedump_mrdump_header_size (struct elfhdr *ehdr)
 {

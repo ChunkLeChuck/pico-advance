@@ -108,36 +108,6 @@ static int mt6360_pmic_write_byte(struct mt6360_pmic_info *mpi, u8 addr, u8 data
 	return ret;
 }
 
-static int mt6360_pmic_read_byte(struct mt6360_pmic_info *mpi, u8 addr, u8 *data)
-{
-	struct mt_i2c_t *i2c = &mpi->i2c;
-	int ret = I2C_OK;
-	int len = 1;
-	u8 chunk[8] = {0};
-	u8 temp[2] = {0};
-
-	chunk[0] = ((i2c->addr & 0x7f) << 1) + 1;
-	chunk[1] = (addr & 0x3f) | ((len - 1) << 6);
-	temp[0] = chunk[1];
-	ret = i2c_write_read(i2c, &temp[0], 1, len + 1);
-	if (ret != I2C_OK) {
-		dprintf(CRITICAL, "%s: I2CR[0x%02X] failed, ret = %d\n",
-			__func__, addr, ret);
-		return ret;
-	}
-	chunk[2] = temp[0];
-	chunk[3] = temp[1];
-	chunk[7] = crc8(crc8_table, chunk, 2 + len, 0);
-	if (chunk[2+len] != chunk[7]) {
-		dprintf(CRITICAL, "%s: crc check fail\n", __func__);
-		return -EINVAL;
-	}
-	dprintf(mpi->i2c_log_level, "%s: I2CR[0x%02X] = 0x%02X\n",
-		__func__, addr, chunk[2]);
-	memcpy(data, chunk+2, len);
-	return ret;
-}
-
 /* ========================= */
 /* GLOBAL operations */
 /* ========================= */

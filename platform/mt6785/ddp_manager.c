@@ -198,19 +198,6 @@ static int assign_default_irqs_table(DDP_SCENARIO_ENUM scenario,DDP_IRQ_EVENT_MA
 	return 0;
 }
 
-static int acquire_free_bit(unsigned int total)
-{
-	int free_id =0 ;
-	while (total) {
-		if (total & 0x1) {
-			return free_id;
-		}
-		total>>=1;
-		++free_id;
-	}
-	return -1;
-}
-
 static int acquire_mutex(DDP_SCENARIO_ENUM scenario)
 {
 ///: primay use mutex 0

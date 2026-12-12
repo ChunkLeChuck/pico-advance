@@ -158,64 +158,6 @@ int mt_disp_get_dfo_setting(const char *string, unsigned int *value)
 }
 #endif
 
-static void _mtkfb_draw_block(unsigned int addr, unsigned int x, unsigned int y, unsigned int w, unsigned int h, unsigned int color)
-{
-	unsigned int i = 0;
-	unsigned int j = 0;
-	void* start_addr = (void*)(addr+ALIGN_TO(CFG_DISPLAY_WIDTH, MTK_FB_ALIGNMENT)*4*y+x*4);
-	unsigned int pitch = ALIGN_TO(CFG_DISPLAY_WIDTH, MTK_FB_ALIGNMENT)*4;
-	unsigned int* line_addr = start_addr;
-
-	for (j=0; j<h; j++) {
-		line_addr = start_addr;
-		for (i = 0; i<w; i++) {
-			line_addr[i] = color;
-		}
-		start_addr += pitch;
-	}
-}
-
-static int _mtkfb_internal_test(unsigned int va, unsigned int w, unsigned int h)
-{
-	/* this is for debug, used in bring up day */
-	unsigned int i = 0;
-	unsigned int color = 0;
-	int _internal_test_block_size = 120;
-
-	for (i = 0; i < w * h / _internal_test_block_size / _internal_test_block_size; i++) {
-		color = (i & 0x1) * 0xff;
-		color += 0xff000000U;
-		_mtkfb_draw_block(va,
-				  i % (w / _internal_test_block_size) * _internal_test_block_size,
-				  i / (w / _internal_test_block_size) * _internal_test_block_size,
-				  _internal_test_block_size, _internal_test_block_size, color);
-	}
-
-	primary_display_trigger(1);
-
-	return 0;
-}
-
-static int _mtkfb_internal_test2()
-{
-	/* this is for debug, used in bring up day */
-	unsigned int i = 0;
-	unsigned int color;
-	unsigned int bar_num=16;
-	unsigned int bar_size;
-
-	bar_size = fb_size / bar_num;
-
-	for (i = 0; i < bar_num; i++) {
-		color = i%2 ? 0 : 0xff;
-		memset(fb_addr + i * bar_size, color, bar_size);
-	}
-
-	primary_display_trigger(1);
-
-	return 0;
-}
-
 #if defined(MTK_ROUND_CORNER_SUPPORT) && !defined(DISP_HW_RC)
 void assemble_image(void *dst, void *left, void *right, int h, int picture_w, int w)
 {
@@ -489,16 +431,6 @@ void mt_disp_update(UINT32 x, UINT32 y, UINT32 width, UINT32 height)
 
 #include "../common/pico/pico_disp.inc"
 
-
-static void mt_disp_adjusting_hardware_addr(void)
-{
-	dprintf(CRITICAL,"mt_disp_adjusting_hardware_addr fb_offset_logo = %d fb_size=%d\n",fb_offset_logo,fb_size);
-	if (fb_offset_logo == 0) {
-		mt_get_fb_addr();
-		memcpy(fb_addr,(void *)((UINT32)fb_addr + 3 * fb_size),fb_size);
-		mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
-	}
-}
 
 UINT32 mt_disp_get_lcd_time(void)
 {

@@ -18,9 +18,6 @@ static inline U32 i2c_readl(mt_i2c * i2c, U8 offset)
 {
 	return DRV_Reg32((i2c->base) + (offset));
 }
-/***********************************declare  API**************************/
-static void mt_i2c_clock_enable(mt_i2c *i2c);
-static void mt_i2c_clock_disable(mt_i2c *i2c);
 
 /***********************************i2c debug********************************************************/
 #define I2C_DEBUG_FS

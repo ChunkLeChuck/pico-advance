@@ -870,7 +870,6 @@ bool cmd_flash_mmc_standard(const char *arg, void *data, unsigned sz)
 {
     bool result = false;
 	unsigned int permitted = 0;
-	char msg[64];
 #if defined(PLATFORM_FASTBOOT_EMPTY_STORAGE) || defined(MTK_GPT_UPDATE_SUPPORT)
 	int err;
 #endif

@@ -2334,7 +2334,6 @@ static int ufs_aio_pre_link(struct ufs_hba *hba)
 static int ufs_aio_post_link(struct ufs_hba *hba)
 {
 	int ret = 0;
-	u32 tmp;
 
 	struct uic_command dme_setting_after_link[] = {
 		UIC_CMD_DME_PEER_SET(PA_LOCALTXLCCENABLE, 0, 0x0), /* device LCC_Enable to 0 */

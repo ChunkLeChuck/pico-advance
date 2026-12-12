@@ -74,8 +74,6 @@
 #define WF_NET_WORK_LEN		0x040000u		/* PICO_TCP_SLOTS * PICO_TCP_MEM */
 #define WF_ROOTS_AREA		0x030000u		/* free after the download ring's buffers: trusted roots */
 #define WF_ROOTS_AREA_LEN	0x020000u
-#define WF_LIST_AREA		0x0C0000u		/* free after the data ring's buffers: the game list */
-#define WF_LIST_AREA_LEN	0x040000u
 #define WF_FW_MAX		(WIFI_DMA_SIZE - WF_FW_STAGE)
 #define WF_DESC_DONE		(1u << 31)
 #define WF_DESC_LAST		(1u << 30)
@@ -565,8 +563,6 @@ static int pico_wifi_up(void)
  * version, spare, extended id, 2 spare, route, then its fields; on RX ring 1. */
 #define WF_ROUTE_H2F		3
 #define WF_EVT_TYPE		0xE000u
-#define WF_CMD_CAPS		0x8A			/* what the firmware and the chip are (query) */
-#define WF_EVT_CAPS		0xEC			/* its answer: tagged elements */
 
 static int s_wf_evt_at;			/* where the answer header starts in a received buffer */
 /* while set, the 802.11 frames the firmware passes up the answer ring (scan results) go here */
@@ -663,17 +659,6 @@ static int wf_fw_event(unsigned int eid, unsigned char *buf, unsigned int cap, u
 		*n = (unsigned)got - (unsigned)at - 12u;
 		return at + 12;
 	}
-}
-
-/* ---- the bootloader channel ---- */
-/* oem wifiup - Wi-Fi up to the RAM code running (CONNSYS first when it is off), then oem btlog */
-static void cmd_wifiup(const char *arg, void *data, unsigned sz)
-{
-	char l[64];
-	int rc = pico_wifi_up();
-	snprintf(l, sizeof l, "wifi up rc=%d (oem btlog for the steps)", rc);
-	fastboot_info(l);
-	fastboot_okay("");
 }
 
 static unsigned char s_wf_evt[WF_BUF];
@@ -880,32 +865,6 @@ static int wf_scan(unsigned int *ms)
 	s_wf_frame_sink = 0;
 	*ms = GPT_US(gpt4_get_current_tick() - t0) / 1000u;
 	return done ? 0 : -3;
-}
-
-/* oem wifiscan - the networks heard on every channel the firmware knows */
-static void cmd_wifiscan(const char *arg, void *data, unsigned sz)
-{
-	char l[96];
-	unsigned int i, ms = 0;
-	int rc;
-
-	if (!s_wf_up || !s_bt_up) { fastboot_fail("wifi is off (oem wifiup)"); return; }
-	rc = wf_scan(&ms);
-	if (rc == -1 || rc == -2) { fastboot_fail(rc == -1 ? "wifiscan: network on did not go" : "wifiscan: scan did not go"); return; }
-	snprintf(l, sizeof l, "scan %s in %u ms: %u networks, %u frames (%u not beacons)", rc ? "TIMED OUT" : "done",
-		 ms, s_wf_nseen, s_wf_frames, s_wf_other);
-	fastboot_info(l);
-	snprintf(l, sizeof l, "our mac %02x:%02x:%02x:%02x:%02x:%02x", s_wf_mac[0], s_wf_mac[1], s_wf_mac[2], s_wf_mac[3],
-		 s_wf_mac[4], s_wf_mac[5]);
-	fastboot_info(l);
-	for (i = 0; i < s_wf_nseen; i++) {
-		struct wf_seen *e = &s_wf_seen[i];
-		snprintf(l, sizeof l, "ch %3u %4d dBm %s %02x:%02x:%02x:%02x:%02x:%02x %s", e->channel, e->dbm,
-			 e->secured ? "lock" : "open", e->bssid[0], e->bssid[1], e->bssid[2], e->bssid[3], e->bssid[4],
-			 e->bssid[5], e->ssid_len ? e->ssid : "(hidden)");
-		fastboot_info(l);
-	}
-	fastboot_okay("");
 }
 
 /* ---- joining a network (an access point) ----
@@ -1447,22 +1406,6 @@ static void wf_key_step(void)
 	}
 }
 
-/* oem wifipass:PASSPHRASE - the passphrase for the next wifijoin (8 to 63 characters), kept in
- * RAM only */
-static void cmd_wifipass(const char *arg, void *data, unsigned sz)
-{
-	size_t n;
-	while (*arg == ':' || *arg == ' ') arg++;
-	n = strlen(arg);
-	if (n && (n < 8 || n > 63)) { fastboot_fail("a WPA passphrase is 8 to 63 characters"); return; }
-	pico_wipe(s_wf_pass, sizeof s_wf_pass);
-	pico_wipe(s_wf_pmk, sizeof s_wf_pmk);
-	s_wf_pmk_ok = 0;
-	memcpy(s_wf_pass, arg, n);
-	s_wf_pass_len = (unsigned int)n;
-	fastboot_okay(n ? "passphrase kept for this session" : "passphrase cleared");
-}
-
 /* reads what comes in for up to us microseconds, running the key handshake as its frames come:
  * until the awaited answer or a send-off (stop_on_answer), else until the keys are in or the
  * handshake stopped; the answer's status, -1 none */
@@ -1874,8 +1817,6 @@ out:
 	return -1;
 }
 
-static void wf_say(const char *l) { fastboot_info(l); }
-
 /* oem wifijoin:SSID - scan, then join the strongest network of that name as far as we can:
  * authentication and association; for a secured one, then watches for the AP's first key
  * message */
@@ -1972,60 +1913,6 @@ static int wf_connect_to(struct wf_seen *best, void (*say)(const char *), const 
 	wf_channel(best, 1);
 	s_wf_frame_sink = 0;
 	return 0;
-}
-
-static void cmd_wifijoin(const char *arg, void *data, unsigned sz)
-{
-	char l[96];
-	const char *why;
-	while (*arg == ':' || *arg == ' ') arg++;
-	if (wf_connect(arg, wf_say, &why) != 0) {
-		if (!s_wf_up) { fastboot_fail("wifi is off (oem wifiup)"); return; }
-		snprintf(l, sizeof l, "not joined: %s", why);
-		fastboot_info(l);
-	}
-	fastboot_okay("");
-}
-
-/* oem wificap - the running firmware's capability answer, element by element (wifiup first) */
-static void cmd_wificap(const char *arg, void *data, unsigned sz)
-{
-	char l[96];
-	unsigned int n, count, pos, k;
-	int at;
-	const unsigned char *e;
-
-	if (!s_wf_up || !s_bt_up) { fastboot_fail("wifi is off (oem wifiup)"); return; }
-	if (wf_fw_command(WF_CMD_CAPS, 0, 0, 0) != 0) { fastboot_fail("wificap: the command did not go"); return; }
-	at = wf_fw_event(WF_EVT_CAPS, s_wf_evt, sizeof s_wf_evt, &n, 500000);
-	if (at < 0) { fastboot_fail("wificap: no answer (oem btlog)"); return; }
-	e = s_wf_evt + at;
-	count = (unsigned)e[0] | (unsigned)e[1] << 8;
-	snprintf(l, sizeof l, "caps: %u elements, %u bytes (rx header %d)", count, n, s_wf_evt_at);
-	fastboot_info(l);
-	for (k = 0, pos = 4; k < count && pos + 8 <= n; k++) {
-		unsigned int tag = wf_rd32le(e + pos), len = wf_rd32le(e + pos + 4);
-		const unsigned char *b = e + pos + 8;
-		if (pos + 8 + len > n)
-			break;
-		if (tag == 7 && len >= 6)
-			snprintf(l, sizeof l, "mac %02x:%02x:%02x:%02x:%02x:%02x", b[0], b[1], b[2], b[3], b[4], b[5]);
-		else if (tag == 6 && len >= 24) {
-			char date[17];
-			memcpy(date, b + 8, 16); date[16] = 0;
-			snprintf(l, sizeof l, "fw %u.%u build %u branch %c%c%c%c date %s", b[1], b[0],
-				 (unsigned)b[2] | (unsigned)b[3] << 8, b[4], b[5], b[6], b[7], date);
-		} else if (tag == 5 && len >= 8)
-			snprintf(l, sizeof l, "hw product %04x eco %u mac ip %08x", (unsigned)b[0] | (unsigned)b[1] << 8, b[2],
-				 wf_rd32le(b + 4));
-		else
-			snprintf(l, sizeof l, "tag %02x len %u: %02x %02x %02x %02x %02x %02x %02x %02x", tag, len,
-				 len > 0 ? b[0] : 0, len > 1 ? b[1] : 0, len > 2 ? b[2] : 0, len > 3 ? b[3] : 0,
-				 len > 4 ? b[4] : 0, len > 5 ? b[5] : 0, len > 6 ? b[6] : 0, len > 7 ? b[7] : 0);
-		fastboot_info(l);
-		pos += 8 + len;
-	}
-	fastboot_okay("");
 }
 
 
@@ -2202,77 +2089,6 @@ static void wf_link_start(void)
 	s_wf_frame_sink = wf_link_frame;
 }
 
-static unsigned int s_wf_ping_seq;
-static int s_wf_ping_wait;
-static int wf_ping_back(void) { return pico_net_ping_answer((unsigned short)s_wf_ping_wait) >= 0; }
-
-/* pings ip three times into the fastboot answer */
-static void wf_ping_say(unsigned int ip)
-{
-	char l[64], t[16];
-	int k, rtt;
-	pico_net_ip_text(ip, t);
-	for (k = 0; k < 3; k++) {
-		s_wf_ping_wait = (int)(unsigned short)++s_wf_ping_seq;
-		pico_net_ping(ip, (unsigned short)s_wf_ping_wait);
-		wf_link_run(1500000, wf_ping_back);
-		rtt = pico_net_ping_answer((unsigned short)s_wf_ping_wait);
-		if (rtt >= 0) snprintf(l, sizeof l, "ping %s: %d ms", t, rtt);
-		else snprintf(l, sizeof l, "ping %s: no answer", t);
-		fastboot_info(l);
-	}
-}
-
-static int wf_set_clock(char *l, unsigned int cap);
-
-/* oem wifidhcp - an address for the joined network (DHCP), then pings the gateway and sets the
- * clock from the network */
-static void cmd_wifidhcp(const char *arg, void *data, unsigned sz)
-{
-	struct pico_net_conf c;
-	struct pico_net_stats st;
-	char l[96], a[16], m[16], g[16], d[16];
-	if (!s_wf_up || !s_wf_linked) { fastboot_fail("not joined (oem wifijoin)"); return; }
-	wf_link_start();
-	pico_net_dhcp("GammaOS-Pico");
-	wf_link_run(15000000, wf_have_address);
-	pico_net_get_stats(&st);
-	if (!pico_net_up(&c)) {
-		snprintf(l, sizeof l, "no address (frames in %u, out %u, udp in %u, offers %u, acks %u)", st.in, st.out,
-			 st.udp_in, st.dhcp_offers, st.dhcp_acks);
-		fastboot_info(l);
-		fastboot_okay("");
-		return;
-	}
-	pico_net_ip_text(c.ip, a); pico_net_ip_text(c.mask, m); pico_net_ip_text(c.gateway, g); pico_net_ip_text(c.dns[0], d);
-	snprintf(l, sizeof l, "address %s mask %s gateway %s dns %s, %u s", a, m, g, d, c.lease_s);
-	fastboot_info(l);
-	wf_ping_say(c.gateway);
-	snprintf(l, sizeof l, "frames in %u, out %u; buffers reused unreported %u", st.in, st.out, s_wf_tx_reused);
-	fastboot_info(l);
-	l[0] = 0;
-	wf_set_clock(l, sizeof l);
-	if (l[0]) fastboot_info(l);
-	fastboot_okay("");
-}
-
-/* oem wifiping:A.B.C.D - three pings over the link */
-static void cmd_wifiping(const char *arg, void *data, unsigned sz)
-{
-	unsigned int ip = 0, part = 0, dots = 0, digits = 0;
-	while (*arg == ':' || *arg == ' ') arg++;
-	for (; *arg; arg++) {
-		if (*arg >= '0' && *arg <= '9') { part = part * 10 + (unsigned)(*arg - '0'); digits++; if (part > 255) break; }
-		else if (*arg == '.' && digits) { ip = ip << 8 | part; part = 0; digits = 0; dots++; }
-		else break;
-	}
-	if (*arg || dots != 3 || !digits) { fastboot_fail("wifiping:A.B.C.D"); return; }
-	ip = ip << 8 | part;
-	if (!pico_net_up(0)) { fastboot_fail("no address (oem wifidhcp)"); return; }
-	wf_ping_say(ip);
-	fastboot_okay("");
-}
-
 static int wf_dns_done(void) { return pico_net_dns_result(0) != 0; }
 static int wf_time_done(void) { return pico_net_time_result(0) != 0; }
 
@@ -2289,54 +2105,6 @@ static int wf_net_time(long long *t)
 	return pico_net_time_result(t) == 1 ? 0 : -1;
 }
 
-/* the time from the network: the RTC takes it when it was unset or is more than 2 s off. A line
- * for the fastboot answer into l (cap bytes). 1 set, 0 already right, -1 no answer. */
-static int wf_set_clock(char *l, unsigned int cap)
-{
-	long long t;
-	pico_tm tm;
-	if (wf_net_time(&t) != 0) { snprintf(l, cap, "time: no answer from %s", WF_TIME_SERVER); return -1; }
-	pico_clock_split(t, &tm);
-	/* the menu thread sets the RTC (netsvc_clock_apply): it reads it through the same PMIC
-	 * wrapper, and two threads at once could wedge it */
-	mutex_acquire(&s_ns_info);
-	s_ns_time = t;
-	s_ns_time_tick = gpt4_get_current_tick();
-	mutex_release(&s_ns_info);
-	snprintf(l, cap, "time: the network says %04d-%02d-%02d %02d:%02d:%02d UTC (the menu sets the clock)", tm.year,
-		 tm.mon, tm.mday, tm.hour, tm.min, tm.sec);
-	return 1;
-}
-
-/* oem wifintp - the time from the network into the RTC */
-static void cmd_wifintp(const char *arg, void *data, unsigned sz)
-{
-	char l[96];
-	if (!pico_net_up(0)) { fastboot_fail("no address (oem wifidhcp)"); return; }
-	if (wf_set_clock(l, sizeof l) < 0 && !l[0]) snprintf(l, sizeof l, "time: failed");
-	fastboot_info(l);
-	fastboot_okay("");
-}
-
-/* oem wifidns:NAME - looks a name up */
-static void cmd_wifidns(const char *arg, void *data, unsigned sz)
-{
-	unsigned int ip;
-	char l[96], t[16];
-	while (*arg == ':' || *arg == ' ') arg++;
-	if (!pico_net_up(0)) { fastboot_fail("no address (oem wifidhcp)"); return; }
-	if (pico_net_dns(arg) != 0) { fastboot_fail("wifidns:NAME"); return; }
-	wf_link_run(8000000, wf_dns_done);
-	if (pico_net_dns_result(&ip) == 1) {
-		pico_net_ip_text(ip, t);
-		snprintf(l, sizeof l, "%s is %s", arg, t);
-	} else {
-		snprintf(l, sizeof l, "%s: not found", arg);
-	}
-	fastboot_info(l);
-	fastboot_okay("");
-}
-
 /* Downloads land where the RAM code file was staged (free once Wi-Fi runs): 768 KB. The game
  * list for scraping goes in the free stretch after the data ring's buffers. */
 #define WF_GET_BUF		(WIFI_DMA_PA + WF_FW_STAGE)
@@ -2348,8 +2116,6 @@ static unsigned char *s_wf_rx_buf;
 static unsigned int s_wf_rx_cap;
 static unsigned char *wf_rx_buf(void) { return s_wf_rx_cap ? s_wf_rx_buf : (unsigned char *)(addr_t)WF_GET_BUF; }
 static unsigned int wf_rx_cap(void) { return s_wf_rx_cap ? s_wf_rx_cap : WF_GET_CAP; }
-#define WF_LIST_BUF		(WIFI_DMA_PA + WF_LIST_AREA)
-#define WF_LIST_CAP		WF_LIST_AREA_LEN
 
 static int s_wf_get_h = -1;
 static unsigned int s_wf_get_len, s_wf_get_total;	/* bytes kept, bytes received */
@@ -2643,15 +2409,6 @@ static void wf_step_ms(int k, unsigned int *t)
 	g_wf_step_ms[k] += (now - *t) / 13000u;
 	*t = now;
 }
-static int wf_http(const char *host, const char *path, int secure, const unsigned char *post, unsigned int post_len,
-		   unsigned int *status, unsigned char **body, unsigned int *blen, const char **why);
-
-/* HTTP(S) GET of host/path (path encoded): see wf_http */
-static int wf_http_get(const char *host, const char *path, int secure, unsigned int *status, unsigned char **body,
-		       unsigned int *blen, const char **why)
-{
-	return wf_http(host, path, secure, 0, 0, status, body, blen, why);
-}
 
 /* HTTP(S) to host/path: a GET, or a POST of post (post_len bytes, a form) when post is given.
  * *status, the body at *body (*blen bytes) in the download buffer. 0 an answer came (any
@@ -2798,189 +2555,6 @@ send:
 	return 0;
 }
 
-/* a GET for the fastboot commands: HOST/PATH, plain or over TLS */
-static void wf_get_say(const char *arg, int secure)
-{
-	char host[96], l[96];
-	const char *slash, *why = "";
-	unsigned char *body;
-	unsigned int status, blen, t0, ms;
-	int n;
-	while (*arg == ':' || *arg == ' ') arg++;
-	if (!pico_net_up(0)) { fastboot_fail("no address (oem wifidhcp)"); return; }
-	slash = strchr(arg, '/');
-	n = slash ? (int)(slash - arg) : (int)strlen(arg);
-	if (n <= 0 || n >= (int)sizeof host) { fastboot_fail("wifiget:HOST/PATH"); return; }
-	memcpy(host, arg, (unsigned)n);
-	host[n] = 0;
-	t0 = wf_now_ms();
-	if (wf_http_get(host, slash ? slash : "/", secure, &status, &body, &blen, &why) != 0 && !status) {
-		snprintf(l, sizeof l, "wifiget: %s", why);
-		fastboot_fail(l);
-		return;
-	}
-	ms = wf_now_ms() - t0;
-	snprintf(l, sizeof l, "HTTP %u: %u bytes received, body %u, in %u ms, %u KB/s%s%s", status, s_wf_get_total,
-		 blen, ms, ms ? s_wf_get_total / ms : 0, *why ? ", " : "", why);
-	if (secure) {
-		fastboot_info(l);
-		snprintf(l, sizeof l, "TLS: %s", s_wf_tlsp->verified ? "server verified (chain, name, dates, signature)" :
-			 "NOT verified (no roots on the card: /bios/certs/roots.der)");
-	}
-	fastboot_info(l);
-	{
-		struct pico_net_stats st;
-		pico_net_get_stats(&st);
-		snprintf(l, sizeof l, "tcp segs %u held %u old %u no room %u, ring peak %u/%u", st.tcp_in, st.tcp_held,
-			 st.tcp_old, st.tcp_no_room, s_wf_rx_peak, WF_RX0N);
-		fastboot_info(l);
-
-	}
-	if (blen) {					/* the start of the body, printable */
-		unsigned int k, m = blen > 60 ? 60 : blen;
-		for (k = 0; k < m; k++) l[k] = (char)(body[k] >= 32 && body[k] < 127 ? body[k] : '.');
-		l[m] = 0;
-		fastboot_info(l);
-	}
-	fastboot_okay("");
-}
-
-/* ---- box art from the libretro thumbnail server (plain HTTP) ---- */
-#define WF_ART_HOST		"thumbnails.libretro.com"
-
-/* the server's folder for a system, 0 none */
-static const char *wf_art_system(int console)
-{
-	switch (console) {
-	case GBA_CONSOLE_GB:      return "Nintendo - Game Boy";
-	case GBA_CONSOLE_GBC:     return "Nintendo - Game Boy Color";
-	case GBA_CONSOLE_GBA:     return "Nintendo - Game Boy Advance";
-	case GBA_CONSOLE_SNES:    return "Nintendo - Super Nintendo Entertainment System";
-	case GBA_CONSOLE_NES:     return "Nintendo - Nintendo Entertainment System";
-	case GBA_CONSOLE_GENESIS: return "Sega - Mega Drive - Genesis";
-	case GBA_CONSOLE_SMS:     return "Sega - Master System - Mark III";
-	case GBA_CONSOLE_GG:      return "Sega - Game Gear";
-	case GBA_CONSOLE_SG:      return "Sega - SG-1000";
-	default:                  return 0;
-	}
-}
-
-/* text into a URL path: letters, digits and -._~ as they are, everything else as %XX of its
- * UTF-8 bytes; the server's own rule first turns &*:`<>?\|/ in a game's name into '_' (game) */
-static unsigned int wf_url_add(char *out, unsigned int at, unsigned int cap, const char *text, int game)
-{
-	static const char hex[] = "0123456789ABCDEF";
-	for (; *text && at + 4 < cap; text++) {
-		unsigned char c = (unsigned char)*text;
-		if (game && strchr("&*/:`<>?\\|\"", c)) c = '_';
-		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strchr("-._~", c))
-			out[at++] = (char)c;
-		else { out[at++] = '%'; out[at++] = hex[c >> 4]; out[at++] = hex[c & 15]; }
-	}
-	out[at] = 0;
-	return at;
-}
-
-/* oem wifiart - box art for every game on the card that has none: the libretro thumbnail named
- * after the game goes into its boxart folder as a PNG, then into the menu's own form */
-static void cmd_wifiart(const char *arg, void *data, unsigned sz)
-{
-	fat_vol *v = gba_sd_menu_vol();	/* the menu's own volume: never a second mount */
-	static char path[640];
-	static unsigned char probe[16];
-	gba_rom_entry *roms = (gba_rom_entry *)(addr_t)WF_LIST_BUF;
-	int nrom, total, i, got = 0, none = 0, had = 0, failed = 0, shown = 0, made;
-	char dir[112], l[160];
-	(void)arg; (void)data; (void)sz;
-	if (!pico_net_up(0)) { fastboot_fail("no address (oem wifidhcp)"); return; }
-	if (!v) { fastboot_fail("wifiart: no card"); return; }
-	nrom = gba_sd_list_roms(v, roms, (int)(WF_LIST_CAP / sizeof *roms), &total);
-	for (i = 0; i < nrom; i++) {
-		const gba_rom_entry *r = &roms[i];
-		const char *sys = wf_art_system((int)r->type), *home = gba_boxart_home_dir((int)r->type), *why = "";
-		unsigned char *body;
-		unsigned int status = 0, blen = 0, at;
-		int rc = 0;
-		if (!sys) continue;
-		gba_boxart_dir(r, dir, sizeof dir);
-		if (gba_sd_read_named(v, dir, r->name, "ART", probe, sizeof probe) >= 12 ||
-		    (home && gba_sd_read_named(v, home, r->name, "ART", probe, sizeof probe) >= 12) ||
-		    gba_sd_read_named(v, dir, r->name, "png", probe, sizeof probe) >= 8) {
-			had++;
-			continue;
-		}
-		/* /<system>/Named_Boxarts/<game>.png, the slashes as they are. The server names games
-		 * the No-Intro way, with their region; a name without one is tried with the usual ones */
-		{
-			static const char *const regions[] = { "", " (USA)", " (USA, Europe)", " (World)", " (Europe)",
-							       " (Japan)", " (USA, Australia)", " (Japan, USA)" };
-			/* a card often has '_' where the name had an apostrophe ("Kirby_s Adventure"): that
-			 * form is tried too */
-			static char named[2][sizeof r->name];
-			unsigned int k, f, forms = 1, tries = strchr(r->name, '(') ? 1 : sizeof regions / sizeof regions[0];
-			strcpy(named[0], r->name);
-			if (strchr(r->name, '_')) {
-				char *c;
-				strcpy(named[1], r->name);
-				for (c = named[1]; *c; c++) if (*c == '_') *c = '\'';
-				forms = 2;
-			}
-			for (f = 0; f < forms && status != 200 && rc == 0; f++)
-				for (k = 0; k < tries; k++) {
-					path[0] = '/';
-					at = wf_url_add(path, 1, sizeof path, sys, 0);
-					memcpy(path + at, "/Named_Boxarts/", 16);
-					at += 15;
-					at = wf_url_add(path, at, sizeof path, named[f], 1);
-					at = wf_url_add(path, at, sizeof path, regions[k], 0);
-					wf_url_add(path, at, sizeof path, ".png", 0);
-					rc = wf_http_get(WF_ART_HOST, path, 0, &status, &body, &blen, &why);
-					if (rc != 0 || status == 200)
-						break;
-				}
-		}
-		if (rc != 0) {
-			failed++;
-			snprintf(l, sizeof l, "%s: %s", r->uname, why);
-		} else if (status == 200 && blen > 8 && body[0] == 0x89 && body[1] == 'P' && body[2] == 'N' && body[3] == 'G') {
-			if (gba_sd_write_named(v, dir, r->name, "png", body, blen) == 0) { got++; snprintf(l, sizeof l, "%s: %u KB", r->uname, blen >> 10); }
-			else { failed++; snprintf(l, sizeof l, "%s: the card write failed", r->uname); }
-		} else {
-			none++;
-			snprintf(l, sizeof l, "%s: none (HTTP %u)", r->uname, status);
-		}
-		if (shown++ < 40) fastboot_info(l);
-	}
-	made = got ? pico_artimport_run(v, roms, nrom) : 0;
-	snprintf(l, sizeof l, "box art: %d new (%d made for the menu), %d had art, %d not on the server, %d failed%s",
-		 got, made, had, none, failed, total > nrom ? " (game list cut)" : "");
-	fastboot_info(l);
-	fastboot_okay("");
-}
-
-/* oem wifiget:HOST/PATH - an HTTP GET (port 80): the answer's status, size and speed */
-static void cmd_wifiget(const char *arg, void *data, unsigned sz) { wf_get_say(arg, 0); }
-/* oem wifihttps:HOST/PATH - the same over TLS 1.3 (port 443; the certificate is not checked yet) */
-static void cmd_wifihttps(const char *arg, void *data, unsigned sz) { wf_get_say(arg, 1); }
-
-/* oem wifiurl - a GET of a URL staged first ("http://host/path" or "https://host/path", then a
- * 0; fastboot stage <file>): a fastboot command holds 64 bytes */
-static void cmd_wifiurl(const char *arg, void *data, unsigned sz)
-{
-	static char url[600];
-	const char *d = (const char *)data, *u;
-	unsigned int i;
-	int secure;
-	(void)arg;
-	for (i = 0; d && i < sz && i < sizeof url - 1 && d[i]; i++) url[i] = d[i];
-	if (!d || !i || i >= sz || i >= sizeof url - 1) { fastboot_fail("wifiurl: stage the URL, then a 0"); return; }
-	url[i] = 0;
-	if (!strncmp(url, "https://", 8)) { secure = 1; u = url + 8; }
-	else if (!strncmp(url, "http://", 7)) { secure = 0; u = url + 7; }
-	else { fastboot_fail("wifiurl: http:// or https://"); return; }
-	wf_get_say(u, secure);
-}
-
 
 /* ======================= the network service (pico_netsvc.h) ======================= */
 #include "pico_netsvc.h"
@@ -3091,7 +2665,6 @@ static void ns_auto_again(void)
 static void ns_join(void)
 {
 	const char *why = "";
-	char l[96];
 	struct pico_net_conf c;
 	int k;
 	mutex_acquire(&s_ns_info);
@@ -3721,207 +3294,4 @@ void netsvc_user_agent(const char *ua)
 {
 	ns_ready();
 	strncpy(s_wf_user_agent, ua, sizeof s_wf_user_agent - 1);
-}
-
-/* oem netsvc:on|off|scan|st|join:SSID (the passphrase from oem wifipass)|get:HOST/PATH - the
- * service from the bootloader channel, for tests */
-static void cmd_netsvc(const char *arg, void *data, unsigned sz)
-{
-	char l[96], t[16];
-	struct netsvc_status st;
-	while (*arg == ':' || *arg == ' ') arg++;
-	if (!strncmp(arg, "on", 2)) netsvc_wifi(1);
-	else if (!strncmp(arg, "off", 3)) netsvc_wifi(0);
-	else if (!strncmp(arg, "scan", 4)) netsvc_scan();
-	else if (!strncmp(arg, "join:", 5)) {
-		char pass[64];
-		memcpy(pass, s_wf_pass, sizeof pass);
-		pass[s_wf_pass_len < 63 ? s_wf_pass_len : 63] = 0;
-		netsvc_join(arg + 5, ns_saved_find(arg + 5) >= 0 && !s_wf_pass_len ? 0 : pass);
-		pico_wipe(pass, sizeof pass);
-	} else if (!strncmp(arg, "get:", 4)) {
-		const char *slash = strchr(arg + 4, '/');
-		char host[96];
-		unsigned int n = slash ? (unsigned)(slash - (arg + 4)) : (unsigned)strlen(arg + 4);
-		if (n >= sizeof host) n = sizeof host - 1;
-		memcpy(host, arg + 4, n);
-		host[n] = 0;
-		snprintf(l, sizeof l, "queued: %d", netsvc_http_begin(host, slash ? slash : "/", 1, 0, 0));
-		fastboot_info(l);
-	} else if (!strncmp(arg, "canary", 6)) {
-		/* the Wi-Fi memory nobody of ours writes while joined: after the rings, after the answer
-		 * buffers, the game list's stretch. canary:set fills it with a pattern; canary reports what
-		 * changed (by the radio, or a stray write of ours) */
-		static const unsigned int gap[3][2] = { { 0x1800u, 0x10000u }, { 0x58000u, 0x60000u },
-							 { WF_LIST_AREA, WF_LIST_AREA + WF_LIST_AREA_LEN } };
-		unsigned int g, o;
-		for (g = 0; g < 3; g++) {
-			volatile unsigned int *w = WF_AT(gap[g][0]);
-			unsigned int nw = (gap[g][1] - gap[g][0]) / 4u, bad = 0, first = 0, last = 0;
-			for (o = 0; o < nw; o++) {
-				unsigned int want = 0xC0DE0000u ^ (gap[g][0] + o * 4u);
-				if (arg[6] == ':') { w[o] = want; continue; }
-				if (w[o] != want) { if (!bad) first = o; last = o; bad++; }
-			}
-			snprintf(l, sizeof l, "gap %05x..%05x: %u words changed, first +%x last +%x", gap[g][0], gap[g][1], bad,
-				 first * 4u, last * 4u);
-			fastboot_info(l);
-		}
-		fastboot_okay("");
-		return;
-	} else if (!strncmp(arg, "rsn:", 4)) {
-		/* a network's security element as the last scan heard it (each AP of the name), in hex */
-		unsigned int i, k;
-		for (i = 0; i < s_wf_nseen; i++) {
-			const struct wf_seen *a = &s_wf_seen[i];
-			if (strcmp(a->ssid, arg + 4)) continue;
-			snprintf(l, sizeof l, "ch %u %d dBm wpa %u rsn %u bytes:", a->channel, a->dbm, a->wpa_len, a->rsn_len);
-			fastboot_info(l);
-			for (k = 0; k < a->rsn_len; k += 24) {	/* 24 bytes a line (an info line is short) */
-				unsigned int j;
-				char *o2 = l;
-				for (j = k; j < a->rsn_len && j < k + 24; j++) o2 += snprintf(o2, 3, "%02x", a->rsn[j]);
-				fastboot_info(l);
-			}
-		}
-		fastboot_okay("");
-		return;
-	} else if (!strncmp(arg, "scrape?", 7)) {	/* the box art's counts and times (pico_scrape_report) */
-		extern void pico_scrape_report(char *a, unsigned cap_a, char *b, unsigned cap_b) __attribute__((weak));
-		char l2[96];
-		if (pico_scrape_report) {
-			extern const char *pico_scrape_fail_line(int i);
-			int fi;
-			pico_scrape_report(l, sizeof l, l2, sizeof l2);
-			fastboot_info(l);
-			fastboot_info(l2);
-			snprintf(l2, sizeof l2, "ms dns %u tcp %u tls %u io %u", g_wf_step_ms[0], g_wf_step_ms[1], g_wf_step_ms[2],
-				 g_wf_step_ms[3]);
-			fastboot_info(l2);
-			{ extern volatile unsigned int g_tls_ms[3];
-			  snprintf(l2, sizeof l2, "tls max: chain %u sig %u kx %u", g_tls_ms[0], g_tls_ms[1], g_tls_ms[2]);
-			  fastboot_info(l2); }
-			{ extern volatile unsigned g_dbg_idle_crit, g_dbg_idle_stale, g_dbg_idle_calls, g_dbg_idle_sleeps;
-			  snprintf(l2, sizeof l2, "idle calls %u sleeps %u crit %u stale %u", g_dbg_idle_calls, g_dbg_idle_sleeps,
-				   g_dbg_idle_crit, g_dbg_idle_stale);
-			  fastboot_info(l2); }
-
-			for (fi = 0; fi < 3; fi++) if (pico_scrape_fail_line(fi)[0]) fastboot_info(pico_scrape_fail_line(fi));
-		}
-		fastboot_okay("");
-		return;
-	} else if (!strncmp(arg, "crumb", 5)) {
-		/* no lock taken: this must answer even when the service or the menu is stuck */
-		extern volatile unsigned int g_dbg_present_cnt, g_scrape_crumb;
-		/* short: a fastboot info line keeps about 64 characters */
-		snprintf(l, sizeof l, "s%u p%u b%u t%u n%u f%u x%x", g_ns_crumb[0], g_ns_crumb[1], g_ns_crumb[2],
-			 g_ns_crumb[3], gpt4_get_current_tick() / 13000u, g_dbg_present_cnt, g_scrape_crumb);
-		fastboot_info(l);
-		fastboot_okay("");
-		return;
-	} else if (!strncmp(arg, "stall", 5)) {
-		/* what netsvc_stall_watch noted, a line at a time, cut to what a fastboot line holds */
-		unsigned int i = 0;
-		if (!s_ns_stall_len) fastboot_info("no stall noted");
-		while (i < s_ns_stall_len) {
-			unsigned int j = i, k = 0;
-			while (j < s_ns_stall_len && s_ns_stall[j] != '\n') j++;
-			while (i < j) {
-				k = j - i > 56 ? 56 : j - i;
-				memcpy(l, s_ns_stall + i, k);
-				l[k] = 0;
-				fastboot_info(l);
-				i += k;
-			}
-			i = j + 1;
-		}
-		fastboot_okay("");
-		return;
-	} else if (!strncmp(arg, "demo:", 5)) {
-		s_ns_demo = arg[5] == '1';
-		fastboot_info(s_ns_demo ? "demo: made up networks shown" : "demo: off");
-	} else if (!strncmp(arg, "wedge", 5)) {
-		/* a test of the start's recovery: the firmware downloaded again into the running chip, as a
-		 * second start once did (its DMA sticks). Then netsvc:off and netsvc:on: the start fails,
-		 * powers CONNSYS off and starts again (btlog "start failed, CONNSYS off and once more") */
-		int rc;
-		mutex_acquire(&s_wf_radio);
-		rc = s_wf_up ? pico_wifi_up() : 1;
-		mutex_release(&s_wf_radio);
-		snprintf(l, sizeof l, "wedge: second start %d (1: Wi-Fi was not up)", rc);
-		fastboot_info(l);
-	} else if (!strncmp(arg, "ua", 2)) {	/* the user agent the next request carries */
-		fastboot_info(s_wf_user_agent[0] ? s_wf_user_agent : "GammaOS-Pico (none set)");
-		fastboot_okay("");
-		return;
-	} else if (!strncmp(arg, "m2:", 3)) {
-		s_wf_key_path = !strcmp(arg + 3, "eth") ? 1 : !strcmp(arg + 3, "both") ? 2 : 0;
-		snprintf(l, sizeof l, "handshake answers: %s", s_wf_key_path == 1 ? "data ring" :
-			 s_wf_key_path == 2 ? "both" : "management queue");
-		fastboot_info(l);
-	} else if (!strncmp(arg, "scrape", 6)) {
-		extern volatile int g_dbg_nui_scrape;
-		g_dbg_nui_scrape = strstr(arg, "stop") ? 2 : strstr(arg, ":lr") ? 3 : 1;	/* :lr from libretro's thumbnails */
-	} else if (!strncmp(arg, "art", 3)) {
-		extern volatile int g_dbg_nui_art;
-		g_dbg_nui_art = 1;
-	} else if (!strncmp(arg, "http", 4)) {
-		unsigned int status, len;
-		const unsigned char *body;
-		const char *why = "";
-		int r = netsvc_http_poll(&status, &body, &len, &why);
-		snprintf(l, sizeof l, "http: %d status %u len %u %s", r, r == 1 ? status : 0, r == 1 ? len : 0, r < 0 ? why : "");
-		fastboot_info(l);
-		if (r == 1 || r == -1) netsvc_http_release();
-	}
-	netsvc_get(&st);
-	pico_net_ip_text(st.ip, t);
-	snprintf(l, sizeof l, "[%.8s] state %d ssid %s ip %s scans %u saved %u why %s", arg, st.state, st.ssid, t,
-		 st.scan_gen, st.saved_gen, st.why);
-	fastboot_info(l);
-	if (!strncmp(arg, "aps", 3)) {
-		static struct netsvc_ap a[WF_SCAN_MAX];
-		int i, n = netsvc_aps(a, WF_SCAN_MAX);
-		for (i = 0; i < n && i < 12; i++) {
-			snprintf(l, sizeof l, "%4d dBm ch %3u %s%s%s %s", a[i].dbm, a[i].channel, a[i].secured ? "lock" : "open",
-				 a[i].usable ? "" : " (no)", a[i].saved ? " saved" : "", a[i].ssid);
-			fastboot_info(l);
-		}
-	}
-	fastboot_okay("");
-}
-
-/* the fastboot commands drive the radio themselves: one at a time with the service */
-#define WF_LOCKED(fn) static void fn##_locked(const char *a, void *d, unsigned z) \
-	{ mutex_acquire(&s_wf_radio); fn(a, d, z); mutex_release(&s_wf_radio); }
-WF_LOCKED(cmd_wifiup)
-WF_LOCKED(cmd_wificap)
-WF_LOCKED(cmd_wifiscan)
-WF_LOCKED(cmd_wifijoin)
-WF_LOCKED(cmd_wifidhcp)
-WF_LOCKED(cmd_wifiping)
-WF_LOCKED(cmd_wifidns)
-WF_LOCKED(cmd_wifintp)
-WF_LOCKED(cmd_wifiget)
-WF_LOCKED(cmd_wifihttps)
-WF_LOCKED(cmd_wifiurl)
-WF_LOCKED(cmd_wifiart)
-
-static void pico_wifi_register_cmds(void)
-{
-	ns_ready();
-	fastboot_register("oem wifiurl", cmd_wifiurl_locked, 1, 0);
-	fastboot_register("oem wificap", cmd_wificap_locked, 1, 0);
-	fastboot_register("oem wifiscan", cmd_wifiscan_locked, 1, 0);
-	fastboot_register("oem wifijoin", cmd_wifijoin_locked, 1, 0);
-	fastboot_register("oem wifipass", cmd_wifipass, 1, 0);
-	fastboot_register("oem wifidhcp", cmd_wifidhcp_locked, 1, 0);
-	fastboot_register("oem wifiping", cmd_wifiping_locked, 1, 0);
-	fastboot_register("oem wifidns", cmd_wifidns_locked, 1, 0);
-	fastboot_register("oem wifintp", cmd_wifintp_locked, 1, 0);
-	fastboot_register("oem wifiget", cmd_wifiget_locked, 1, 0);
-	fastboot_register("oem wifihttps", cmd_wifihttps_locked, 1, 0);
-	fastboot_register("oem wifiart", cmd_wifiart_locked, 1, 0);
-	fastboot_register("oem wifiup", cmd_wifiup_locked, 1, 0);
-	fastboot_register("oem netsvc", cmd_netsvc, 1, 0);
 }

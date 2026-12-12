@@ -121,7 +121,6 @@ int fgauge_get_current(bool *fg_is_charging, int *data)
 	signed int ori_curr = 0;
 	int m = 0;
 	long long Temp_Value = 0;
-	unsigned int ret = 0;
 
 
 	dprintf(CRITICAL, "[fgauge_read_current]g_isbat_init:%d,cartune:%d,%d,%d\n",
@@ -134,7 +133,6 @@ int fgauge_get_current(bool *fg_is_charging, int *data)
 	while (fg_get_data_ready_status() == 0) {
 		m++;
 		if (m > 1000) {
-			dprintf(CRITICAL, "[fgauge_read_current] fg_get_data_ready_status timeout 1 !%d \n", ret);
 			break;
 		}
 	}
@@ -147,7 +145,6 @@ int fgauge_get_current(bool *fg_is_charging, int *data)
 		while (fg_get_data_ready_status() != 0) {
 			m++;
 			if (m > 1000) {
-				dprintf(CRITICAL, "[fgauge_read_current] fg_get_data_ready_status 2! ret:%d\n", ret);
 				break;
 			}
 		}
@@ -195,7 +192,6 @@ int fgauge_get_current(bool *fg_is_charging, int *data)
 int dis_gm3_src_sel(bool is_dis)
 {
 	unsigned int reset_sel, new_reset_sel;
-	int res = Fg_Temperature_Table[0].TemperatureR;
 
 	reset_sel = pmic_get_register_value(PMIC_RG_FGADC_RST_SRC_SEL);
 
@@ -205,9 +201,6 @@ int dis_gm3_src_sel(bool is_dis)
 
 	}
 	new_reset_sel = pmic_get_register_value(PMIC_RG_FGADC_RST_SRC_SEL);
-
-	dprintf(CRITICAL, "dis_gm3_src_sel: is_dis:%d reset_sel=%d new=%d, temp:%d\n",
-		is_dis, reset_sel, new_reset_sel, res);
 
 	return 0;
 }

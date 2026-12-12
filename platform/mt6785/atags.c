@@ -280,50 +280,6 @@ unsigned *target_atag_meta(unsigned *ptr)
 	dprintf(CRITICAL, "meta uart port = %d\n", get_meta_port_id());
 	return ptr;
 }
-
-/* todo: give lk strtoul and nuke this */
-static unsigned hex2unsigned(const char *x)
-{
-	unsigned n = 0;
-
-	while (*x) {
-		switch (*x) {
-			case '0':
-			case '1':
-			case '2':
-			case '3':
-			case '4':
-			case '5':
-			case '6':
-			case '7':
-			case '8':
-			case '9':
-				n = (n << 4) | (*x - '0');
-				break;
-			case 'a':
-			case 'b':
-			case 'c':
-			case 'd':
-			case 'e':
-			case 'f':
-				n = (n << 4) | (*x - 'a' + 10);
-				break;
-			case 'A':
-			case 'B':
-			case 'C':
-			case 'D':
-			case 'E':
-			case 'F':
-				n = (n << 4) | (*x - 'A' + 10);
-				break;
-			default:
-				return n;
-		}
-		x++;
-	}
-
-	return n;
-}
 #if 0
 #define ATAG_DFO_DATA 0x41000805
 unsigned *target_atag_dfo(unsigned *ptr)
@@ -549,8 +505,7 @@ int target_fdt_model(void *fdt)
 		} /* Swtich */
 	}
 
-	unsigned int proj_code = get_devinfo_with_index(29) & 0x3FFF;
-	dprintf(CRITICAL, "proj_code: 0x%x\n", proj_code);
+	get_devinfo_with_index(29);
 	dprintf(CRITICAL, "[LK] segment = 0x%x\n", segment);
 
 	/**********************************************************************

@@ -118,10 +118,9 @@ void disp_pwm_init(disp_pwm_id_t id)
 		if ((strcmp(cust->name,"lcd-backlight") == 0) && (cust->mode == MT65XX_LED_MODE_CUST_BLS_PWM)) {
 			config_data = &cust->config_data;
 			if (config_data->clock_source >= 0 && config_data->clock_source <= 4) {
-				unsigned int reg_val = PWM_REG_GET(CLK_CFG_8);
+				PWM_REG_GET(CLK_CFG_8);
 				PWM_REG_SET(CLK_CFG_8_CLR, 0x7);
 				PWM_REG_SET(CLK_CFG_8_SET, (0x7 & (config_data->clock_source << 0)));
-				PWM_DBG("disp_pwm_init : CLK_CFG_8 0x%x => 0x%x", reg_val, PWM_REG_GET(CLK_CFG_8));
 			}
 			/*
 			After config clock source register, pwm hardware doesn't switch to new setting yet.

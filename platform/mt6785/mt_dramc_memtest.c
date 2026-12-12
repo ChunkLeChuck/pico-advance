@@ -50,11 +50,10 @@ static u32 memtest_reserved[2];
 int target_fdt_dram_memtest(void *fdt)
 {
 #if !defined(USER_LOAD) || defined(MTK_DRAMC_RSHMOO)
-	int i, j, nodeoffset, parentoffset, ret;
+	int j, nodeoffset, parentoffset, ret;
 	dt_dram_info rsv_mem_reg_property[2] = {0};
 	dt_size_info rsv_mem_size_property[2] = {0};
 	dram_info_t *orig_dram_info = &g_boot_arg->orig_dram_info;
-	mblock_info_t *mblock_info = &g_boot_arg->mblock_info;
 	u64 sz;
 	char name[64];
 

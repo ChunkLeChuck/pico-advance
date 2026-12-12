@@ -601,71 +601,6 @@ static void rot565(const unsigned short *src, unsigned sw, unsigned sh, unsigned
 		}
 	}
 }
-
-/* Turn a 32-bit canvas (w x h at spitch words) into dst (h x w at dpitch words). Processes the
- * source in 8x8 tiles so both the reads and the scattered writes stay inside one cache line set;
- * ~1 ms for 960x640 on one core at LK clocks. */
-static void rot8888(const unsigned int *src, unsigned w, unsigned h, unsigned spitch,
-		    unsigned int *dst, unsigned dpitch)
-{
-	unsigned tx, ty, x, y;
-	for (ty = 0; ty < h; ty += 8) {
-		unsigned yh = (ty + 8u <= h) ? 8u : h - ty;
-		for (tx = 0; tx < w; tx += 8) {
-			unsigned xw = (tx + 8u <= w) ? 8u : w - tx;
-			for (y = 0; y < yh; y++) {
-				const unsigned int *sr = src + (ty + y) * spitch + tx;
-				if (!g_rot_ccw) {
-					unsigned int *dc = dst + (h - 1u - (ty + y));
-					for (x = 0; x < xw; x++) dc[(tx + x) * dpitch] = sr[x];
-				} else {
-					unsigned int *dc = dst + (ty + y);
-					for (x = 0; x < xw; x++) dc[(w - 1u - (tx + x)) * dpitch] = sr[x];
-				}
-			}
-		}
-	}
-}
-
-/* Exact 4:3 box downscale of an ARGB canvas: every 4 source columns become 3 destination
- * columns with weights (3,1)/4, (2,2)/4, (1,3)/4, the same vertically. Separable, integer, no
- * divides; 1280x853 -> 960x640 (the last partial row group clamps to the last source row). */
-static void scale43_down(const unsigned int *src, unsigned sw, unsigned sh, unsigned spitch,
-			 unsigned int *dst, unsigned dw, unsigned dh, unsigned dpitch)
-{
-	/* per-channel mix of two ARGB pixels: (a*wa + b*wb) / 4, wa + wb == 4 */
-	#define MIX4(a, b, wa, wb) \
-		(0xFF000000u | \
-		 (((((a) >> 16) & 0xffu) * (wa) + (((b) >> 16) & 0xffu) * (wb)) >> 2) << 16 | \
-		 (((((a) >>  8) & 0xffu) * (wa) + (((b) >>  8) & 0xffu) * (wb)) >> 2) <<  8 | \
-		 (((( (a)      ) & 0xffu) * (wa) + (( (b)      ) & 0xffu) * (wb)) >> 2))
-	unsigned x, y, g;
-	for (y = 0; y < dh; y++) {
-		/* destination row y blends source rows r0/r1 by the 4->3 pattern */
-		unsigned grp = y / 3u, k = y % 3u, r0, r1, wa, wb;
-		if (k == 0)      { r0 = grp * 4u;      r1 = r0 + 1u; wa = 3; wb = 1; }
-		else if (k == 1) { r0 = grp * 4u + 1u; r1 = r0 + 1u; wa = 2; wb = 2; }
-		else             { r0 = grp * 4u + 2u; r1 = r0 + 1u; wa = 1; wb = 3; }
-		if (r0 >= sh) r0 = sh - 1u;
-		if (r1 >= sh) r1 = sh - 1u;
-		{
-			const unsigned int *a = src + r0 * spitch, *b = src + r1 * spitch;
-			unsigned int *o = dst + y * dpitch;
-			for (x = 0, g = 0; x + 3u <= dw && g + 4u <= sw; x += 3u, g += 4u) {
-				/* vertical mix of the four source columns of this group */
-				unsigned int c0 = MIX4(a[g],      b[g],      wa, wb);
-				unsigned int c1 = MIX4(a[g + 1u], b[g + 1u], wa, wb);
-				unsigned int c2 = MIX4(a[g + 2u], b[g + 2u], wa, wb);
-				unsigned int c3 = MIX4(a[g + 3u], b[g + 3u], wa, wb);
-				o[x]      = MIX4(c0, c1, 3, 1);
-				o[x + 1u] = MIX4(c1, c2, 2, 2);
-				o[x + 2u] = MIX4(c2, c3, 1, 3);
-			}
-			for (; x < dw; x++) o[x] = 0xFF000000u;   /* only if dw is not a multiple of 3 */
-		}
-	}
-	#undef MIX4
-}
 #endif
 
 /* Largest integer scale of (sw x sh) that fits the logical screen. */
@@ -2024,7 +1959,6 @@ static void live_layer(unsigned int pa, int enable, int x0, int x1)
 void ayaneo_overlay_live(int (*paint)(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H, int *box),
 			 int open)
 {
-	unsigned int W = CFG_DISPLAY_WIDTH, H = CFG_DISPLAY_HEIGHT;
 	unsigned int LW = ayaneo_screen_w(), LH = ayaneo_screen_h();
 	unsigned int *L = (unsigned int *)LIVE_L_PA;
 	unsigned int *buf[2] = { (unsigned int *)LIVE_A_PA, (unsigned int *)LIVE_B_PA };

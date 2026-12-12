@@ -451,65 +451,6 @@ static int mmc_send_if_cond(struct mmc_host *host, u32 ocr)
 	return MMC_ERR_NONE;
 }
 
-#ifdef FEATURE_MMC_SDCARD
-static int mmc_sd_get_write_blocks(struct mmc_host *host, struct mmc_card *card, u32* num)
-{
-	u32 base = host->base;
-	struct mmc_command cmd;
-	int err;
-	int result = MMC_ERR_NONE;
-	u8 buf[4];
-
-	cmd.opcode  = SD_ACMD_SEND_NR_WR_BLOCKS;
-	cmd.arg     = 0;
-	cmd.rsptyp  = RESP_R1;
-	cmd.retries = 3;
-	cmd.timeout = CMD_TIMEOUT;
-
-#if defined(FEATURE_MMC_RD_TUNING)
-	msdc_reset_tune_counter(host);
-	do {
-#endif
-		msdc_set_blknum(host, 1);
-		msdc_set_blklen(host, 4);
-		msdc_set_timeout(host, 100000000, 0);
-
-		MSDC_SET_BIT32(MSDC_CFG, MSDC_CFG_PIO);
-
-		err = mmc_app_cmd(host, &cmd, card->rca, CMD_RETRIES);
-		if (err != MMC_ERR_NONE)
-			return err;
-
-		/* 32bits = 4 byte */
-		err = msdc_pio_read(host, (u32*)buf, 4);
-		//msdc_pr_info("[%s:%d]err = %d\n", __func__, __LINE__, err);
-		if (err != MMC_ERR_NONE) {
-			msdc_abort_handler(host, 1);
-#if defined(FEATURE_MMC_RD_TUNING)
-			result = msdc_tune_read(host);
-#else
-			goto out;
-#endif
-		}
-#if defined(FEATURE_MMC_RD_TUNING)
-	} while (err && (result != MMC_ERR_READTUNEFAIL));
-	msdc_reset_tune_counter(host);
-#endif
-
-	msdc_set_blklen(host, 512);
-
-	if (err != MMC_ERR_NONE)
-		return err;
-
-	*num = buf[3] | buf[2] << 8 | buf[1] << 16 | buf[0] << 24;
-
-#if !defined(FEATURE_MMC_RD_TUNING)
-out:
-#endif
-	return MMC_ERR_NONE;
-}
-#endif
-
 static int mmc_send_op_cond(struct mmc_host *host, u32 ocr, u32 *rocr)
 {
 	struct mmc_command cmd;

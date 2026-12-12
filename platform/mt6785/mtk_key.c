@@ -74,7 +74,6 @@ static void kpd_fdt_getprop_u32_array(const void *fdt, int nodeoffset,
 void get_kpd_dts_info(void)
 {
 	int offset;
-	uint32_t val;
 	void *lk_drv_fdt = get_lk_overlayed_dtb();
 
 	if (lk_drv_fdt == NULL)

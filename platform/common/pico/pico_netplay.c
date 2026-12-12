@@ -397,17 +397,6 @@ int pico_np_armed(unsigned int *delay)
 	return h;
 }
 
-static unsigned int np_crc32(const unsigned char *p, unsigned int n)
-{
-	unsigned int c = 0xffffffffu, k;
-	while (n--) {
-		c ^= *p++;
-		for (k = 0; k < 8; k++)
-			c = (c & 1u) ? 0xedb88320u ^ (c >> 1) : c >> 1;
-	}
-	return ~c;
-}
-
 /* a message out, waiting while the link's queue is full (5 s at most); 0 sent */
 static int np_send(const unsigned char *m, unsigned int n)
 {

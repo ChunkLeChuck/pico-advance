@@ -212,26 +212,6 @@ static void size_text(char *d, unsigned int cap, unsigned int b)
 	else snprintf(d, cap, "%u KB", (b + 1023u) / 1024u);
 }
 
-/* a transfer going on, as a view's status and bar: what, how far, how fast */
-static void xfer_line(struct lui_view *v, const char *what)
-{
-	const struct pico_xfer_status *st = pico_xfer_status();
-	unsigned int ms = GPT_MS(gpt4_get_current_tick() - s_file_tick);
-	char a[16], b[16];
-	size_text(a, sizeof a, st->done);
-	size_text(b, sizeof b, st->size);
-	if (st->size && ms > 300u && st->done)
-		snprintf(s_line, sizeof s_line, "%s: %s of %s, %u KB/s", what, a, b,
-			 (unsigned int)((unsigned long long)st->done / ms));
-	else if (st->size)
-		snprintf(s_line, sizeof s_line, "%s: %s of %s", what, a, b);
-	else
-		snprintf(s_line, sizeof s_line, "%s...", what);
-	v->status = s_line;
-	v->done = st->done;
-	v->total = st->size;
-}
-
 /* what Send moves for a game: its file (found in its folder by where it starts on the card), its
  * battery save and a Game Boy cartridge's clock when there are any. How many. */
 static int send_files(const gba_rom_entry *r)

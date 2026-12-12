@@ -269,17 +269,6 @@ static char *ddp_get_mutex_module0_name(unsigned int bit)
 	}
 }
 
-static char *ddp_get_mutex_module1_name(unsigned int bit)
-{
-	switch (bit) {
-	case 0:  return "pwm";
-	case 1:  return "dsi0";
-	case 2:  return "dsi1";
-	default:
-			return "mutex-unknown";
-	}
-}
-
 
 static char *ddp_clock_0(int bit)
 {

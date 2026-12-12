@@ -681,15 +681,13 @@ static char *  rdma_intput_format_name(int reg )
 
 static int RDMAClockOn(DISP_MODULE_ENUM module,void * handle)
 {
-	unsigned int idx = rdma_index(module);
+	rdma_index(module);
 	ddp_enable_module_clock(module);
-	DDPMSG("RDMA%dClockOn CG 0x%x \n",idx, DISP_REG_GET(DISP_REG_CONFIG_MMSYS_CG_CON0));
 	return 0;
 }
 static int RDMAClockOff(DISP_MODULE_ENUM module,void * handle)
 {
-	unsigned int idx = rdma_index(module);
-	DDPMSG("RDMA%dClockOff\n",idx);
+	rdma_index(module);
 	ddp_disable_module_clock(module);
 	return 0;
 }
@@ -702,8 +700,7 @@ static int RDMAInit(DISP_MODULE_ENUM module,void * handle)
 
 static int RDMADeInit(DISP_MODULE_ENUM module,void * handle)
 {
-	unsigned int idx = rdma_index(module);
-	DDPMSG("RDMA%dDeinit\n",idx);
+	rdma_index(module);
 	ddp_disable_module_clock(module);
 	return 0;
 }

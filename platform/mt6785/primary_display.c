@@ -462,11 +462,6 @@ done:
 	return ret;
 }
 
-static long int get_current_time_us(void)
-{
-	return get_timer(0);
-}
-
 int priamry_display_wait_for_vsync(void)
 {
 	int ret = 0;

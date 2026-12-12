@@ -441,12 +441,6 @@ static void poll_volume(void)
 		s_sel_modifier = 0;
 }
 
-/* ---- little-endian helpers ---- */
-static unsigned rd32le(const unsigned char *p)
-{ return (unsigned)p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24); }
-static void wr32le(unsigned char *p, unsigned v)
-{ p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
-
 /* ---- save state (boot_b) ---- */
 #define GBA_STATE_OFF	0x01C00000u	/* 28 MB */
 volatile unsigned int g_dbg_legacy_refused;   /* oem mode: partition state / save writes refused in the SD build */
@@ -1134,22 +1128,6 @@ static unsigned int fnv1a(unsigned int h, const unsigned char *p, unsigned long 
 }
 
 
-/* Hash the full observable committed state - the 512 KB savestate + the 128 KB sound
- * ring (which the savestate omits) + the rendered 240x160 framebuffer (so VISUAL output
- * is covered - the sprite/video scratch is rebuilt from OAM outside the savestate, and a
- * rendering divergence would slip past a state-only hash). tmp_state/tmp_snd are caller
- * scratch. */
-static unsigned int gba_selftest_hash(unsigned char *tmp_state, unsigned char *tmp_snd)
-{
-	unsigned int h;
-	gba_core_state_save(tmp_state);
-	gba_sound_ring_save(tmp_snd);
-	h = fnv1a(2166136261u, tmp_state, 512u * 1024u);
-	h = fnv1a(h, tmp_snd, 128u * 1024u);
-	h = fnv1a(h, (const unsigned char *)gba_core_screen(), 240ul * 160ul * sizeof(unsigned short));
-	return h;
-}
-
 /* Component hashes (state / sound ring / screen) into out[3], for pinpointing a FAIL. */
 static void gba_selftest_hash3(unsigned char *tmp_state, unsigned char *tmp_snd, unsigned int out[3])
 {
@@ -1271,25 +1249,6 @@ static char *mi_putu(char *p, unsigned v)
 	while (v) { t[n++] = '0' + v % 10; v /= 10; }
 	while (n) *p++ = t[--n];
 	return p;
-}
-
-static int ocv_pct(int mv)
-{
-	static const short lut[][2] = {
-		{4350,100},{4250,95},{4150,85},{4060,75},{3980,65},{3900,55},
-		{3840,45},{3790,35},{3740,25},{3690,17},{3630,10},{3550,5},
-		{3450,1},{3300,0}
-	};
-	int n = (int)(sizeof(lut) / sizeof(lut[0])), i;
-	if (mv >= lut[0][0]) return 100;
-	if (mv <= lut[n - 1][0]) return 0;
-	for (i = 0; i < n - 1; i++)
-		if (mv <= lut[i][0] && mv > lut[i + 1][0]) {
-			int v0 = lut[i][0], p0 = lut[i][1];
-			int v1 = lut[i + 1][0], p1 = lut[i + 1][1];
-			return p1 + (mv - v1) * (p0 - p1) / (v0 - v1);
-		}
-	return 0;
 }
 
 #define BAT_CHARGE_OFFSET_MV	80
@@ -1617,7 +1576,7 @@ volatile unsigned int g_vbus_off_n, g_vbus_off_addr, g_vbus_off_cmd;
 static int led_thread(void *arg)
 {
 	extern unsigned int pmic_upmu_get_rgs_chrdet(void);   /* the live CHRDET bit (upmu_is_chr_det prints to the UART) */
-	int pct = -1, chr = 0, tick = 0, flash = 0, last = -1, state;
+	int pct = -1, chr = 0, tick = 0, last = -1, state;
 	(void)arg;
 	thread_sleep(2500);
 	{ extern int ayaneo_mt6360_chrind_off(void); ayaneo_mt6360_chrind_off(); }
@@ -1868,9 +1827,6 @@ extern volatile int g_gba_aspect;
 /* Manual save-state slot (0..GBA_SLOT_COUNT-1). Session-scoped; the .st<slot> files persist. */
 #define GBA_SLOT_COUNT 3
 static int s_gba_slot;
-
-static const char *filter_name(int f)
-{ return f == 1 ? "Scanlines" : f == 2 ? "LCD Grid" : f == 3 ? "Dot Matrix" : f == 4 ? "LCD1x" : f == 5 ? "LCD3x" : "Off"; }
 
 int gba_motion_info(int out[6]);
 static void gba_igm_opt_change(int i, int dir);

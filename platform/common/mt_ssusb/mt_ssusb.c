@@ -2427,44 +2427,6 @@ void udc_request_free(struct udc_request *req) {
 	free(req);
 }
 
-/* Called to start packet transmission. */
-/*
- * It must be applied in udc_request_queue when polling mode is used.
- * (When USB_GINTR is undefined).
- * If interrupt mode is used, you can use
- * mt_udc_epx_handler(ept->num, USB_DIR_IN); to replace mt_ep_write make ISR
- * do it for you.
- */
-static int mt_ep_write(struct udc_endpoint *ept) {
-	int ep_num = ept->num;
-	int count;
-	u32 csr;
-
-	/* udc_endpoint_write: cannot write ep0 */
-	if (ep_num == 0)
-		return FALSE;
-
-	/* udc_endpoint_write: cannot write USB_DIR_OUT */
-	if (ept->in == 0) /* USB_DIR_OUT: val is 0x0; in == 0 here */
-		return FALSE;
-
-	csr = USB_READCSR32(U3D_TX1CSR0, ep_num);
-	if (csr & TX_TXPKTRDY) {
-#if DBG_USB_GENERAL
-		DBG_I("udc_endpoint_write: ep%d is not ready to be written\n",
-		      ep_num);
-
-#endif
-		return FALSE;
-	}
-	count = mt_write_fifo(ept);
-
-	csr |= TX_TXPKTRDY;
-	USB_WRITECSR32(U3D_TX1CSR0, ep_num, csr);
-
-	return count;
-}
-
 int udc_request_queue(struct udc_endpoint *ept, struct udc_request *req) {
 #ifdef SUPPORT_QMU
 	u8 *pbuf;
@@ -2534,8 +2496,6 @@ int udc_request_queue(struct udc_endpoint *ept, struct udc_request *req) {
 		mu3d_hal_insert_transfer_gpd(ept->num, USB_DIR_IN, ept->tx_urb->buf, req->length, true, true, false, 0, ept->maxpkt);
 		arch_clean_invalidate_cache_range((addr_t) ept->tx_urb->buf, req->length);
 		mu3d_hal_resume_qmu(ept->num, USB_DIR_IN);
-#else   /* For PIO, call mt_ep_write() */
-		mt_ep_write(ept);
 #endif
 	}
 	exit_critical_section();

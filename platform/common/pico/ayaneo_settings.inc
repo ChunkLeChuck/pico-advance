@@ -364,10 +364,6 @@ static unsigned int rd32(const unsigned char *p)
 	return (unsigned int)p[0] | ((unsigned int)p[1] << 8) |
 	       ((unsigned int)p[2] << 16) | ((unsigned int)p[3] << 24);
 }
-static unsigned int rd16(const unsigned char *p)
-{
-	return (unsigned int)p[0] | ((unsigned int)p[1] << 8);
-}
 static void wr32(unsigned char *p, unsigned int v)
 {
 	p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24;

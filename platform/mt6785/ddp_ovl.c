@@ -75,8 +75,6 @@ static unsigned int ovl_input_fmt_byte_swap(enum OVL_INPUT_FORMAT inputFormat);
 static unsigned int ovl_input_fmt_bpp(enum OVL_INPUT_FORMAT inputFormat);
 static enum OVL_COLOR_SPACE ovl_input_fmt_color_space(enum OVL_INPUT_FORMAT inputFormat);
 static unsigned int ovl_input_fmt_reg_value(enum OVL_INPUT_FORMAT inputFormat);
-static void ovl_store_regs(int idx);
-static void ovl_restore_regs(int idx,void * handle);
 
 static DISP_MODULE_ENUM next_rsz_module = DISP_MODULE_UNKNOWN;
 static DISP_MODULE_ENUM prev_rsz_module = DISP_MODULE_UNKNOWN;
@@ -161,30 +159,6 @@ unsigned long mmsys_ovl_ultra_offset(DISP_MODULE_ENUM module)
 		return 0;
 	}
 	return 0;
-}
-
-static DpColorFormat ovl_input_fmt(enum OVL_INPUT_FORMAT fmt, int swap)
-{
-	switch (fmt) {
-		case OVL_INPUT_FORMAT_BGR565:
-			return swap ? eBGR565 : eRGB565;
-		case OVL_INPUT_FORMAT_RGB888:
-			return swap ? eRGB888 : eBGR888;
-		case OVL_INPUT_FORMAT_RGBA8888:
-			return swap ? eRGBA8888 : eBGRA8888;
-		case OVL_INPUT_FORMAT_ARGB8888:
-			return swap ? eARGB8888 : eABGR8888;
-		case OVL_INPUT_FORMAT_VYUY:
-			return swap ? eVYUY : eUYVY;
-		case OVL_INPUT_FORMAT_YVYU:
-			return swap ? eYVYU : eYUY2;
-		case OVL_INPUT_FORMAT_RGBA4444:
-			return swap ? eRGBA4444 : eBGRA4444;
-		default:
-			DDPERR("ovl_input_fmt fmt=%d, swap=%d\n", fmt, swap);
-			break;
-	}
-	return eRGB888;
 }
 
 static inline bool is_module_rsz(DISP_MODULE_ENUM module)
@@ -586,9 +560,8 @@ static unsigned int ovl_input_fmt_reg_value(enum OVL_INPUT_FORMAT inputFormat)
 
 int  OVLClockOn(DISP_MODULE_ENUM module,void * handle)
 {
-	int idx = ovl_index(module);
+	ovl_index(module);
 	ddp_enable_module_clock(module);
-	DDPMSG("OVL%dClockOn CG 0x%x \n",idx, DISP_REG_GET(DISP_REG_CONFIG_MMSYS_CG_CON0));
 	return 0;
 }
 
@@ -615,8 +588,7 @@ int  OVLInit(DISP_MODULE_ENUM module,void * handle)
 
 int  OVLDeInit(DISP_MODULE_ENUM module,void * handle)
 {
-	int idx = ovl_index(module);
-	DDPMSG("OVL%dDeInit close CG \n",idx);
+	ovl_index(module);
 	ddp_disable_module_clock(module);
 	return 0;
 }

@@ -83,7 +83,6 @@ static int mt_auxadc_read_raw(int dwChannel, int *rawdata)
 	unsigned int channel[16] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 	int idle_count = 0;
 	int data_ready_count = 0;
-	unsigned int raw;
 
 	/* step1 check con2 if auxadc is busy */
 	while ((*(volatile unsigned short *)AUXADC_CON2) & 0x01) {

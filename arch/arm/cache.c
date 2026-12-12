@@ -27,14 +27,7 @@
 
 volatile struct pl310_regs *PL310_L2CC = (struct pl310_regs *)0xC000E000;
 void dsb(void);
-static unsigned int way_mask;	
-
-static void l2_cache_sync(void)
-{
-	enter_critical_section();
-	PL310_L2CC->CacheSync = 0;
-	exit_critical_section();
-}
+static unsigned int way_mask;
 
 static void l2_inv_all(void)
 {

@@ -38,14 +38,6 @@
 #define SMI_COMMON_ADDR 0x14019000
 #define SMI_MMSYS_ADDR 0x14000000
 
-#define SMI_DEBUG_LEVEL 1
-#define SMIMSG(fmt, args...) dprintf(INFO, "[SMI]"fmt, ##args)
-#define SMIDBG(level, fmt, args...) \
-	do { \
-		if ((level) > SMI_DEBUG_LEVEL)  \
-			SMIMSG(fmt, ##args); \
-	} while (0)
-
 #define SMI_MASTER_SETTING_NUM 2
 #define SMI_LARB0_REG_NUM 11
 #define SMI_COMMON_REG_NUM 2
@@ -77,22 +69,17 @@ static struct smi_master_info smi_regs[SMI_MASTER_SETTING_NUM] = {
 };
 
 static void smi_write_reg(unsigned int base, unsigned int offset, unsigned int value);
-static unsigned int smi_read_reg(unsigned int base, unsigned int offset);
 
 static void smi_clk_enable(void)
 {
 	/* set common and larb0/1 clk bit*/
-	SMIDBG(INFO, "before enable, mmsys clk reg=0x%x\n", smi_read_reg(SMI_MMSYS_ADDR, 0x100));
 	smi_write_reg(SMI_MMSYS_ADDR, 0x108, 0x1f);
-	SMIDBG(INFO, "after enable, mmsys clk reg=0x%x\n", smi_read_reg(SMI_MMSYS_ADDR, 0x100));
 }
 
 static void smi_clk_disable(void)
 {
 	/* clear common and larb0/1 clk bit*/
-	SMIDBG(INFO, "before disable, mmsys clk reg=0x%x\n", smi_read_reg(SMI_MMSYS_ADDR, 0x100));
 	smi_write_reg(SMI_MMSYS_ADDR, 0x104, 0x1f);
-	SMIDBG(INFO, "after disable, mmsys clk reg=0x%x\n", smi_read_reg(SMI_MMSYS_ADDR, 0x100));
 }
 
 void smi_apply_register_setting(void)
@@ -114,13 +101,5 @@ void smi_apply_register_setting(void)
 static void smi_write_reg(unsigned int base, unsigned int offset, unsigned int value)
 {
 	unsigned int address = base + offset;
-	SMIDBG(INFO, "before write, 0x%x=0x%x\n", address, smi_read_reg(base, offset));
 	DRV_WriteReg32(address, value);
-	SMIDBG(INFO, "after write, 0x%x=0x%x\n", address, smi_read_reg(base, offset));
-}
-
-static unsigned int smi_read_reg(unsigned int base, unsigned int offset)
-{
-	unsigned int address = base + offset;
-	return DRV_Reg32(address);
 }

@@ -43,8 +43,6 @@
 
 extern void dmb(void);
 
-static void target_detect(void);
-
 void target_early_init(void)
 {
 

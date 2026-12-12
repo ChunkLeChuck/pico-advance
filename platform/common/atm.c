@@ -48,11 +48,6 @@
 #define KEY2 (23131123)
 #define VALID_FLAG (1)
 
-static int scramble(int plainText, int key)
-{
-	return plainText ^ key;
-}
-
 static int descramble(int cipherText, int key)
 {
 	return cipherText ^ key;

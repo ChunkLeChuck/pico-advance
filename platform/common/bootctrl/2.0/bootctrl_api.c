@@ -114,8 +114,6 @@ static int read_write_partition_info(AvbABData *bctrl, int mode)
 {
 	ssize_t boot_ctrl_size;
 	int ret = -1;
-    boot_ctrl_t metadatabootctrlv1;    
-	slot_metadata_t *slotp;
 	boot_ctrl_size = sizeof(AvbABData);
 
 	if (bctrl == NULL) {

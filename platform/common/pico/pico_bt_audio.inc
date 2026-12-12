@@ -361,16 +361,6 @@ static void l2_open(int i)
 	l2_sig(0x02, l2_next_id(), d, 4);
 }
 
-static void l2_close(int i)
-{
-	if (s_ch[i].st >= 2) {
-		unsigned char d[4] = { (unsigned char)s_ch[i].rcid, (unsigned char)(s_ch[i].rcid >> 8),
-				       (unsigned char)s_ch[i].lcid, (unsigned char)(s_ch[i].lcid >> 8) };
-		l2_sig(0x06, l2_next_id(), d, 4);
-	}
-	s_ch[i].st = 0;
-}
-
 static void l2_check_open(int i)
 {
 	if (s_ch[i].st == 2 && s_ch[i].cfg == 3) {

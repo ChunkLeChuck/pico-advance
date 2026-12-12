@@ -236,7 +236,6 @@ int ccci_load_raw_data(char *part_name, unsigned char *mem_addr, unsigned int of
 {
 	int len;
 	u64 __attribute__((unused))storage_start_addr;
-	char partition_name[32];
 
 	LD_DBG_LOG("ccci_load_raw_data, name[%s], mem_addr[%p], offset[%x], size[%x]\n",
 					part_name, mem_addr, offset, size);

@@ -53,13 +53,6 @@ enum mt6360_chg_mode {
 	MT6360_CHG_MODE_FASTCHG,
 };
 
-static const char *mt6360_chg_mode_name[] = {
-	"unknown",
-	"trickle-charge",
-	"pre-charge",
-	"fast-charge",
-};
-
 struct mt6360_pmu_chg_info {
 	struct mtk_charger_info mchr_info;
 	struct mt_i2c_t i2c;
@@ -841,9 +834,6 @@ static int mt_charger_check_charging_mode(struct mtk_charger_info *mchr_info)
 		return -EINVAL;
 	}
 
-	dprintf(CRITICAL, "%s: in %s mode, previously in %s mode\n", __func__,
-			  mt6360_chg_mode_name[cur_mode],
-			  mt6360_chg_mode_name[pre_mode]);
 	if (cur_mode == pre_mode)
 		return 0;
 	switch (cur_mode) {

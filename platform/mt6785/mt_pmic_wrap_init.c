@@ -142,12 +142,8 @@ static void _pwrap_enable(void);
 static void _pwrap_starve_set(void);
 static signed int _pwrap_wacs2_nochk(unsigned int write, unsigned int adr,
 	unsigned int wdata, unsigned int *rdata);
-static signed int pwrap_wacs2_hal(unsigned int write, unsigned int adr,
-	unsigned int wdata, unsigned int *rdata);
 /*********************test API************************************************/
 static inline void pwrap_dump_ap_register(void);
-static unsigned int pwrap_write_test(void);
-static unsigned int pwrap_read_test(void);
 static signed int pwrap_reset_pattern(void);
 signed int pwrap_wacs2_read(unsigned int  adr, unsigned int *rdata);
 signed int pwrap_wacs2_write(unsigned int  adr, unsigned int  wdata);
@@ -734,69 +730,6 @@ static void _pwrap_enable(void)
 	WRAP_WR32(PMIC_WRAP_INT1_EN, 0x00001fff); /* disable Matching interrupt for bit 13 */
 }
 
-static unsigned int pwrap_read_test(void)
-{
-	unsigned int rdata = 0;
-	unsigned int return_value = 0;
-	/* Read Test */
-	PWRAPLOG("start pwrap_read_test\n");
-	return_value = pwrap_wacs2_read(PMIC_DEW_READ_TEST_ADDR, &rdata);
-	PWRAPLOG("rdata=0x%x\n", rdata);
-	if (rdata != DEFAULT_VALUE_READ_TEST) {
-		PWRAPERR("Error: r_rdata = 0x%x, exp = 0x5aa5\n", rdata);
-		PWRAPERR("Error: return_value = 0x%x\n", return_value);
-		return E_PWR_READ_TEST_FAIL;
-	}
-	PWRAPLOG("Read Test pass, return_value = 0x%x\n", return_value);
-
-	return 0;
-}
-static unsigned int pwrap_write_test(void)
-{
-	unsigned int rdata = 0;
-	unsigned int sub_return = 0;
-	unsigned int sub_return1 = 0;
-
-	/* Write test using WACS2 */
-	PWRAPLOG("start pwrap_write_test\n");
-	sub_return = pwrap_wacs2_write(PMIC_DEW_WRITE_TEST_ADDR,
-		DEFAULT_VALUE_WRITE_TEST);
-	PWRAPLOG("after pwrap_write\n");
-	sub_return1 = pwrap_wacs2_read(PMIC_DEW_WRITE_TEST_ADDR, &rdata);
-	PWRAPLOG("rdata=0x%x (read back)\n", rdata);
-	if ((rdata != DEFAULT_VALUE_WRITE_TEST) ||
-	    (sub_return != 0) || (sub_return1 != 0)) {
-		PWRAPERR("Error: w_rdata = 0x%x, exp = 0xa55a\n", rdata);
-		PWRAPERR("Error: sub_return = 0x%x\n", sub_return);
-		PWRAPERR("Error: sub_return1 = 0x%x\n", sub_return1);
-		return E_PWR_INIT_WRITE_TEST;
-	}
-	PWRAPLOG("Write Test pass\n");
-
-	return 0;
-}
-static void pwrap_ut(unsigned int ut_test)
-{
-	unsigned int sub_return = 0;
-	switch (ut_test) {
-		case 1:
-			pwrap_write_test();
-			break;
-		case 2:
-			pwrap_read_test();
-			break;
-		case 3:
-		case 4:
-			sub_return = pwrap_write_nochk(PMIC_DEW_WRITE_TEST_ADDR, 0x1234);
-			sub_return = pwrap_write_nochk(PMIC_DEW_WRITE_TEST_ADDR, 0x4321);
-			sub_return = pwrap_write_nochk(PMIC_DEW_WRITE_TEST_ADDR, 0xF0F0);
-			break;
-		default:
-			PWRAPLOG("default test.\n");
-			break;
-	}
-}
-
 /*-------------------pwrap debug---------------------*/
 static inline void pwrap_dump_ap_register(void)
 {
@@ -849,11 +782,6 @@ signed int pwrap_init_lk(void)
 {
 	PWRAPFUC();
 	if (0 == is_pwrap_init_done()) {
-#ifdef PMIC_WRAP_RESET_UT
-		pwrap_ut(1);
-		pwrap_ut(2);
-		pwrap_ut(1);
-#endif
 		PWRAPLOG("[PMIC_WRAP] pwrap_init already init, do nothing\n");
 		return 0;
 	}

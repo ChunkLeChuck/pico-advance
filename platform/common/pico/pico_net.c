@@ -437,7 +437,6 @@ static void dhcp_input(const uint8_t *d, unsigned int len)
 
 void pico_net_dhcp(const char *host_name)
 {
-	unsigned int i;
 	strncpy(s_dhcp_host, host_name ? host_name : "", sizeof s_dhcp_host - 1);
 	s_dhcp_host[sizeof s_dhcp_host - 1] = 0;
 	s_dhcp_xid = pico_random32();

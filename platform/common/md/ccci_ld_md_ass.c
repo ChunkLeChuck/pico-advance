@@ -138,26 +138,6 @@ static void *ccci_get_md_header(void *tail_addr, int *header_ver)
 	return header_addr;
 }
 
-static int ccci_get_max_chk_hdr_size(void)
-{
-	int max = (int)sizeof(struct md_check_header_v5);
-	int size = (int)sizeof(struct md_check_header_v4);
-
-	if (max < size)
-		max = size;
-	size = (int)sizeof(struct md_check_header_v3);
-	if (max < size)
-		max = size;
-	size = (int)sizeof(struct md_check_header_v1);
-	if (max < size)
-		max = size;
-	size = (int)sizeof(struct md_check_header_v6);
-	if (max < size)
-		max = size;
-
-	return max;
-}
-
 static int get_chk_hdr_size_by_ver(int ver)
 {
 	switch (ver) {

@@ -75,13 +75,11 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 	}
 	{
 		extern volatile unsigned int g_dbg_hz1000;
-		extern volatile unsigned int g_dbg_boxart_ok, g_dbg_boxart_tot;
 		extern volatile unsigned int g_dbg_emu_us;
 		extern volatile unsigned int g_dbg_frame_ticks;
-		extern volatile unsigned int g_dbg_asub_done, g_dbg_asub_frames;
+		extern volatile unsigned int g_dbg_asub_frames;
 		extern volatile int g_dbg_eff_pf, g_dbg_btn_smt;
 		extern unsigned int ayaneo_get_cpu_mhz(void);
-		extern volatile unsigned int g_dbg_blit_us;
 		snprintf(lbuf, sizeof lbuf,
 			 "hz1000=%u em=%u epf=%d mhz=%u ticks=%u afr=%u",
 			 g_dbg_hz1000, g_dbg_emu_us,
@@ -344,68 +342,6 @@ static void cmd_cores(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem gen-bench[:N] - headless Genesis core throughput benchmark: find the first ROM in /roms/genesis
- * (Sonic), load it, run N (default 300) frames UNCAPPED at a fixed-safe 1400 MHz on the genesis thread,
- * and report per-frame emu us / fps / state save+load us / an implied rewind speed. This is the stable
- * metric an autonomous optimization loop pushes (raw core speed, no display/vsync). Run it at the menu.
- * It runs the core outside the menu thread, so the menu's unpacked assets in the shared arena are
- * overwritten and the menu draws without its title and hints until the next boot or game launch. */
-static void cmd_gen_bench(const char *arg, void *data, unsigned sz)
-{
-	extern void *gba_sd_menu_vol(void);                 /* opaque fat_vol* (no sd_fat.h here) */
-	extern const void *gba_sd_first_genesis_rom(void);  /* opaque gba_rom_entry* */
-	extern void genesis_sd_bench(void *vol, const void *rom, int frames);
-	extern int atoi(const char *);
-	extern volatile unsigned g_gen_dbg_bench_fps, g_gen_dbg_bench_us, g_gen_dbg_bench_save_us,
-				 g_gen_dbg_bench_load_us, g_gen_dbg_bench_mhz, g_gen_dbg_bench_rwx10,
-				 g_gen_dbg_bench_loadfast_us, g_gen_dbg_bench_norender_us,
-				 g_gen_dbg_bench_rw6_us, g_gen_dbg_bench_rwok, g_gen_dbg_bench_crc;
-	void *vol = gba_sd_menu_vol();
-	const void *rom = gba_sd_first_genesis_rom();
-	int frames = 300;
-	(void)data; (void)sz;
-	if (arg && arg[0] == ':') { int v = atoi(arg + 1); if (v >= 30) frames = v; }
-	if (!vol) { fastboot_info("gen-bench: no SD volume (be at the ROM menu)"); fastboot_okay(""); return; }
-	if (!rom) { fastboot_info("gen-bench: no Genesis ROM found in /roms/genesis"); fastboot_okay(""); return; }
-	snprintf(lbuf, sizeof lbuf, "gen-bench: %d frames uncapped...", frames);
-	fastboot_info(lbuf);
-	genesis_sd_bench(vol, rom, frames);
-	snprintf(lbuf, sizeof lbuf, "gen-bench @%uMHz: fps=%u frame=%uus norender=%uus",
-		 g_gen_dbg_bench_mhz, g_gen_dbg_bench_fps, g_gen_dbg_bench_us, g_gen_dbg_bench_norender_us);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "  frame-crc=%08x (render byte-identity check)", g_gen_dbg_bench_crc);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "  save=%uus load=%uus loadfast=%uus impliedRW=%u.%ux",
-		 g_gen_dbg_bench_save_us, g_gen_dbg_bench_load_us, g_gen_dbg_bench_loadfast_us,
-		 g_gen_dbg_bench_rwx10 / 10u, g_gen_dbg_bench_rwx10 % 10u);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "  rewind6x: cost=%uus/present ok=%u (fits 16667us=6x smooth)",
-		 g_gen_dbg_bench_rw6_us, g_gen_dbg_bench_rwok);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem gen-rw - report the Genesis rewind cost breakdown captured during the LAST rewind: the average
- * per-step state_load (portable retro_unserialize + system_reset) vs the c->run re-emulate cost, the
- * smoothed per-step total, the achieved reverse speed, and the CPU clock it was measured at. Tells us
- * whether the state restore or the frame re-emulation is the wall for rewind at a given clock. Rewind on
- * the device first (hold left trigger for a couple seconds), then run this. */
-static void cmd_gen_rw(const char *arg, void *data, unsigned sz)
-{
-	extern volatile unsigned g_gen_dbg_rw_load_us, g_gen_dbg_rw_run_us, g_gen_dbg_rw_step_us,
-				 g_gen_dbg_rw_eff_x10, g_gen_dbg_rw_mhz;
-	(void)arg; (void)data; (void)sz;
-	snprintf(lbuf, sizeof lbuf, "rewind @%uMHz: state_load=%uus run(re-emulate)=%uus step=%uus eff=%u.%ux",
-		 g_gen_dbg_rw_mhz, g_gen_dbg_rw_load_us, g_gen_dbg_rw_run_us, g_gen_dbg_rw_step_us,
-		 g_gen_dbg_rw_eff_x10 / 10u, g_gen_dbg_rw_eff_x10 % 10u);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem snes-launch[:N] - launch the FIRST SNES ROM for N frames (default 240) then return,
- * via the menu thread (arena-safe), and report the result. Safe way to validate the SNES
- * path over USB without navigating or risking a wrong non-SNES force-launch. Read the
- * outcome on the next `oem diag` (frames/dim/nz/changed). */
 /* oem launch:KIND:NAME - launch the first game of that console (nes, snes, gen, sms, gg, gba,
  * gbc, gb) whose name contains NAME (case insensitive)
  * from the menu, as if picked there, and return at once (the game keeps running) */
@@ -437,111 +373,6 @@ static void cmd_launch(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-static void cmd_snes_launch(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_dbg_snes_launch;
-	extern volatile unsigned g_snes_test_limit, g_snes_dbg_frames, g_snes_dbg_exit;
-	unsigned n = 0, i;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	while (*arg >= '0' && *arg <= '9') n = n * 10 + (unsigned)(*arg++ - '0');
-	if (n < 1) n = 240;
-	/* optional :name picks the first SNES ROM whose name contains it (case insensitive), e.g.
-	 * snes-launch:600:mario for the PAL Super Mario World (E); default = the first SNES ROM */
-	{
-		extern char g_dbg_snes_name[32];
-		unsigned k = 0;
-		while (*arg == ' ' || *arg == ':') arg++;
-		while (*arg && *arg != ' ' && k + 1 < sizeof g_dbg_snes_name) g_dbg_snes_name[k++] = *arg++;
-		g_dbg_snes_name[k] = 0;
-	}
-	g_snes_test_limit = n;
-	g_dbg_snes_launch = 1;
-	/* wait for the menu to pick it up + the session to run n frames + return (~n/50 s) */
-	{
-		extern unsigned int gpt4_get_current_tick(void);
-		extern volatile unsigned g_snes_dbg_stage;
-		unsigned t0 = 0, t1 = 0;
-		for (i = 0; i < 40 + n; i++) {
-			thread_sleep(50);
-			if (!t0 && g_snes_dbg_stage >= 4) t0 = gpt4_get_current_tick();   /* first frames running */
-			if (g_snes_dbg_exit != 0 && g_snes_test_limit == 0) { t1 = gpt4_get_current_tick(); break; }
-		}
-		snprintf(lbuf, sizeof lbuf, "snes-launch: req=%u ran=%u exit=%u", n, g_snes_dbg_frames, g_snes_dbg_exit);
-		fastboot_info(lbuf);
-		{
-			extern const char *g_dbg_snes_chosen;
-			extern volatile unsigned g_snes_dbg_fps_milli;
-			const char *nm = g_dbg_snes_chosen ? g_dbg_snes_chosen : "?";
-			while (*nm == ' ') nm++;
-			snprintf(lbuf, sizeof lbuf, "snes-launch: fps_milli=%u run_ms=%u", g_snes_dbg_fps_milli, (t0 && t1) ? (t1 - t0) / 13000u : 0u);
-			fastboot_info(lbuf);
-			snprintf(lbuf, sizeof lbuf, "snes-launch: rom=%.44s", nm);
-		}
-	}
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem snes-bench[:N] - like snes-launch but forces UNCAPPED benchmark mode for N frames
- * (default 600) so we measure the real max emulation FPS, not the 60 Hz vsync cap. Combine
- * with oem snes-ra:N first to measure run-ahead depth cost. Read fps via oem diag snes-bench. */
-static void cmd_snes_bench(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_dbg_snes_launch, g_snes_dbg_bench;
-	extern volatile unsigned g_snes_test_limit, g_snes_dbg_frames, g_snes_dbg_exit, g_snes_dbg_benchfps;
-	unsigned n = 0, i;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	while (*arg >= '0' && *arg <= '9') n = n * 10 + (unsigned)(*arg++ - '0');
-	if (n < 1) n = 600;
-	g_snes_dbg_benchfps = 0;
-	g_snes_dbg_bench = 1;      /* session forces g_snes_benchmark; cleared on session exit */
-	g_snes_test_limit = n;
-	g_dbg_snes_launch = 1;
-	/* uncapped, so it finishes far faster than n/50 s; generous ceiling still bounds the wait. */
-	for (i = 0; i < 40 + n; i++) {
-		thread_sleep(50);
-		if (g_snes_dbg_exit != 0 && g_snes_test_limit == 0) break;
-	}
-	snprintf(lbuf, sizeof lbuf, "snes-bench: %u frames, ran=%u fps=%u exit=%u", n, g_snes_dbg_frames, g_snes_dbg_benchfps, g_snes_dbg_exit);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem snes-stretch:N - force the display aspect for measurement: 1 = Stretch (fill panel),
- * 0 = Pixel/aspect. Sets g_snes_stretch live so oem diag show_us can be compared per aspect
- * during a capped oem snes-launch (which presents every frame). */
-static void cmd_snes_stretch(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_snes_dbg_stretch;   /* -1 = use persisted opt; 0/1 = force for the test */
-	int n = 0;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	while (*arg >= '0' && *arg <= '9') n = n * 10 + (*arg++ - '0');
-	g_snes_dbg_stretch = n ? 1 : 0;
-	snprintf(lbuf, sizeof lbuf, "snes-stretch: forced g_snes_dbg_stretch=%d for next snes-launch", g_snes_dbg_stretch);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem snes-rsz:N - toggle the EXPERIMENTAL hardware-resizer SNES display path (1 on, 0 off).
- * Default off = the proven CPU-blit path. Live-effective from the next presented frame. */
-static void cmd_snes_rsz(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_snes_rsz;
-	extern volatile unsigned g_snes_rsz_dbg, g_snes_show_us;
-	int n = 0;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	while (*arg >= '0' && *arg <= '9') n = n * 10 + (*arg++ - '0');
-	g_snes_rsz = n ? 1 : 0;
-	if (!g_snes_rsz) { extern void ayaneo_snes_rsz_restore(void); ayaneo_snes_rsz_restore(); }
-	snprintf(lbuf, sizeof lbuf, "snes-rsz=%d rsz_en=0x%x show_us=%u", g_snes_rsz, g_snes_rsz_dbg, g_snes_show_us);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
 /* oem ovltest:N - de-risk the hardware-menu-layer feature: composite a semi-transparent test
  * square as OVL0 L0 over the RUNNING game (1) or disable it (0). Validates OVL overlay + alpha. */
 static void cmd_ovltest(const char *arg, void *data, unsigned sz)
@@ -553,21 +384,6 @@ static void cmd_ovltest(const char *arg, void *data, unsigned sz)
 	while (*arg >= '0' && *arg <= '9') n = n * 10 + (*arg++ - '0');
 	ayaneo_overlay_test(n ? 1 : 0);
 	snprintf(lbuf, sizeof lbuf, "ovltest=%d (OVL0 L0 overlay %s)", n, n ? "on" : "off");
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem snes-ra:N - force run-ahead depth N (0..3) for the NEXT headless snes-launch, to
- * verify run-ahead does not leak/crash the bump arena (watch snes-ss heap=... stay flat). */
-static void cmd_snes_ra(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_snes_dbg_ra;
-	int n = 0;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	while (*arg >= '0' && *arg <= '9') n = n * 10 + (*arg++ - '0');
-	g_snes_dbg_ra = (n < 0) ? 0 : (n > 3 ? 3 : n);
-	snprintf(lbuf, sizeof lbuf, "snes-ra: forced run-ahead depth=%d for next snes-launch", g_snes_dbg_ra);
 	fastboot_info(lbuf);
 	fastboot_okay("");
 }
@@ -1125,20 +941,6 @@ static void cmd_perf(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem gnp[:h|j|l] - the in-game menu's Netplay page: host, join, leave (with the menu open) */
-static void cmd_gnp(const char *arg, void *data, unsigned sz)
-{
-	extern void lui_game_debug(const char *arg, char *out, int cap);
-	extern volatile int g_np_begin_rc;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	lui_game_debug(arg, lbuf, (int)sizeof lbuf);
-	fastboot_info(lbuf);
-	snprintf(lbuf, sizeof lbuf, "gnp: last start rc %d", g_np_begin_rc);
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
 /* oem gbabench[:N[,SLOT[,K]]] - K > 1 draws one frame in K (the rest render skipped, as fast forward);
  * N frames (default 600) of the game from a save state slot (default 0),
  * or from a fresh start of the game when that slot is empty, timed */
@@ -1379,28 +1181,6 @@ static void cmd_gpio(const char *arg, void *data, unsigned sz)
 	mt_set_gpio_mode(n | 0x80000000u, 0);
 	mt_set_gpio_dir(n | 0x80000000u, 0);
 	snprintf(lbuf, sizeof lbuf, "gpio%u=%d", n, mt_get_gpio_in(n | 0x80000000u));
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* `oem nes`: the NES session as it stands (nes_core_loader.c, nes_sd_run.c): the core's load from
- * the card (core_file.h reason), the game's load, Disk System flags, frames, picture and sound */
-static void cmd_nes(const char *arg, void *data, unsigned sz)
-{
-	extern volatile unsigned g_nes_dbg_loaderr, g_nes_dbg_frames, g_nes_dbg_w, g_nes_dbg_h, g_nes_dbg_sr, g_nes_dbg_vfp;
-	extern volatile int g_nes_dbg_loadrc, g_nes_dbg_disk;
-	extern const char *core_file_error(int err);
-	(void)arg; (void)data; (void)sz;
-	snprintf(lbuf, sizeof lbuf, "nes: core %u (%s) load %d disk %d bios %d", g_nes_dbg_loaderr,
-		 core_file_error((int)g_nes_dbg_loaderr), g_nes_dbg_loadrc, g_nes_dbg_disk & 1, (g_nes_dbg_disk >> 1) & 1);
-	fastboot_info(lbuf);
-	{ extern volatile int g_nes_dbg_pf_cap;
-	  extern volatile unsigned g_nes_dbg_pf_us[3];
-	  snprintf(lbuf, sizeof lbuf, "nes: frames %u %ux%u %u Hz vfp %u ra cap %d", g_nes_dbg_frames,
-		   g_nes_dbg_w, g_nes_dbg_h, g_nes_dbg_sr, g_nes_dbg_vfp, g_nes_dbg_pf_cap);
-	  fastboot_info(lbuf);
-	  snprintf(lbuf, sizeof lbuf, "nes: ra frame %u us, ahead %u us, blit %u us",
-		   g_nes_dbg_pf_us[0], g_nes_dbg_pf_us[1], g_nes_dbg_pf_us[2]); }
 	fastboot_info(lbuf);
 	fastboot_okay("");
 }
@@ -1835,32 +1615,6 @@ static void cmd_fbwc(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem gbcpace[:0|1] - GB/GBC: also pace each frame off the 13 MHz counter (1) or only through the
- * present (0, the Konkr default: the present already holds the frame to the panel). Not saved. */
-static void cmd_gbcpace(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_gbc_counter_pace;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg == '0' || *arg == '1') g_gbc_counter_pace = *arg - '0';
-	snprintf(lbuf, sizeof lbuf, "gbcpace: counter pacing %s", g_gbc_counter_pace ? "on" : "off");
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
-/* oem gencommit[:0|1] - Genesis run ahead: the committed frame runs sprites only (1, default) or
- * fully drawn (0), for A/B checks of the frame delay's work. Not saved. */
-static void cmd_gencommit(const char *arg, void *data, unsigned sz)
-{
-	extern volatile int g_gen_commit_unshown;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg == '0' || *arg == '1') g_gen_commit_unshown = *arg - '0';
-	snprintf(lbuf, sizeof lbuf, "gencommit: committed frame %s", g_gen_commit_unshown ? "sprites only" : "drawn");
-	fastboot_info(lbuf);
-	fastboot_okay("");
-}
-
 /* oem memstage:ADDR:LEN (hex) - stages LEN bytes of memory from ADDR for fastboot get_staged, to
  * look at a core's buffers from a PC (the GB/GBC ROM as loaded is at 0x50000000). Only the
  * emulator scratch [0x4E000000, 0x55E00000) below the staging area, at most 0x1F0000 bytes. */
@@ -2012,32 +1766,6 @@ static void cmd_showlang(const char *arg, void *data, unsigned sz)
 	if (*arg == '-') { neg = 1; arg++; }
 	while (*arg >= '0' && *arg <= '9') n = n * 10 + (*arg++ - '0');
 	g_dbg_lang = neg || n >= LANG_N ? -1 : n;
-	fastboot_okay("");
-}
-/* oem copt[:N:+|-] - the running core's own options (pico_coreopt.h): each one's number, name
- * and value; with N and a direction, that option changed (and saved) first */
-static void cmd_coreopt(const char *arg, void *data, unsigned sz)
-{
-	extern int pico_coreopt_n(void);
-	extern const char *pico_coreopt_label(int i);
-	extern const char *pico_coreopt_value(int i, char *buf);
-	extern void pico_coreopt_change(int i, int dir);
-	char val[96];
-	int i, n = 0;
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg >= '0' && *arg <= '9') {
-		while (*arg >= '0' && *arg <= '9') n = n * 10 + (*arg++ - '0');
-		if (*arg == ':') arg++;
-		if (*arg == '+' || *arg == '-') pico_coreopt_change(n, *arg == '-' ? -1 : 1);
-	}
-	n = pico_coreopt_n();
-	snprintf(lbuf, sizeof lbuf, "coreopt: %d options", n);
-	fastboot_info(lbuf);
-	for (i = 0; i < n; i++) {
-		snprintf(lbuf, sizeof lbuf, "%2d %.34s = %.16s", i, pico_coreopt_label(i), pico_coreopt_value(i, val));
-		fastboot_info(lbuf);
-	}
 	fastboot_okay("");
 }
 /* oem animslow:N - the Current menu's screen cascades N times slower (1 normal), to look at them */
@@ -2704,20 +2432,6 @@ static void cmd_cheevos(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem cheats[:N | :list:N] - the game's cheats: the state, rows from N; :N flips row N (pico_cheats.c) */
-static void cmd_cheats(const char *arg, void *data, unsigned sz)
-{
-	extern void pico_cheats_debug(const char *arg);
-	extern int pico_cheats_debug_line(int i, char *buf, unsigned cap);
-	char l[128];
-	int i;
-	(void)data; (void)sz;
-	while (*arg == ':' || *arg == ' ') arg++;
-	if (*arg) pico_cheats_debug(arg);
-	for (i = 0; i < 14 && pico_cheats_debug_line(i, l, sizeof l); i++) fastboot_info(l);
-	fastboot_okay("");
-}
-
 /* oem input[:<hex buttons>:<ms>] - the button map in force, the buttons held now; with an argument,
  * those buttons (pico_input.h's PB_ bits) are pressed for that long first (pico_input.c) */
 static void cmd_input(const char *arg, void *data, unsigned sz)
@@ -2761,7 +2475,7 @@ static void cmd_rewindmap(const char *arg, void *data, unsigned sz)
 	}
 	{ char l[160]; ayaneo_rewind_dbg_line(l, sizeof l); snprintf(lbuf, sizeof lbuf, "ring: %s", l); fastboot_info(lbuf); }
 	{
-		extern volatile unsigned int g_dbg_pt_bad, g_dbg_pt_first_va, g_dbg_pt_first_ms, g_dbg_pt_checks, g_dbg_pt_l1[4];
+		extern volatile unsigned int g_dbg_pt_bad, g_dbg_pt_first_va, g_dbg_pt_first_ms, g_dbg_pt_checks;
 		extern volatile unsigned int g_dbg_l2_diffs, g_dbg_l2_first_ms, g_dbg_l2_first_idx, g_dbg_l2_first_gb, g_dbg_l2_old_lo, g_dbg_l2_new_lo, g_dbg_l2_ticks;
 		extern unsigned int ayaneo_rewind_tables_addr(unsigned int g);
 		snprintf(lbuf, sizeof lbuf, "pt: checks=%u bad=%u first=0x%08x at %ums", g_dbg_pt_checks, g_dbg_pt_bad, g_dbg_pt_first_va, g_dbg_pt_first_ms);

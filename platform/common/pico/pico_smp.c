@@ -278,7 +278,6 @@ static void cmd_smp(const char *arg, void *data, unsigned sz)
 		fastboot_info(sl);
 	} else if (!strncmp(arg, "stop", 4)) {
 		volatile unsigned *c = g_pico_smp_comm;
-		unsigned to;
 		c[28] = 1u; arch_clean_cache_range((addr_t)c, 256);
 		thread_sleep(300);
 		c[28] = 0u; arch_clean_cache_range((addr_t)c, 256);

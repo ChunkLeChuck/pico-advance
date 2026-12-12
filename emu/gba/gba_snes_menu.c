@@ -186,23 +186,6 @@ volatile int          g_dbg_force_launch;   /* fastboot `oem launch`: force-laun
 volatile int          g_dbg_snes_launch;    /* fastboot `oem snes-launch`: launch the first SNES ROM */
 char                  g_dbg_snes_name[32];   /* ... whose name contains this (case insensitive), if set */
 volatile int          g_dbg_launch_type;    /* ... of this console (GBA_CONSOLE_* + 1), 0 = SNES (oem launch) */
-const char           *g_dbg_snes_chosen;      /* the ROM name that matched (for the oem reply) */
-static int dbg_name_match(const char *name, const char *sub)
-{
-	int i, j;
-	if (!sub || !sub[0]) return 1;
-	if (!name) return 0;
-	for (i = 0; name[i]; i++) {
-		for (j = 0; sub[j]; j++) {
-			char a = name[i + j], b = sub[j];
-			if (a >= 'A' && a <= 'Z') a += 32;
-			if (b >= 'A' && b <= 'Z') b += 32;
-			if (a != b) break;
-		}
-		if (!sub[j]) return 1;
-	}
-	return 0;
-}
 
 /* fastboot `oem key:<name>`: inject one button into the live menu for a few frames so
  * the menu edge-detects a clean press. g_dbg_key = code 0..9 (L R U D A B Sel Start LB
@@ -269,12 +252,6 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
 	ayaneo_fill(fb, pitch, bx, by, fillw, bh, s_av_kind == 2 ? 0xFFF0A050u : 0xFF50A0F0u);
 }
 
-/* ---- the menu pack, on the SD card ----
- * /gammaos/menu.pack: ["SNSZ"][u32 rawlen][u32 complen][raw-deflate], built by
- * tools/ayaneo/gba/build_menu_pack.py. */
-#define SNES_PACK_PATH "/gammaos/menu.pack"
-#define SNES_MAGIC    0x5A534E53u          /* "SNSZ" */
-
 /* DRAM map (WB window [0x50000000,0x56000000) is all free during ROM-select). */
 #define SNES_BLOB_PA   0x50000000u   /* decompressed pack (region ends at HOME_PA) */
 #define SNES_HOME_PA   0x51800000u   /* home rnode pool (16MB) */
@@ -335,19 +312,11 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
  * across mixed console types then never re-renders a focused tile (2.7 ms each). */
 #define SNES_FCT_PA      0x54470000u
 #define SNES_FCT_CAP     8
-/* the decompressed blob must stay strictly inside [BLOB_PA, HOME_PA); cap it 2MB
- * short of the 24MB region so it can never overrun the home node pool */
-#define SNES_RAW_MAX   ((SNES_HOME_PA - SNES_BLOB_PA) - 2u * 1024 * 1024)  /* 22MB */
-#define SNES_COMP_MAX  (8u  * 1024 * 1024)
 #define HOME_CAP       (16u * 1024 * 1024 / (unsigned)sizeof(snes_rnode))
 #define BG_CAP         (2u  * 1024 * 1024 / (unsigned)sizeof(snes_rnode))
 
-static snes_pack s_pk;
-static snes_menu s_menu;
-static snes_mixer s_mix;
 static int s_show_hud;   /* perf HUD off by default; Start+Select toggles it */
 static int s_hud_combo;  /* edge-latch for the toggle combo */
-static short s_mixbuf[16384 * 2];
 
 /* The roster's tables, sized for the library (PICO_GAMES_MAX, in its window): the cleaned names
  * and a pointer table for the menu, the console types. */
@@ -364,8 +333,6 @@ static unsigned char *s_vtypes;
 static snes_img_entry *s_vboxart;   /* all w=0: marks per-ROM art for the menu, read through classic_art */
 static unsigned short *s_vmap;
 static unsigned short *s_vorder;    /* the menu's order array */
-static int            s_vn;                 /* games in the current view */
-static int            s_sysfilter = -1;     /* -1 = All, else a GBA_CONSOLE_* value */
 /* Box art of every game: where its .ART is on the card (found once a power on by art_index, so
  * reading one is a run of clusters, no folder walk), and the slot holding it, if any. */
 struct art_loc { uint32_t clus, size; uint8_t nofat, state; uint16_t slot; };
@@ -396,95 +363,10 @@ volatile unsigned int g_dbg_boxart_ms;      /* oem diag: the last box art load, 
 static snes_pack      s_boxart_full_pk;
 static int            s_boxart_mapped;      /* the art slots' memory (and the pictures') is mapped */
 static int            s_have_boxart;
-static const snes_img_entry *s_cart_img;    /* placeholder cart tile, for the roster re-set */
-static char           s_note[64];
-#if PICO_LINK
-/* a text of the pack's English tables as shown in a language the pack has no table of: GammaOS's
- * translation where there is one, in drawing order */
-static const char *classic_text(const char *en) { return cui_order(tr(en)); }
-#endif
-/* a text in the language in use where the menu's m font has its letters, else in English */
-static const char *say_m(const char *en)
-{
-	const char *t = tr(en);
-	return snes_font_covers(&s_pk, snes_res_font(&s_pk, snes_hash("m.font")), t) ? t : en;
-}
-static void note_show(int err)
-{
-	const char *t = rom_archive_error_text(err);
-	int k;
-	for (k = 0; t[k] && k < (int)sizeof s_note - 1; k++) s_note[k] = t[k];
-	s_note[k] = 0;
-
-	snes_menu_note(&s_menu, say_m(s_note), 4.0f, 1);   /* above the bottom hints, in the menu's look */
-}
-
-static uint32_t rd32(const unsigned char *p)
-{ return (uint32_t)p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
-
-/* Read + inflate the menu pack from the card into SNES_BLOB_PA, open it. 0 = ok. */
-static int load_pack(void)
-{
-	extern fat_vol *gba_sd_menu_vol(void);   /* gba_driver.c: the mounted card */
-	fat_vol *v = gba_sd_menu_vol();
-	fat_file f;
-	unsigned char hdr[12];
-	uint32_t magic, rawlen, complen;
-	unsigned char *comp = (unsigned char *)SNES_COMP_PA;
-	unsigned long zlen;
-	if (!v || fat_open(v, SNES_PACK_PATH, &f) != 0) return -1;
-	if (fat_read(&f, 0, hdr, 12) != 12) return -1;
-	magic = rd32(hdr); rawlen = rd32(hdr + 4); complen = rd32(hdr + 8);
-	if (magic != SNES_MAGIC || rawlen == 0 || rawlen > SNES_RAW_MAX ||
-	    complen == 0 || complen > SNES_COMP_MAX || 12u + complen > f.size) return -2;
-	if (fat_read(&f, 12, comp, complen) != complen) return -3;
-	zlen = complen;
-	if (zunzip(comp, &zlen, (void *)SNES_BLOB_PA, (int)rawlen, 0) != 0) return -4;
-	if (snes_pack_open(&s_pk, (void *)SNES_BLOB_PA, rawlen) != 0) return -5;
-	return 0;
-}
-
-/* Menu themes (pack_snes.py --theme): per theme a thumbnail "theme_thumb_NN_<name>", a UI atlas
- * "theme_atlas_NN_<name>" and optionally a home wallpaper "theme_wall_NN_<name>", NN its place in
- * the list. The first theme's atlas and wallpaper are the images every sprite and the wallpaper
- * draw from; the saved theme (the hash of its name, 0 = the first) is applied by pointing those
- * image entries at the theme's pixels, once per pack load and before the menu builds its caches. A
- * theme missing from the pack, or an image of another size, leaves the first theme's. */
-static int s_theme_n, s_theme_cur;
-static uint32_t s_theme_hash[SNES_THEME_MAX];
-static const snes_img_entry *s_theme_thumb[SNES_THEME_MAX], *s_theme_atlas[SNES_THEME_MAX];
-static const snes_img_entry *s_theme_wall[SNES_THEME_MAX];
-static const char *s_theme_label[SNES_THEME_MAX];   /* its name as shown (in the pack's strings) */
-static int s_theme_layout[SNES_THEME_MAX];   /* a theme with a menu of its own (pico_current.c) */
-static unsigned int s_theme_beta;              /* the themes still being finished, a bit each */
-static int s_keep_focus = -1;   /* the game focused when a theme was picked: kept over the reload */
 /* The classic theme's Language page holds the first eight languages, in a grid ordered by row
  * (language01, language05, language02, ...); the others leave the classic theme in English, as its
  * fonts have no glyphs for their scripts. */
-static const signed char k_lang_grid[8] = { LANG_EN, LANG_IT, LANG_FR, LANG_NL, LANG_DE, LANG_PT, LANG_ES, LANG_RU };
 static const char *const k_lang_locale[8] = { "usa_en", "eur_fr", "eur_de", "eur_es", "eur_it", "eur_nl", "eur_pt", "eur_ru" };
-static int lang_grid_of(int lang)
-{
-	int i;
-	for (i = 0; i < 8; i++) if (k_lang_grid[i] == lang) return i;
-	return -1;
-}
-/* relabel an Options row in the language in use when its slot and font take it, else in English */
-static void relabel_row(int idx, const char *full, const char *brief)
-{
-	if (snes_menu_relabel_option(&s_menu, idx, tr(full)) == 0) return;
-	if (snes_menu_relabel_option(&s_menu, idx, tr(brief)) == 0) return;
-	if (snes_menu_relabel_option(&s_menu, idx, full) != 0) snes_menu_relabel_option(&s_menu, idx, brief);
-}
-static int theme_id(const char *id, const char *pfx, int *nn, const char **name)
-{
-	while (*pfx)
-		if (*id++ != *pfx++) return 0;
-	if (id[0] < '0' || id[0] > '9' || id[1] < '0' || id[1] > '9' || id[2] != '_' || !id[3]) return 0;
-	*nn = (id[0] - '0') * 10 + (id[1] - '0');
-	*name = id + 3;
-	return 1;
-}
 /* Whether the game being opened carries on from a state, and which (each core asks once as it loads
  * it): the card picked in the Suspend Point List, else its suspend point when Resume on Power On
  * brought it back or as Resume on Game Open says. Holding B at the launch still starts it fresh (the
@@ -513,52 +395,6 @@ int gba_launch_state(char *ext)
 unsigned int gba_menu_theme(void)
 {
 	return snes_hash("current");   /* one look: its in-game menu is the one-page Pico Advance menu */
-}
-static void theme_apply(void)
-{
-	uint32_t want = gba_menu_theme(), i;
-	int k;
-	for (k = 0; k < SNES_THEME_MAX; k++) {
-		s_theme_hash[k] = 0; s_theme_thumb[k] = 0; s_theme_atlas[k] = 0; s_theme_wall[k] = 0; s_theme_layout[k] = 0;
-		s_theme_label[k] = 0;
-	}
-	s_theme_n = 0; s_theme_cur = 0; s_theme_beta = 0;
-	for (i = 0; i < s_pk.hdr->res_count; i++) {
-		const snes_res_entry *e = &s_pk.res[i];
-		const char *name;
-		int nn;
-		if (!e->id_hash || e->type != RES_TEXTURE || e->index >= s_pk.hdr->img_count) continue;
-		if (theme_id(snes_str(&s_pk, e->id_str), "theme_thumb_", &nn, &name) && nn < SNES_THEME_MAX) {
-			s_theme_thumb[nn] = &s_pk.img[e->index];
-			s_theme_hash[nn] = snes_hash(name);
-		} else if (theme_id(snes_str(&s_pk, e->id_str), "theme_atlas_", &nn, &name) && nn < SNES_THEME_MAX)
-			s_theme_atlas[nn] = &s_pk.img[e->index];
-		else if (theme_id(snes_str(&s_pk, e->id_str), "theme_wall_", &nn, &name) && nn < SNES_THEME_MAX)
-			s_theme_wall[nn] = &s_pk.img[e->index];
-		else if (theme_id(snes_str(&s_pk, e->id_str), "theme_layout_", &nn, &name) && nn < SNES_THEME_MAX)
-			s_theme_layout[nn] = 1;
-		else if (theme_id(snes_str(&s_pk, e->id_str), "theme_beta_", &nn, &name) && nn < SNES_THEME_MAX)
-			s_theme_beta |= 1u << nn;
-		else if (theme_id(snes_str(&s_pk, e->id_str), "theme_label_", &nn, &name) && nn < SNES_THEME_MAX)
-			s_theme_label[nn] = name;
-	}
-	while (s_theme_n < SNES_THEME_MAX && s_theme_thumb[s_theme_n] &&
-	       (s_theme_atlas[s_theme_n] || s_theme_layout[s_theme_n])) s_theme_n++;
-	if (want)
-		for (k = 1; k < s_theme_n; k++)
-			if (s_theme_hash[k] == want) { s_theme_cur = k; break; }
-	if (s_theme_cur > 0 && s_theme_layout[s_theme_cur]) return;   /* drawn by its own menu */
-	if (s_theme_cur > 0) {
-		snes_img_entry *base = (snes_img_entry *)s_theme_atlas[0];   /* the pack is ours, in DRAM */
-		const snes_img_entry *t = s_theme_atlas[s_theme_cur];
-		if (t->w == base->w && t->h == base->h && t->flags == base->flags) base->pixels = t->pixels;
-		else s_theme_cur = 0;
-	}
-	if (s_theme_cur > 0 && s_theme_wall[0] && s_theme_wall[s_theme_cur]) {
-		snes_img_entry *base = (snes_img_entry *)s_theme_wall[0];
-		const snes_img_entry *t = s_theme_wall[s_theme_cur];
-		if (t->w == base->w && t->h == base->h && t->flags == base->flags) base->pixels = t->pixels;
-	}
 }
 
 /* Clean a ROM file name for the title: drop the ".gba" extension and the trailing
@@ -604,80 +440,12 @@ static int tables_take(void)
 	return s_names && s_nameptr && s_types && s_vnameptr && s_vtypes && s_vboxart && s_vmap && s_vorder &&
 	       s_art && s_boxart_full;
 }
-/* game names in any script (cui_names_fonts): the names pack is there, the names are kept as they are */
-static int s_nm_on;
-
-/* the names as these themes show them: as they are when the card's names pack has their letters
- * (cui_names_fonts), else as the fonts alone can: ASCII, a Latin letter with an accent as the letter,
- * any other character outside ASCII as '_' (pico_fold_ascii) */
-static void build_names(const gba_rom_entry *roms, int nrom)
-{
-	int i, n = nrom < PICO_GAMES_MAX ? nrom : PICO_GAMES_MAX;
-	/* the names pack: read the letters of every name, then see whether it is there */
-	for (i = 0; i < n; i++) gba_clean_name(roms[i].uname[0] ? roms[i].uname : roms[i].name, s_names[i]);
-	pico_names_prepare(&s_names[0][0], 128, n);
-	s_nm_on = n > 0 && cui_names_ready();
-	for (i = 0; i < n; i++) {
-		char nm[128];
-		if (s_nm_on) snprintf(nm, sizeof nm, "%s", roms[i].uname[0] ? roms[i].uname : roms[i].name);
-		else pico_fold_ascii(roms[i].uname[0] ? roms[i].uname : roms[i].name, nm, sizeof nm);
-		gba_clean_name(nm, s_names[i]);
-		if (s_nm_on) cui_utf8_whole(s_names[i]);
-		if (s_names[i][0] == 0) {                       /* pathological all-tag name */
-			int L = 0;
-			while (nm[L] && L < 127) { s_names[i][L] = nm[L]; L++; }
-			s_names[i][L] = 0;                       /* fall back to the raw name */
-		}
-		s_nameptr[i] = s_names[i];
-		s_types[i] = roms[i].type;                      /* GB / GBC / GBA badge */
-	}
-}
-
-static void play_sound(uint32_t h, int loop)
-{
-	const snes_snd_entry *s;
-	if (!h) return;
-	s = snes_res_snd(&s_pk, h);
-	if (!s) return;
-	snes_audio_play(&s_mix, (const int16_t *)(s_pk.base + s->pcm), s->frames,
-			s->rate, s->loop_start, s->loop_end, loop,
-			loop ? 200 : 256 /* gain 0..256 */, loop /* is_bgm */);
-}
-
-static void pump_audio(void)
-{
-	uint32_t h;
-	int need;
-	int mute = ayaneo_get_mute_menu();	/* mute the menu music + SFX (persisted) */
-	while ((h = snes_menu_next_sound(&s_menu)) != 0)
-		if (!mute) play_sound(h, 0);	/* drop queued SFX while muted */
-	need = ayaneo_menu_audio_room();
-	if (need > 16384) need = 16384;
-	if (need > 0) {
-		/* still mix (advances the BGM loop cursors) then zero the output when
-		 * muted, so the ring is fed silence - no underrun, no looped tail. */
-		snes_audio_mix(&s_mix, s_mixbuf, (unsigned)need);
-		if (mute)
-			memset(s_mixbuf, 0, (unsigned)need * 2u * sizeof(s_mixbuf[0]));
-		ayaneo_menu_audio_submit(s_mixbuf, (unsigned)need);
-	}
-}
 
 /* Reverse punch-hole: render the current menu to the SNAP reveal buffer, then shrink
  * the frozen game frame (GBA_GAME_FREEZE_PA) into a hole over `ms`, revealing the menu.
  * Shared by the close-re-entry path and the `oem rev` isolation test. Captures its own
  * frames if a motion capture is armed (g_cap_want) so the transition is inspectable. */
 volatile int g_dbg_reverse_ran;
-/* Keep the menu's layout (aspect) and native scale in step with the target it renders to; a
- * change invalidates the chrome, wallpaper and tile caches (they are built per aspect/scale). */
-static void menu_sync_target(const snes_target *t)
-{
-	int want = snes_aspect_for(t->W, t->H);
-	float base = snes_target_base(t);
-	if (want != s_menu.aspect || base != (s_menu.base > 0.0f ? s_menu.base : 1.0f)) {
-		s_menu.aspect = want; s_menu.base = base; s_menu.chrome_ready = 0;
-	}
-}
 /* One frame of menu input, shared by every menu theme: the buttons and the left stick,
  * debounced, Start+Select as the perf HUD toggle, and the key injected over USB (oem nav). */
 void gba_menu_read_input(snes_input *in)
@@ -1060,23 +828,6 @@ int gba_menu_boxart_has(int i)
 	return s_art && i >= 0 && i < s_art_n && s_art[i].state != ART_NONE;
 }
 
-/* the classic menu's art for view game vi: the same cache; what waits marks its tile not kept */
-static const snes_img_entry s_no_art;
-static const snes_img_entry *classic_art(snes_menu *m, int vi)
-{
-	const snes_img_entry *e;
-	int g;
-	if (vi < 0 || vi >= s_vn) return &s_no_art;
-	g = s_vmap[vi];
-	e = art_get(g);
-	if (!e) {
-		if (s_art && g < s_art_n && s_art[g].state != ART_NONE && s_art[g].slot == ART_NO_SLOT)
-			m->gba_art_deferred = 1;
-		return &s_no_art;
-	}
-	return e;
-}
-
 /* Present the frame the menu drew into the canvas: the power-hold bar on top, then the present
  * (every frame, at a steady cadence: a skipped present shifts the phase of the next one against
  * the scan and rolls a band through the picture), then power off when the key was held long
@@ -1130,20 +881,6 @@ void gba_menu_present(void)
 void gba_menu_av_poll(void) { menu_av_poll(); }
 void gba_menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H) { menu_av_draw(fb, pitch, W, H); }
 
-/* The classic menu's frame as the reveal of the reverse punch-hole. */
-static void classic_reveal_frame(void)
-{
-	unsigned int cp, cw, ch;
-	unsigned int *cfb = ayaneo_canvas_back(&cp, &cw, &ch);
-	snes_target lt;
-	snes_target_fit(&lt, cfb, (int)cp, (int)cw, (int)ch);
-	menu_sync_target(&lt);
-	if (lt.offy > 0) {
-		ayaneo_fill(cfb, cp, 0, 0, (int)cw, lt.offy, 0xFF000000u);
-		ayaneo_fill(cfb, cp, 0, lt.offy + snes_target_vh(&lt), (int)cw, lt.offy, 0xFF000000u);
-	}
-	snes_menu_render(&s_menu, &lt);
-}
 /* Returning from a closed game: render one menu frame into the canvas (render), keep it as the
  * reveal, then shrink the frozen last game frame into a hole so the menu appears around it, the
  * mirror of the launch transition. Every menu theme passes its own render. */
@@ -1248,390 +985,6 @@ static void reverse_punch_shrink(void)
 		}
 	}
 }
-
-/* Human label for the system-filter toast. */
-static const char *filter_name(int f)
-{
-	switch (f) {
-	case GBA_CONSOLE_GB:      return "Game Boy";
-	case GBA_CONSOLE_GBC:     return "Game Boy Color";
-	case GBA_CONSOLE_GBA:     return "Game Boy Advance";
-	case GBA_CONSOLE_SNES:    return "Super Nintendo";
-	case GBA_CONSOLE_GENESIS: return "Mega Drive / Genesis";
-	case GBA_CONSOLE_SMS:     return "Master System";
-	case GBA_CONSOLE_GG:      return "Game Gear";
-	case GBA_CONSOLE_SG:      return "SG-1000";
-	case GBA_CONSOLE_NES:     return "NES";
-	default:                  return "All Systems";
-	}
-}
-
-/* Rebuild the visible roster for the current s_sysfilter (-1 = All, else a GBA_CONSOLE_*)
- * from the full name/type/boxart tables and hand the filtered view to the menu. Copies the
- * boxart img_entry struct only (its pixels stay put in the boxart DRAM region), records the
- * view->roms map, and resets focus to the top of the new list. */
-static void apply_filter(int full_n)
-{
-	int i, k = 0;
-	if (full_n > PICO_GAMES_MAX) full_n = PICO_GAMES_MAX;
-	for (i = 0; i < full_n; i++) {
-		if (s_sysfilter >= 0 && (int)s_types[i] != s_sysfilter) continue;
-		s_vnameptr[k] = s_nameptr[i];
-		s_vtypes[k]   = s_types[i];
-		s_vmap[k]     = (unsigned short)i;
-		k++;
-	}
-	s_vn = k;
-	s_menu.focus = 0;
-	snes_menu_set_order(&s_menu, s_vorder, PICO_GAMES_MAX);
-	snes_menu_set_gba_roster(&s_menu, s_vnameptr, s_vn, s_cart_img);
-	if (s_have_boxart) {	/* per-ROM art, read as the cards come into view (classic_art) */
-		snes_menu_set_gba_boxart(&s_menu, s_vboxart, &s_boxart_full_pk);
-		s_menu.gba_art_get = classic_art;
-	}
-}
-
-/* X advances the filter to All or the next system that actually has ROMs (skips empty ones). */
-static void cycle_filter(int full_n)
-{
-	static const signed char ord[10] = { -1, GBA_CONSOLE_GB, GBA_CONSOLE_GBC,
-		GBA_CONSOLE_GBA, GBA_CONSOLE_NES, GBA_CONSOLE_SNES, GBA_CONSOLE_GENESIS,
-		GBA_CONSOLE_SMS, GBA_CONSOLE_GG, GBA_CONSOLE_SG };
-	int cur = 0, i, s;
-	for (i = 0; i < 10; i++) if (ord[i] == s_sysfilter) { cur = i; break; }
-	for (s = 0; s < 10; s++) {
-		int f;
-		cur = (cur + 1) % 10;
-		f = ord[cur];
-		if (f < 0) { s_sysfilter = -1; break; }        /* All is always available */
-		{ int j, present = 0;
-		  for (j = 0; j < full_n && j < PICO_GAMES_MAX; j++) if ((int)s_types[j] == f) { present = 1; break; }
-		  if (present) { s_sysfilter = f; break; } }
-	}
-	apply_filter(full_n);
-	snes_menu_note(&s_menu, say_m(s_sysfilter < 0 ? "All systems" : filter_name(s_sysfilter)), 1.6f, 0);
-}
-
-#if PICO_LINK
-/* ---- Link in this menu (pico_link_ui.h): Y on the carousel opens it over the menu, for the game
- * in focus (Play together) or to join one; a guest of a link cable system picks its own game on
- * the carousel showing only that system (A plays it, B backs out). The panel is drawn in this
- * menu's look (snes_menu_draw_panel); the start of a session, when the pack's memory is the
- * game's, in the look of this theme's in-game menu (the LK's font, the blue-topped panel). ---- */
-static int s_link_pick = -1;		/* picking the guest's game: its system; -1 not picking */
-static int s_link_pick_from, s_link_pick_focus;	/* the filter and focus to go back to */
-static unsigned int s_link_prev;	/* last frame's buttons (LUI_* and LINK_X): edges */
-static int s_link_swallow;		/* A / B / X held from the panel: kept from the menu until up */
-#define LINK_X 64u
-#define link_busy_now() (lui_open() || s_link_pick >= 0)
-
-/* the game in focus on the carousel (a roms[] index), or -1 */
-static int link_focused_rom(void)
-{
-	int n = s_menu.ngames, v;
-	if (!s_menu.gba_mode || n <= 0) return -1;
-	v = s_menu.order[((s_menu.focus % n) + n) % n];
-	return v >= 0 && v < s_vn ? (int)s_vmap[v] : -1;
-}
-
-static void link_pick_start(int sys, int nrom)
-{
-	int i;
-	for (i = 0; i < nrom && i < PICO_GAMES_MAX; i++)
-		if ((int)s_types[i] == sys) break;
-	if (i >= nrom || i >= PICO_GAMES_MAX) {	/* no game of that system on this card */
-		lui_picked(-1);
-		return;
-	}
-	s_link_pick_from = s_sysfilter;
-	s_link_pick_focus = s_menu.focus;
-	s_sysfilter = sys;
-	apply_filter(nrom);
-	s_link_pick = sys;
-	snes_menu_note(&s_menu, say_m("Pick your game."), 1e9f, 1);   /* along the bottom while it lasts */
-}
-
-static void link_pick_end(int nrom)
-{
-	s_sysfilter = s_link_pick_from;
-	apply_filter(nrom);
-	if (s_link_pick_focus >= 0 && s_link_pick_focus < s_vn) s_menu.focus = s_link_pick_focus;
-	s_link_pick = -1;
-	s_menu.note_len = 0;   /* the pick's note goes */
-}
-
-/* a string in one of the pack's fonts: as it is when the font has every glyph, else folded */
-static const char *link_fit(char *buf, int cap, const char *s, uint32_t font)
-{
-	if (!s) return 0;
-	if (snes_font_covers(&s_pk, snes_res_font(&s_pk, font), s)) return s;
-	pico_fold_ascii(s, buf, cap);
-	return buf;
-}
-
-/* the Link screen in the menubar pages' shape (pico_classic_ui.h cui_sheet): 1 drawn, 0 the pack
- * lacks the frame's parts */
-static int link_sheet(snes_target *t)
-{
-	static char fold[4 + 2 * SNES_PANEL_ROWS + 4][128];
-	struct lui_view v;
-	struct cui_sheet sh;
-	snes_target pt = *t;	/* as the menubar's pages: the identity view over the whole screen */
-	float top;
-	int i, k = 0;
-	snes_target_view(&pt, 1.0f, 1.0f, 0.0f, 0.0f);
-	pt.offy = 0;
-	if (!pico_classic_set_use(&pt, &top)) return 0;
-	lui_view(&v);
-	memset(&sh, 0, sizeof sh);
-	sh.icon = KS_IC_LINK;
-	sh.title = link_fit(fold[k], 128, v.title, cui_font(CF_L)); k++;
-	sh.subtitle = link_fit(fold[k], 128, v.subtitle, cui_font(CF_M)); k++;
-	sh.status = link_fit(fold[k], 128, v.status, cui_font(CF_M)); k++;
-	sh.nrows = v.nrows < 8 ? v.nrows : 8;
-	sh.sel = v.sel;
-	for (i = 0; i < sh.nrows; i++) {
-		sh.rows[i] = link_fit(fold[k], 128, v.rows[i], cui_font(CF_M)); k++;
-		sh.values[i] = link_fit(fold[k], 128, v.values[i], cui_font(CF_M)); k++;
-	}
-	sh.busy = v.busy;
-	sh.done = v.done;
-	sh.total = v.total;
-	sh.nhints = v.nhints < 4 ? v.nhints : 4;
-	for (i = 0; i < sh.nhints; i++) {
-		sh.hint_btn[i] = v.hint_code[i] ? v.hint_code[i][0] : 'A';
-		/* A beside the pad's "Select" says OK, as on the menubar's pages */
-		if (sh.hint_btn[i] == 'A' && sh.nrows > 1 && v.hint_label[i] && !strcmp(v.hint_label[i], tr("Select")))
-			sh.hint_label[i] = cui_say(CF_S, "OK");
-		else sh.hint_label[i] = link_fit(fold[k], 128, v.hint_label[i], cui_font(CF_S));
-		k++;
-	}
-	sh.clock = s_menu.clock;
-	cui_sheet(top, &sh);
-	return 1;
-}
-
-/* the Link screen as lui_view() describes it; compact: the strip shown while picking */
-static void link_draw(snes_target *t)
-{
-	if (link_sheet(t)) return;
-	static char fold[4 + 2 * SNES_PANEL_ROWS + 4][128];
-	struct lui_view v;
-	snes_panel p;
-	int i, k = 0;
-	lui_view(&v);
-	memset(&p, 0, sizeof p);
-	/* the panel draws a title its own font lacks letters for in the large font, which carries a
-	 * language's added letters */
-	p.title = v.title && snes_font_covers(&s_pk, snes_res_font(&s_pk, s_menu.f_l), v.title) ? v.title
-		  : link_fit(fold[k], 128, v.title, s_menu.f_title);
-	k++;
-	p.subtitle = link_fit(fold[k], 128, v.subtitle, s_menu.f_l); k++;
-	p.status = link_fit(fold[k], 128, v.status, s_menu.f_l); k++;
-	p.nrows = v.nrows < SNES_PANEL_ROWS ? v.nrows : SNES_PANEL_ROWS;
-	p.sel = v.sel;
-	for (i = 0; i < p.nrows; i++) {
-		p.rows[i] = link_fit(fold[k], 128, v.rows[i], s_menu.f_l); k++;
-		p.values[i] = link_fit(fold[k], 128, v.values[i], s_menu.f_l); k++;
-	}
-	p.busy = v.busy;
-	p.done = v.done;
-	p.total = v.total;
-	p.nhints = v.nhints < 4 ? v.nhints : 4;
-	for (i = 0; i < p.nhints; i++) {
-		p.hint_btn[i] = v.hint_code[i] ? v.hint_code[i][0] : 'A';
-		p.hint_label[i] = link_fit(fold[k], 128, v.hint_label[i], s_menu.f_s); k++;
-	}
-	snes_menu_draw_panel(&s_menu, t, &p);
-}
-
-/* The panel over a still menu: the menu is rendered once, dimmed, and kept (the backdrop); the
- * backdrop with the panel on it is made again only when what the panel shows changes (its words,
- * the selection, a bar's step, the busy dots), and every other frame is one copy. Rendering the
- * whole menu and the panel each frame through the blitter took the menu far below 60 frames a
- * second, and its buttons with it. The two images live in the deflate staging, which the menu's
- * own panel caches share: those are made again after (rcache_ready / sub_ready cleared). */
-static int s_lp_ready;			/* the backdrop holds this panel's menu */
-static unsigned int s_lp_key;		/* what the composed image shows */
-static int s_lp_comp;			/* there is room for the composed image as well */
-
-static unsigned int link_key(void)
-{
-	struct lui_view v;
-	unsigned int h = 2166136261u, i;
-	const char *ss[4 + 2 * LUI_ROWS];
-	int n = 0, k;
-	lui_view(&v);
-	ss[n++] = v.title; ss[n++] = v.subtitle; ss[n++] = v.status;
-	for (k = 0; k < v.nrows && k < LUI_ROWS; k++) { ss[n++] = v.rows[k]; ss[n++] = v.values[k]; }
-	for (k = 0; k < n; k++) {
-		const char *p = ss[k] ? ss[k] : "";
-		while (*p) h = (h ^ (unsigned char)*p++) * 16777619u;
-		h = (h ^ 0xFFu) * 16777619u;
-	}
-	i = (unsigned int)v.sel | (unsigned int)v.nrows << 8 | (unsigned int)v.screen << 16;
-	h = (h ^ i) * 16777619u;
-	if (v.total) h = (h ^ (unsigned int)((unsigned long long)v.done * 256u / v.total)) * 16777619u;
-	if (v.busy) h = (h ^ ((unsigned int)(s_menu.clock * 3.0f) % 3u + 1u)) * 16777619u;
-	return h;
-}
-
-/* fb holds the menu rendered this frame when !s_lp_ready; afterwards it is filled from the cache */
-static void link_present(snes_target *t, unsigned int *fb, unsigned int pitch, int W, int H)
-{
-	unsigned int bytes = pitch * (unsigned int)H * 4u;
-	uint32_t *back = (uint32_t *)SNES_COMP_PA, *comp = (uint32_t *)(SNES_COMP_PA + bytes);
-	unsigned int key;
-	if (!s_lp_ready) {
-		ayaneo_fill_blend(fb, pitch, 0, 0, W, H, 0xFF000000u, 158);	/* the menu, dimmed */
-		memcpy(back, fb, bytes);
-		s_menu.rcache_ready = 0;	/* the menu's own caches in that memory: made again */
-		s_menu.sub_ready = 0;
-		s_lp_comp = 2u * bytes <= 8u * 1024u * 1024u;
-		s_lp_ready = 1;
-		s_lp_key = 0;
-	}
-	if (!s_lp_comp) {			/* no room for both: the panel every frame */
-		memcpy(fb, back, bytes);
-		link_draw(t);
-		return;
-	}
-	key = link_key();
-	if (key != s_lp_key || !key) {
-		snes_target tc = *t;
-		tc.fb = comp;
-		memcpy(comp, back, bytes);
-		link_draw(&tc);
-		s_lp_key = key;
-	}
-	memcpy(fb, comp, bytes);
-}
-
-
-/* The start of a session in this theme (lui_set_painter): its in-game menu's panel, the LK's own
- * font (the pack's memory is the game's by now). B cancels. */
-static void link_bytes(char *d, unsigned int cap, unsigned int b)
-{
-	if (b >= 1024u * 1024u) snprintf(d, cap, "%u.%u MB", b / (1024u * 1024u), (b % (1024u * 1024u)) * 10u / (1024u * 1024u));
-	else snprintf(d, cap, "%u KB", (b + 1023u) / 1024u);
-}
-static void link_line(unsigned int *fb, unsigned int pitch, int x, int y, int scale, unsigned int argb,
-		      const char *utf8, int maxw)
-{
-	char a[160];
-	int n = pico_fold_ascii(utf8 ? utf8 : "", a, sizeof a), fit = maxw / (8 * scale);
-	if (n > fit && fit > 3) { a[fit - 3] = a[fit - 2] = a[fit - 1] = '.'; a[fit] = 0; }
-	ayaneo_text(fb, pitch, x, y, scale, argb, a);
-}
-static snes_pack s_kit_pk;   /* the in-game kit's pack, for the start of a session */
-/* a text in one of the kit's fonts: as it is when the font has its letters, else folded */
-static const char *kit_fit(char *buf, int cap, const char *s, int f)
-{
-	if (!s) return "";
-	if (snes_font_covers(&s_kit_pk, snes_res_font(&s_kit_pk, cui_font(f)), s)) return s;
-	pico_fold_ascii(s, buf, cap);
-	return buf;
-}
-/* the start of a session as one of the menubar's pages (cui_sheet), with the kit the game's start
- * left (the menu's pack is the game's memory by now): 0 when there is no kit */
-static int classic_link_sheet(const struct lui_progress *p, unsigned int *fb, unsigned int pitch,
-			      unsigned int W, unsigned int H)
-{
-	const struct cui_set *set;
-	struct cui_sheet sh;
-	snes_target lt;
-	char games[200], title[128], sub[200], step[200], with[200], prog[160], a[24], b[24];
-	float top;
-	if (!cui_kit_open(&s_kit_pk, &set)) return 0;
-	pico_lang_load(W, H);   /* the language's texts and letters (read already: kept) */
-	cui_lang_fonts();
-	snes_target_fit(&lt, fb, (int)pitch, (int)W, (int)H);
-	lt.offy = 0;	/* as the menubar's pages: laid out over the whole screen */
-	cui_use(&s_kit_pk, set, &lt);
-	ayaneo_fill(fb, pitch, 0, 0, (int)W, (int)H, 0xFF000000u);
-	top = ((float)lt.H / snes_target_base(&lt) - 720.0f) / 2.0f + 36.0f;
-	memset(&sh, 0, sizeof sh);
-	sh.icon = KS_IC_LINK;
-	sh.title = kit_fit(title, sizeof title, p->title, CF_L);
-	if (p->theirs) snprintf(games, sizeof games, "%s + %s", p->mine, p->theirs);
-	else snprintf(games, sizeof games, "%s", p->mine ? p->mine : "");
-	sh.subtitle = kit_fit(sub, sizeof sub, games, CF_M);
-	{	/* what goes on now, and with which console */
-		char w[160];
-		if (p->other) snprintf(w, sizeof w, tr("With %s"), p->other);
-		else w[0] = 0;
-		snprintf(with, sizeof with, w[0] ? "%s\n%s" : "%s%s", p->step ? p->step : "", w);
-		sh.status = kit_fit(step, sizeof step, with, CF_M);
-	}
-	if (p->total) {
-		sh.done = p->done;
-		sh.total = p->total;
-		if (p->items) { snprintf(a, sizeof a, "%u", p->done); snprintf(b, sizeof b, "%u", p->total); }
-		else { link_bytes(a, sizeof a, p->done); link_bytes(b, sizeof b, p->total); }
-		if (p->kbs && p->secs_left) snprintf(prog, sizeof prog, tr("%s of %s, %u KB/s, %u s left"), a, b, p->kbs, p->secs_left);
-		else snprintf(prog, sizeof prog, tr("%s of %s"), a, b);
-		sh.progress = prog;
-	}
-	sh.busy = 1;
-	sh.nhints = 1;
-	sh.hint_btn[0] = 'B';
-	sh.hint_label[0] = p->hint ? p->hint : tr("Cancel");
-	sh.clock = (float)(gpt4_get_current_tick() / 13000u) / 1000.0f;
-	cui_sheet(top, &sh);
-	return 1;
-}
-static int classic_link_paint(const struct lui_progress *p)
-{
-	static int prev_b = 1;
-	unsigned int pitch, W, H, *fb;
-	snes_input in;
-	int cancel = 0, pw, ph = 300, px, py, tw;
-	char t[200], a[24], b[24];
-	memset(&in, 0, sizeof in);
-	gba_menu_read_input(&in);
-	if (in.b && !prev_b) cancel = 1;	/* B pressed now (not still held from before) */
-	prev_b = in.b;
-	fb = ayaneo_canvas_back(&pitch, &W, &H);
-	if (!fb) return cancel;
-	if (classic_link_sheet(p, fb, pitch, W, H)) {
-		ayaneo_canvas_present();
-		return cancel;
-	}
-	pw = (int)W - 120 < 660 ? (int)W - 120 : 660;
-	px = ((int)W - pw) / 2; py = ((int)H - ph) / 2; tw = pw - 56;
-	ayaneo_fill(fb, pitch, 0, 0, (int)W, (int)H, 0xFF000000u);
-	ayaneo_fill(fb, pitch, px, py, pw, ph, 0xFF10141Cu);
-	ayaneo_fill(fb, pitch, px, py, pw, 6, 0xFF5090F0u);
-	link_line(fb, pitch, px + 28, py + 24, 3, 0xFFFFFFFFu, p->title_en, tw);
-	if (p->theirs) snprintf(t, sizeof t, "%s + %s", p->mine, p->theirs);
-	else snprintf(t, sizeof t, "%s", p->mine);
-	link_line(fb, pitch, px + 28, py + 84, 2, 0xFFC8D0E0u, t, tw);
-	if (p->other) {
-		snprintf(t, sizeof t, "With %s", p->other);
-		link_line(fb, pitch, px + 28, py + 110, 1, 0xFF8890A0u, t, tw);
-	}
-	link_line(fb, pitch, px + 28, py + 160, 2, 0xFFFFFFFFu, p->step_en, tw);
-	ayaneo_fill(fb, pitch, px + 28, py + 192, tw, 8, 0xFF303848u);
-	if (p->total) {
-		unsigned int d = p->done < p->total ? p->done : p->total;
-		ayaneo_fill(fb, pitch, px + 28, py + 192, (int)((unsigned long long)tw * d / p->total), 8, 0xFF5090F0u);
-		if (p->items) { snprintf(a, sizeof a, "%u", p->done); snprintf(b, sizeof b, "%u", p->total); }
-		else { link_bytes(a, sizeof a, p->done); link_bytes(b, sizeof b, p->total); }
-		if (p->kbs && p->secs_left)
-			snprintf(t, sizeof t, "%s of %s, %u KB/s, %u s left", a, b, p->kbs, p->secs_left);
-		else
-			snprintf(t, sizeof t, "%s of %s", a, b);
-		link_line(fb, pitch, px + 28, py + 212, 1, 0xFF8890A0u, t, tw);
-	} else {	/* waiting: a short stretch that moves along */
-		int span = tw / 5, ph100 = (int)((gpt4_get_current_tick() / 130000u) % 100u);
-		ayaneo_fill(fb, pitch, px + 28 + (tw - span) * ph100 / 100, py + 192, span, 8, 0xFF5090F0u);
-	}
-	snprintf(t, sizeof t, "B %s", p->hint_en ? p->hint_en : "Cancel");
-	ayaneo_text(fb, pitch, px + 28, py + ph - 26, 1, 0xFF8890A0u, t);
-	ayaneo_canvas_present();
-	return cancel;
-}
-#endif
 
 /*
  * Run the SNES-style ROM selector. Returns the chosen ROM index, or -2 if the

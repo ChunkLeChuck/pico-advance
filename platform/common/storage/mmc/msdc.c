@@ -413,24 +413,6 @@ int msdc_register_partial_restore(struct mmc_host* host)
 }
 #endif
 
-static void msdc_dump_info(struct mmc_host *host)
-{
-	// 1: dump msdc hw register
-	msdc_dump_register(host);
-
-	// 2: For designer
-	msdc_dump_dbg_register(host);
-
-	// 3: check msdc clock gate and clock source
-	msdc_dump_clock_sts(host);
-
-	// 4: check msdc pmic ldo
-	msdc_dump_ldo_sts(host);
-
-	// 5: check msdc gpio
-	msdc_dump_padctl_by_id(host->id);
-}
-
 void msdc_clr_fifo(struct mmc_host *host)
 {
 	u32 base = host->base;

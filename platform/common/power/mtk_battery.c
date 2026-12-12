@@ -174,7 +174,6 @@ int BattVoltToTemp(int dwVolt, int volt_cali)
 	long long TRes;
 	int sBaTTMP = -100;
 
-	int vbif28 = RBAT_PULL_UP_VOLT;	/* 2 side: BattVoltToTemp, TempToBattVolt */
 	int delta_v;
 
 	TRes_temp = (RBAT_PULL_UP_R * (long long) dwVolt);
@@ -197,7 +196,6 @@ int BattVoltToTemp(int dwVolt, int volt_cali)
 	else
 		sBaTTMP = BattThermistorConverTemp((int)TRes - BIF_NTC_R);
 
-	dprintf(INFO, "[BattVoltToTemp] %d %d %d %d\n", dwVolt, RBAT_PULL_UP_R, vbif28, volt_cali);
 	return sBaTTMP;
 }
 

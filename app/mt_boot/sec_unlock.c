@@ -329,7 +329,6 @@ void fastboot_oem_unlock(const char *arg, void *data, unsigned sz)
 {
 	int ret = B_OK;
 	char msg[128] = {0};
-	unsigned int unlock_allowed = 0;
 
 	unlock_warranty();
 

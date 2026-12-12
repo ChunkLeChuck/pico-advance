@@ -256,39 +256,6 @@ void mtk_wdt_restart(void)
 	DRV_WriteReg32(MTK_WDT_RESTART, MTK_WDT_RESTART_KEY);
 }
 
-static void mtk_wdt_sw_reset(void)
-{
-	WDTLOG("WDT SW RESET\n");
-	/* DRV_WriteReg32 (0x70025000, 0x2201); */
-	/* DRV_WriteReg32 (0x70025008, 0x1971); */
-	/* DRV_WriteReg32 (0x7002501C, 0x1209); */
-	mtk_wdt_reset(1);/* NOTE here, this reset will cause by pass power key */
-
-	/* system will reset */
-
-	while (1) {
-		WDTLOG("SW reset fail ...\n");
-	};
-}
-
-static void mtk_wdt_hw_reset(void)
-{
-	WDTLOG("WDT_HW_Reset\n");
-
-	/* 1. set WDT timeout 1 secs, 1*64*512/32768 = 1sec */
-	mtk_wdt_set_time_out_value(1);
-
-	/* 2. enable WDT debug reset enable, generating irq disable, ext reset disable */
-	/* ext reset signal low, wdt enalbe */
-	mtk_wdt_mode_config(TRUE, FALSE, FALSE, FALSE, TRUE);
-
-	/* 3. reset the watch dog timer to the value set in WDT_LENGTH register */
-	mtk_wdt_restart();
-
-	/* 4. system will reset */
-	while (1);
-}
-
 const char *mtk_wdt_get_last_stage(void)
 {
 	unsigned int reg;
@@ -490,15 +457,6 @@ const char *mtk_wdt_get_last_stage(void)
 void mtk_wdt_restart(void)
 {
 	WDTLOG("WDT Dummy mtk_wdt_restart called\n");
-}
-static void mtk_wdt_sw_reset(void)
-{
-	WDTLOG("WDT Dummy mtk_wdt_sw_reset called\n");
-}
-
-static void mtk_wdt_hw_reset(void)
-{
-	WDTLOG("WDT Dummy mtk_wdt_hw_reset called\n");
 }
 void rgu_swsys_reset(WD_SYS_RST_TYPE reset_type)
 {

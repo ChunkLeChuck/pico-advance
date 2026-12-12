@@ -163,8 +163,6 @@ void write_protect_flow(void)
 {
 #if !defined(MACH_FPGA)
 
-	int ret = 0;
-
 	set_write_protect();
 	pal_log_err("write protect Done! \n");
 

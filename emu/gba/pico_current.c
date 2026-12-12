@@ -749,7 +749,6 @@ static void art_load(void)
 
 /* ---- state ---------------------------------------------------------------------------------- */
 enum { TAB_GAMES, TAB_RESUME, TAB_SETTINGS, TAB_LINK, TAB_NET };
-#define NTABS (HOME_LINK ? 5 : 3)       /* the Link and Network tabs only where there is Bluetooth and Wi-Fi */
 static const char *s_sysname[NSYS] = { "Game Boy", "Game Boy Color", "Game Boy Advance", "Super Nintendo",
 					"Mega Drive / Genesis", "Master System", "Game Gear", "SG-1000", "NES" };
 
@@ -1225,32 +1224,6 @@ static void hints(const char *const *codes, const char *const *labels, int n)
 		xx += text(&A.hint, xx, U(720 - 22), tr(labels[i]), C_MUTED, 256, 0, 0, 0) + U(13);
 	}
 }
-static void rail(void)
-{
-	static const char *label[5] = { "Games", "Resume", "Settings", "Link", "Network" };
-	float pitch = s_uw * .116f < 148 ? s_uw * .116f : 148, yy = 119, x = s_p;
-	int i;
-	for (i = 0; i < NTABS; i++) {
-		int f = i == S.tab;
-		float need = 42 + (float)text_w(&A.railf_t, tr(label[i]), 0, 0) / g_s + 22;   /* a long word pushes the next tab on */
-		if (f) draw_mask(&A.glow, U(x + 20) - A.glow.w / 2, U(yy + 15) - A.glow.h / 2, C_ACCENT, 256);
-		if (i == TAB_LINK) {	/* no picture of its own in the pack: two links of a chain, of the hint ring */
-			int ry = U(yy + 15) - A.ring.h / 2 + (f ? 0 : U(2.5f));
-			draw_mask(&A.ring, U(x + 2), ry, f ? C_INK : C_MUTED, 256);
-			draw_mask(&A.ring, U(x + 2) + A.ring.w * 2 / 3, ry, f ? C_INK : C_MUTED, 256);
-		} else if (i == TAB_NET) {	/* none either: four signal bars rising */
-			int b, base = U(yy + 26) + (f ? 0 : U(2.5f));
-			for (b = 0; b < 4; b++) {
-				int h = U(6 + 5.5f * b);
-				fill(U(x + 4 + 7.5f * b), base - h, U(4.5f), h, f ? C_INK : C_MUTED, 256);
-			}
-		} else
-		draw_mask(f ? &A.railf[i] : &A.rail[i], U(x), U(yy) + (f ? 0 : U(2.5f)), f ? C_INK : C_MUTED, 256);
-		text(f ? &A.railf_t : &A.rail_t, U(x + 42), U(yy + 23), tr(label[i]), f ? C_INK : C_MUTED, 256, 0, 0, 0);
-		if (f) fill(U(x), U(yy + 41) - 1, U(77), U(1.8f) > 1 ? U(1.8f) : 2, C_ACCENT, 256);
-		x += need > pitch ? need : pitch;
-	}
-}
 /* list rows: the focused one gets the accent wash and bar */
 static void rows(float x, float y, float w, float pitch, const char *const *items, const char *const *values,
 		 int n, int focus, const cfont *fn, const cfont *ff, const cfont *fv)
@@ -1276,15 +1249,6 @@ static void rows(float x, float y, float w, float pitch, const char *const *item
 		}
 		hline(xi + U(14), xi + wi, yy + ph - 1, C_MUTED, 49);
 	}
-}
-static void button(float x, float y, const char *label, const cimg *icon)
-{
-	int tw, w;
-	label = tr(label);
-	tw = text_w(&A.button, label, 0, 0); w = U(38) + tw + U(20);
-	pill_fill(U(x), U(y), w, U(41), C_INK, 256);
-	if (icon) draw_mask(icon, U(x + 12), U(y + 11), C_BTN_INK, 256);
-	text(&A.button, U(x + 38), U(y + 26), label, C_BTN_INK, 256, 0, 0, 0);
 }
 /* a game's box art fitted into the art box, or the console when it has none */
 static void art(int rom, float rx, float ry, float rw, float rh)
@@ -1324,33 +1288,6 @@ static void stage_draw(void)
 	{
 		const cimg *h = &A.hw[cur];
 		draw_img(h, U(hx + 20 * (1 - m)) + (U(hw) - h->w) / 2, U(hy) + (U(hh) - h->h) / 2, old != cur && m < 1 ? (int)(m * 256) : 256);
-	}
-}
-static void home_games(void)
-{
-	float x = s_p + 9, yy = 720 * .375f, base = 720 - 101, span;
-	int cur = S.systype[S.sys], i, cx, w;
-	char t[64];
-	if (S.sys_t >= 1) stage_draw();   /* at rest the consoles are part of the menu layer */
-	/* the system, its count, the way in */
-	text(&A.tag13, U(x), U(yy), tr("Game systems"), C_MUTED, 256, 0, U(2), 1);
-	draw_mask(&A.logo[cur], U(x), U(yy + 25 + 41.5f) - A.logo[cur].h / 2, C_INK, 256);
-	snprintf(t, sizeof t, tr_n(S.syscount[S.sys], "%d game", "%d games"), S.syscount[S.sys]);
-	w = text(&A.count, U(x), U(yy + 154), t, C_INK, 256, 0, 0, 0);
-	cx = U(x) + w + U(14);
-	disc((float)cx, U(yy + 148) + .0f, U(2) + .0f, C_MUTED, 256);
-	text(&A.lib, cx + U(14), U(yy + 154), tr("Library"), C_MUTED, 256, 0, 0, 0);
-	button(x, yy + 190, "Open library", &A.ic_library);
-	/* the systems strip */
-	hline(U(s_p), U(s_uw - s_p), U(base - 27), C_MUTED, 72);
-	text(&A.tag11, U(s_p), U(base + 4), tr("Systems"), C_MUTED, 256, 0, U(2), 1);
-	span = (s_uw - 2 * s_p - 121) / (S.nsys > 4 ? S.nsys : 4);
-	if (span > 168) span = 168;
-	for (i = 0; i < S.nsys; i++) {
-		const cimg *l = &A.slogo[S.systype[i]];
-		int xx = U(s_p + 118 + i * span);
-		draw_mask(l, xx, U(base - 16 + 16.5f) - l->h / 2, C_INK, i == S.sys ? 256 : 133);
-		if (i == S.sys) fill(xx, U(base + 26), l->w, U(1.8f) > 1 ? U(1.8f) : 2, C_ACCENT, 256);
 	}
 }
 /* "Played 3 h 05 min" into t[96] (a short go counts as a minute) */
@@ -1442,19 +1379,6 @@ static void game_list(const unsigned short *idx, int n, int sel, int top, int ti
 	}
 	letter_badge(s_p + lw / 2, yy + LIB_ROWS * 51 / 2);
 }
-static void home_resume(void)
-{
-	unsigned short idx[NRECENT];
-	int i;
-	for (i = 0; i < S.nrec; i++) idx[i] = (unsigned short)S.rec[i];
-	if (!S.nrec) {
-		text(&A.tag13, U(s_p), U(720 * .36f - 22), tr("Recently played"), C_MUTED, 256, 0, U(2), 1);
-		text(&A.empty, U(s_p), U(720 * .36f + 32), tr("The games you play appear here."), C_MUTED, 256, 0, 0, 0);
-		return;
-	}
-	game_list(idx, S.nrec, S.res_sel, S.res_sel >= LIB_ROWS ? S.res_sel - LIB_ROWS + 1 : 0,
-		  (int)(720 * .36f - 22), "Recently played");
-}
 /* the saved form of theme i: 0 for the first, the hash of its name for the others */
 static unsigned int theme_hash(int i) { return snes_hash(A.theme_id[i < 0 ? 0 : i]); }
 /* a row's value: the theme's own picks here, the rest as every theme shows them (pico_settings.c) */
@@ -1541,96 +1465,6 @@ static void __attribute__((unused)) home_settings(void)   /* Pico Advance: pa_se
 }
 #if PICO_LINK
 static int link_paint(const struct lui_progress *p);   /* the start of a session (below) */
-/* The Link tab: what the shared flow (pico_link_ui.c) shows, in this theme's look: the screen's
- * name large on the left with the game or console under it and what is going on, its list on the
- * right as the settings' rows. */
-static void home_link(void)
-{
-	struct lui_view v;
-	float top = 720 * .315f, xx = s_uw * .46f, lw = s_uw - s_p - xx, mid = top + 35, pitch = 57.6f, lx;
-	int ly;
-	lui_view(&v);
-	if (v.screen == LUI_CLOSED) return;
-	lx = xx - s_p - 20;
-	ly = U(mid + 20) - A.ring.h / 2;
-	draw_mask(&A.ring, U(s_p), ly, C_ACCENT, 256);
-	draw_mask(&A.ring, U(s_p) + A.ring.w * 2 / 3, ly, C_ACCENT, 256);
-	text_fit(&A.dname, U(s_p), U(mid + 93), v.title ? v.title : "", C_INK, 256, U(lx));
-	if (v.subtitle) text_fit(&A.lib, U(s_p), U(mid + 135), v.subtitle, C_INK, 256, U(lx));
-	if (v.status) text_wrap2(&A.lib, U(s_p), U(mid + (v.subtitle ? 178 : 141)), U(27), v.status, C_MUTED, 256, U(lx));
-	if (v.total) {	/* how far a file is, as the start's bar */
-		int by = U(mid + (v.subtitle ? 178 : 141) + 2 * 27 + 12), bw = U(lx);
-		fill(U(s_p), by, bw, U(4), C_MUTED, 64);
-		fill(U(s_p), by, (int)((unsigned long long)bw * (v.done < v.total ? v.done : v.total) / v.total), U(4), C_ACCENT, 256);
-	}
-	if (v.nrows) rows(xx, top, lw, pitch, v.rows, v.values, v.nrows, v.sel, &A.srow, &A.srowf, &A.sval);
-}
-#endif
-#if PICO_LINK
-/* The Network tab: what the shared flow (pico_net_ui.c) shows, as the Link tab does; its keyboard
- * as the search's, with the field on top. */
-static void net_keyboard(const struct nui_view *v)
-{
-	const struct nui_kb *k = &v->kb;
-	float kx = s_p, kw = s_uw - 2 * s_p, kp = kw / 10, fy = 206, ky = 300;	/* below the tabs */
-	int r, c;
-	text(&A.tag13, U(kx), U(186), k->field ? k->field : "", C_MUTED, 256, 0, U(2), 1);
-	pill_fill(U(kx), U(fy), U(kw), U(50), C_INK, 30);
-	{
-		int w = text(&A.row, U(kx + 24), U(fy + 33), k->shown, C_INK, 256, 0, 0, 0);
-		fill(U(kx + 24) + w + U(3), U(fy + 12), U(2) > 1 ? U(2) : 2, U(26), C_ACCENT, 256);
-	}
-	if (k->note) text(&A.hint, U(kx), U(fy + 78), k->note, C_MUTED, 256, 0, 0, 0);
-	for (r = 0; r < 5; r++)
-		for (c = 0; c < 10; c++) {
-			const char *lab;
-			char one[2];
-			float x = kx + c * kp, y = ky + r * 52, w = kp - 6;
-			int f, i;
-			if (r == 4) {	/* the wide keys, drawn from their first column */
-				for (i = 0; i < 5 && k->wide[i].col != c; i++) ;
-				if (i == 5) continue;
-				w = k->wide[i].span * kp - 6;
-				lab = k->wide[i].label;
-				f = k->r == 4 && k->c == c;
-			} else {
-				one[0] = k->keys[r][c]; one[1] = 0; lab = one;
-				f = k->r == r && k->c == c;
-			}
-			fill(U(x), U(y), U(w), U(46), f ? C_ACCENT : C_SHADE, f ? 70 : 110);
-			fill(U(x), U(y), U(w), 1, f ? C_ACCENT : C_MUTED, f ? 256 : 60);
-			fill(U(x), U(y + 46) - 1, U(w), 1, f ? C_ACCENT : C_MUTED, f ? 256 : 60);
-			fill(U(x), U(y), 1, U(46), f ? C_ACCENT : C_MUTED, f ? 256 : 60);
-			fill(U(x + w) - 1, U(y), 1, U(46), f ? C_ACCENT : C_MUTED, f ? 256 : 60);
-			if (r == 4) text_fit(&A.hint, U(x + w / 2) - text_w(&A.hint, lab, 0, 0) / 2, U(y + 28), lab, f ? C_INK : C_MUTED, 256, U(w - 8));
-			else text(f ? &A.rowf : &A.row, U(x + w / 2), U(y + 31), lab, f ? C_INK : C_MUTED, 256, 1, 0, 0);
-		}
-}
-static void home_net(void)
-{
-	struct nui_view v;
-	float top = 720 * .315f, xx = s_uw * .40f, lw = s_uw - s_p - xx, mid = top + 35, pitch = 51.2f, lx;
-	int b;
-	nui_view(&v);
-	if (v.screen == NUI_CLOSED) return;
-	if (v.screen == NUI_KEYBOARD) { net_keyboard(&v); return; }
-	lx = xx - s_p - 20;
-	for (b = 0; b < 4; b++) {	/* the tab's signal bars, large */
-		int h = U(14 + 13 * b);
-		fill(U(s_p + 17 * b), U(mid + 40) - h, U(10), h, C_ACCENT, 256);
-	}
-	text_fit(&A.dname, U(s_p), U(mid + 93), v.title ? v.title : "", C_INK, 256, U(lx));
-	if (v.subtitle) text_fit(&A.lib, U(s_p), U(mid + 135), v.subtitle, C_INK, 256, U(lx));
-	if (v.status) text_wrap2(&A.lib, U(s_p), U(mid + (v.subtitle ? 178 : 141)), U(27), v.status, C_MUTED, 256, U(lx));
-	if (v.total) {
-		int by = U(mid + (v.subtitle ? 178 : 141) + 2 * 27 + 12), bw = U(lx);
-		fill(U(s_p), by, bw, U(4), C_MUTED, 64);
-		fill(U(s_p), by, (int)((unsigned long long)bw * (v.done < v.total ? v.done : v.total) / v.total), U(4), C_ACCENT, 256);
-	}
-	if (v.nrows) rows(xx, top, lw, pitch, v.rows, v.values, v.nrows, v.sel, &A.srow, &A.srowf, &A.sval);
-	if (v.more_up) text(&A.hint, U(xx + lw / 2), U(top - 10), "^", C_MUTED, 256, 1, 0, 0);
-	if (v.more_down) text(&A.hint, U(xx + lw / 2), U(top + v.nrows * pitch + 18), "v", C_MUTED, 256, 1, 0, 0);
-}
 #endif
 static void library(void)
 {
@@ -2187,14 +2021,10 @@ static void pa_settings_paint(void);
 static int pg_blink(void);
 static void ui_compose(void)
 {
-	static const char *hc_games[3] = { "A", "Y", "LR" }, *hl_games[3] = { "Open library", "Search", "Section" };
 	static const char *hc_kb[5] = { "A", "Y", "X", "R", "B" }, *hl_kb[5] = { "Type", "Delete", "Space", "Results", "Back" };
 	static const char *hc_kb0[4] = { "A", "Y", "X", "B" }, *hl_kb0[4] = { "Type", "Delete", "Space", "Back" };
 	static const char *hc_sr[2] = { "A", "B" }, *hl_sr[2] = { "Launch", "Keyboard" };
 	static const char *hc_lib3[4] = { "A", "Y", "LR", "B" }, *hl_lib3[4] = { "Launch", "Search", "A-Z", "Back" };
-	static const char *hc_res[2] = { "A", "LR" }, *hl_res[2] = { "Resume", "Section" };
-	static const char *hc_resx[3] = { "A", "X", "LR" }, *hl_resx[3] = { "Resume", "Link", "Section" };
-	static const char *hc_set[2] = { "A", "LR" }, *hl_set[2] = { "Select", "Section" };
 	static const char *hc_lib[3] = { "A", "Y", "B" }, *hl_lib[3] = { "Launch", "Search", "Back" };
 	static const char *hc_pick[2] = { "A", "B" }, *hl_pick[2] = { "Play this game", "Back" };
 	static const char *hc_libx[4] = { "A", "X", "Y", "B" }, *hl_libx[4] = { "Launch", "Link", "Search", "Back" };
@@ -3002,10 +2832,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #define pico_classic_igm_overlay(o) ((void)(o))
 #define pico_classic_igm_card_ok() 0
 #define pico_classic_ra_target(b, p, w, h) ((void)0)
-#define pico_classic_ra_px(f, sc) 0
-#define pico_classic_ra_asc(f, sc) 0
-#define pico_classic_ra_text_w(f, sc, s) ((void)(s), 0)
-#define pico_classic_ra_text(f, sc, x, y, s, rgb, a) ((void)(s))
 /* the render profiler's counters (oem diag), defined in snes_menu.c, which Pico Advance does not build */
 unsigned g_perf[8];
 unsigned g_perf_xf[2];
@@ -4778,7 +4604,6 @@ static struct pico_ra_card s_cd;		/* the card shown now */
 static int s_cd_up;			/* the layer carries a card */
 static int s_layer_menu;		/* the layer last carried the menu (a card takes it only once it is down) */
 static int s_cd_fresh;			/* its first frame: its columns cleared top to bottom */
-static int s_cd_was[4];			/* where the last card frame drew (x0 y0 x1 y1) */
 volatile int g_ra_card_on_layer;		/* (pico_disp.inc leaves the game's picture alone) */
 volatile int g_ra_theme_cards;			/* a theme carries the cards (the old ones never come back then) */
 
@@ -4819,7 +4644,6 @@ static void fade_box(uint32_t *buf, int pitch, const int *b, unsigned a)
  * "23/50", a bar); each leaderboard's running value in a tracker at the bottom right, its digits in
  * cells of one width so a count does not jitter. All at the top right, over the game. */
 #define RA_AIR    0x0B1D42u
-#define RA_GOLD   0xFFD36Bu
 #define RA_GREEN  0x8FE3B0u
 #define RA_RED    0xFF9C9Cu
 #define RA_AMBER  0xFFC870u
@@ -4863,20 +4687,6 @@ static void rrect_fade(int x, int y, int w, int h, float r, uint32_t rgb, int op
 			if (d <= 0) continue;
 			put(x + i, y + j, rgb, d >= 1 ? o : (int)(d * o));
 		}
-}
-/* the cards' ground (melonds-nano's Ground): rim, air, the accent's wash and stripe */
-static void ra_ground(int x, int y, int w, int h, int r, uint32_t accent, int stripe)
-{
-	int px = 1;
-	rrect_fill(x, y, w, h, (float)r, C_MUTED, 61);
-	rrect_fill(x + px, y + px, w - 2 * px, h - 2 * px, (float)(r - px), RA_AIR, 256);
-	if (!accent) return;
-	rrect_fade(x + px, y + px, w - 2 * px, h - 2 * px, (float)(r - px), accent, 41, w * 62 / 100);
-	if (stripe) {	/* the lit left edge, along the corners' curve */
-		g_cx0 = x; g_cx1 = x + U(3) + 1;
-		rrect_fill(x, y, 2 * r + U(6), h, (float)r, accent, 256);
-		g_cx0 = g_cx1 = 0;
-	}
 }
 /* the badge (48 x 48 RGB565) at size px, bilinear, on its dark backing; a trophy in its place */
 static void ra_pic(int x, int y, int size, const unsigned short *px, uint32_t accent)
@@ -4942,205 +4752,7 @@ static int s_cd_tick_long;			/* its title is on the ticker (drawn each frame whi
 
 /* the cards' words: in the Current theme its pack's fonts (Inter, as melonds-nano's), in a Classic
  * theme the kit's (pico_classic_igm.c), in panel pixels either way */
-enum { RF_HEAD, RF_TITLE, RF_BODY, RF_FIG, RF_CHIP, RF_N };
 static int s_rf_classic;
-static const signed char k_rf_cf[RF_N] = { 2, 0, 1, 1, 2 };		/* CF_S, CF_L, CF_M, CF_M, CF_S */
-static const float k_rf_sc[RF_N] = { .78f, .74f, .8f, .86f, .74f };
-static const cfont *rf_cur(int r)
-{
-	return r == RF_HEAD ? &G.tag13 : r == RF_TITLE ? &G.dname : r == RF_BODY ? &G.srow : r == RF_FIG ? &G.srowf : &G.sval;
-}
-static const char *rf_up(const char *s, int upper, char *b, int cap)
-{
-	int i;
-	if (!upper) return s;
-	for (i = 0; s[i] && i < cap - 1; i++) b[i] = (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]);
-	b[i] = 0;
-	return b;
-}
-static int rf_w(int r, const char *s, int ls, int upper)
-{
-	char b[160];
-	if (!s_rf_classic) return text_w(rf_cur(r), s, ls, upper);
-	return pico_classic_ra_text_w(k_rf_cf[r], k_rf_sc[r], rf_up(s, upper, b, sizeof b));
-}
-static void rf_text(int r, int x, int y, const char *s, uint32_t rgb, int anchor, int ls, int upper)
-{
-	char b[160];
-	if (!s_rf_classic) { text(rf_cur(r), x, y, s, rgb, 256, anchor, ls, upper); return; }
-	pico_classic_ra_text(k_rf_cf[r], k_rf_sc[r], x, y, rf_up(s, upper, b, sizeof b), rgb, anchor);
-}
-static int rf_asc(int r) { return s_rf_classic ? pico_classic_ra_asc(k_rf_cf[r], k_rf_sc[r]) : rf_cur(r)->asc; }
-static int rf_px(int r) { return s_rf_classic ? pico_classic_ra_px(k_rf_cf[r], k_rf_sc[r]) : rf_cur(r)->px; }
-/* s cut with an ellipsis to max_w px (into b) */
-static const char *rf_fit(int r, const char *s, int max_w, char *b, int cap)
-{
-	int n = (int)strlen(s);
-	if (rf_w(r, s, 0, 0) <= max_w || n >= cap - 4) return s;
-	memcpy(b, s, (size_t)n + 1);
-	while (n > 0) {
-		n--;
-		while (n > 0 && ((unsigned char)b[n] & 0xC0) == 0x80) n--;
-		b[n] = (char)0xE2; b[n + 1] = (char)0x80; b[n + 2] = (char)0xA6; b[n + 3] = 0;
-		if (rf_w(r, b, 0, 0) <= max_w) break;
-	}
-	return b;
-}
-/* the title: on the ticker when wider than its box (Current), cut short in the Classic fonts */
-static void rf_ticker(int r, int x, int y, int box, const char *s, uint32_t rgb, float t)
-{
-	char b[192];
-	if (!s_rf_classic) { text_ticker(rf_cur(r), x, y, box, s, rgb, 256, t); return; }
-	rf_text(r, x, y, rf_fit(r, s, box, b, sizeof b), rgb, 0, 0, 0);
-}
-/* two lines at most (Current), one cut short (Classic) */
-static void rf_wrap2(int r, int x, int y, int lh, const char *s, uint32_t rgb, int max_w)
-{
-	char b[192];
-	if (!s_rf_classic) { text_wrap2(rf_cur(r), x, y, lh, s, rgb, 256, max_w); return; }
-	rf_text(r, x, y, rf_fit(r, s, max_w, b, sizeof b), rgb, 0, 0, 0);
-}
-
-/* one card at the top right: its box into r (x0 y0 x1 y1) */
-static void ra_card(const struct pico_ra_card *c, int *r, float t)
-{
-	int big = c->kind == PICO_RA_CARD_MASTERED, P = U(big ? 92 : 72), x0, right = U(16), pad = U(big ? 16 : 13);
-	int W, H, colW, x, y, chipw = 0, hb, tb, lb = 0, nb = 0, rad = U(big ? 16 : 13), lines = 0, sp = s_rf_classic ? 0 : U(1.2f);
-	uint32_t acc = c->kind == PICO_RA_CARD_UNLOCK || big ? RA_GOLD : c->kind == PICO_RA_CARD_GAME ?
-		       (c->hardcore ? RA_GOLD : C_ACCENT) :
-		       c->kind == PICO_RA_CARD_NOTE ? (c->pct < 0 ? RA_RED : c->pct == 1 ? RA_GREEN : RA_AMBER) :
-		       c->kind == PICO_RA_CARD_BOARD ? (c->pct < 0 ? RA_RED : C_ACCENT) : C_ACCENT;
-	char chip[32], hb_s[64];
-	const unsigned short *pic = c->badge[0] ? pico_ra_badge(c->badge) : 0;
-	x0 = c->plain ? U(19) : U(19) + P + U(16);	/* a plain note: no picture, its words from the edge */
-	chip[0] = 0;
-	if (c->chip[0]) snprintf(chip, sizeof chip, "%s", c->chip);	/* (a leaderboard's score) */
-	else if (c->points >= 0) snprintf(chip, sizeof chip, "+%d", c->points);
-	if (chip[0]) chipw = rf_w(RF_CHIP, chip, 0, 0) + U(16);
-	snprintf(hb_s, sizeof hb_s, "%s", c->head);
-	{
-		int need = rf_w(RF_HEAD, hb_s, sp, 1) + (chipw ? chipw + U(12) : 0), tw = rf_w(RF_TITLE, c->title, 0, 0);
-		int lw = c->line[0] ? rf_w(RF_BODY, c->line, 0, 0) : 0, maxW = U(500), minW = c->plain ? U(200) : U(big ? 400 : 320);
-		int nw = c->note[0] ? rf_w(RF_BODY, c->note, 0, 0) : 0;
-		if (tw > need) need = tw;
-		if (lw > need) need = lw;
-		if (nw > need) need = nw;
-		need += x0 + right;
-		if (maxW > g_W * 62 / 100) maxW = g_W * 62 / 100;
-		W = need < maxW ? need : maxW;
-		if (W < (minW < maxW ? minW : maxW)) W = minW < maxW ? minW : maxW;
-	}
-	colW = W - x0 - right;
-	hb = pad + rf_asc(RF_HEAD);
-	tb = hb + U(6) + rf_asc(RF_TITLE);
-	y = tb + (rf_px(RF_TITLE) - rf_asc(RF_TITLE));
-	if (c->line[0]) {
-		lb = y + U(4) + rf_asc(RF_BODY);
-		lines = rf_w(RF_BODY, c->line, 0, 0) > colW && !s_rf_classic ? 2 : 1;
-		y = lb + (lines - 1) * (rf_px(RF_BODY) + U(2)) + (rf_px(RF_BODY) - rf_asc(RF_BODY));
-	}
-	if (c->note[0]) {	/* the player and the time played (the mastery card) */
-		nb = y + U(4) + rf_asc(RF_BODY);
-		y = nb + (rf_px(RF_BODY) - rf_asc(RF_BODY));
-	}
-	H = y + pad;
-	if (!c->plain && H < P + U(34)) H = P + U(34);
-	x = g_W - W - U(20);
-	y = U(20);
-	r[0] = x; r[1] = y; r[2] = x + W; r[3] = y + H;
-	ra_ground(x, y, W, H, rad, acc, 1);
-	if (big) rrect_fade(x + 1, y + 1, W - 2, H * 55 / 100, (float)(rad - 1), acc, 26, 0);
-	if (!c->plain) ra_pic(x + U(19), y + (H - P) / 2 < U(17) ? y + (H - P) / 2 : y + U(17), P, pic, acc);
-	if (chipw) {
-		int ch = rf_px(RF_CHIP) + U(6), cy = y + hb - rf_asc(RF_CHIP) - U(3);
-		rrect_fill(x + W - right - chipw, cy, chipw, ch, (float)(ch / 2), acc, 51);
-		rf_text(RF_CHIP, x + W - right - chipw + U(8), cy + U(3) + rf_asc(RF_CHIP), chip, acc, 0, 0, 0);
-	}
-	{
-		char cut[64];
-		rf_text(RF_HEAD, x + x0, y + hb, rf_fit(RF_HEAD, hb_s, colW - (chipw ? chipw + U(12) : 0), cut, sizeof cut), acc, 0, sp, 1);
-	}
-	s_cd_tick_long = !s_rf_classic && rf_w(RF_TITLE, c->title, 0, 0) > colW;
-	rf_ticker(RF_TITLE, x + x0, y + tb, colW, c->title, C_INK, t);
-	if (c->line[0]) {
-		if (lines > 1) rf_wrap2(RF_BODY, x + x0, y + lb, rf_px(RF_BODY) + U(2), c->line, C_INK, colW);
-		else { char cut[192]; rf_text(RF_BODY, x + x0, y + lb, rf_fit(RF_BODY, c->line, colW, cut, sizeof cut), C_INK, 0, 0, 0); }
-	}
-	if (c->note[0]) { char cut[96]; rf_text(RF_BODY, x + x0, y + nb, rf_fit(RF_BODY, c->note, colW, cut, sizeof cut), C_MUTED, 0, 0, 0); }
-}
-
-/* the progress pill at the top right: the badge, "23/50", a bar */
-static void ra_pill(const struct pico_ra_card *c, int *r)
-{
-	int h = U(42), P = U(30), tx = U(7) + P + U(11), tw = rf_w(RF_FIG, c->line, 0, 0), barW = U(86), bx, w, x, y;
-	int pct = c->pct < 0 ? 0 : c->pct > 100 ? 100 : c->pct;
-	bx = tx + tw + U(14);
-	w = bx + barW + U(18);
-	x = g_W - w - U(20); y = U(20);
-	r[0] = x; r[1] = y; r[2] = x + w; r[3] = y + h;
-	ra_ground(x, y, w, h, h / 2, 0, 0);
-	ra_pic(x + U(7), y + (h - P) / 2, P, c->badge[0] ? pico_ra_badge(c->badge) : 0, C_ACCENT);
-	rf_text(RF_FIG, x + tx, y + h / 2 + rf_asc(RF_FIG) / 2 - U(1), c->line, C_INK, 0, 0, 0);
-	rrect_fill(x + bx, y + h / 2 - U(3), barW, U(6), (float)U(3), C_MUTED, 56);
-	if (pct) rrect_fill(x + bx, y + h / 2 - U(3), barW * pct / 100 > U(6) ? barW * pct / 100 : U(6), U(6), (float)U(3), C_ACCENT, 256);
-}
-
-/* a leaderboard's running value at the bottom right (k from the bottom) */
-static void ra_tracker(const char *v, int k, int *r)
-{
-	int cell = 0, tw = 0, h = U(42), w, x, y, i;
-	char d[2] = { 0, 0 };
-	for (d[0] = '0'; d[0] <= '9'; d[0]++) { int a = rf_w(RF_FIG, d, 0, 0); if (a > cell) cell = a; }
-	for (i = 0; v[i]; i++) { d[0] = v[i]; tw += v[i] >= '0' && v[i] <= '9' ? cell : rf_w(RF_FIG, d, 0, 0); }
-	w = U(14) + U(14) + U(12) + tw + U(18);
-	x = g_W - w - U(20);
-	y = g_H - U(20) - (k + 1) * h - k * U(8);
-	r[0] = x; r[1] = y; r[2] = x + w; r[3] = y + h;
-	ra_ground(x, y, w, h, U(11), 0, 0);
-	disc((float)(x + U(21)), (float)(y + h / 2), (float)U(6), C_ACCENT, 256);	/* (the timer's place: the accent dot) */
-	{
-		int px = x + U(40);
-		for (i = 0; v[i]; i++) {
-			int a;
-			d[0] = v[i];
-			a = v[i] >= '0' && v[i] <= '9' ? cell : rf_w(RF_FIG, d, 0, 0);
-			rf_text(RF_FIG, px + a / 2, y + h / 2 + rf_asc(RF_FIG) / 2 - U(1), d, C_INK, 1, 0, 0);
-			px += a;
-		}
-	}
-}
-
-/* a round-ended line x0,y0 to x1,y1, rad px thick on each side (the tick and the cross) */
-static void ra_stroke(float x0, float y0, float x1, float y1, float rad, uint32_t rgb)
-{
-	float dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy;
-	int i, n;
-	for (n = 1; (float)(n * n) < len * 4; n++) ;	/* (a step every half pixel) */
-	for (i = 0; i <= n; i++) disc(x0 + dx * i / n, y0 + dy * i / n, rad, rgb, 256);
-}
-/* a challenge's badge, k-th down the left of the game (melonds-nano's): a gold ring while it is on,
- * green with a tick when it unlocked, red with a cross (the badge grey) when it failed */
-static void ra_challenge(const struct pico_ra_chal *c, int k, int *r)
-{
-	int S = U(58), x = U(12), y = g_H * 16 / 100 + k * (S + U(8)), B = U(40), i, j;
-	uint32_t tone = c->outcome > 0 ? RA_GREEN : c->outcome < 0 ? RA_RED : RA_GOLD;
-	r[0] = x; r[1] = y; r[2] = x + S; r[3] = y + S;
-	ra_ground(x, y, S, S, U(11), 0, 0);
-	rrect_fill(x + U(3), y + U(3), S - U(6), S - U(6), (float)U(9), tone, 77);
-	ra_pic(x + U(9), y + U(9), B, c->badge[0] ? pico_ra_badge(c->badge) : 0, RA_GOLD);
-	if (c->outcome < 0) ra_grey(x + U(9), y + U(9), B);	/* failed: the badge in grey */
-	if (c->outcome) {
-		float cx = (float)(x + S - U(13)), cy = (float)(y + S - U(13)), q = (float)U(5), w = U(1.6f) > 1 ? (float)U(1.6f) : 1.0f;
-		disc(cx, cy, (float)U(10.5f), tone, 256);
-		if (c->outcome > 0) {
-			ra_stroke(cx - q, cy, cx - q * .3f, cy + q * .7f, w * .5f, RA_AIR);
-			ra_stroke(cx - q * .3f, cy + q * .7f, cx + q, cy - q * .7f, w * .5f, RA_AIR);
-		} else {
-			ra_stroke(cx - q * .7f, cy - q * .7f, cx + q * .7f, cy + q * .7f, w * .5f, RA_AIR);
-			ra_stroke(cx - q * .7f, cy + q * .7f, cx + q * .7f, cy - q * .7f, w * .5f, RA_AIR);
-		}
-	}
-}
 
 /* ---- the Achievements page's detail: a panel out of the drawer to the whole screen ----------------
  * A on an achievement opens it, growing from the drawer's edge over the game (melonds-nano's detail

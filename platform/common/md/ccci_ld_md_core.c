@@ -509,7 +509,7 @@ void load_modem_image(void)
 	unsigned char *smem_addr = NULL;
 	int smem_size = 0;
 	unsigned int md_load_status_flag = 0;
-	int time_lk_md_init = get_timer(0);
+	get_timer(0);
 	char buf[128];
 
 	memset(md1_version, 0, sizeof(md1_version));
@@ -705,7 +705,6 @@ _OK_and_exit:
 
 	ccci_ld_md_add_wrapper_api_info();
 	ccci_lk_info_ctl_dump();
-	ALWAYS_LOG("[PROFILE] ------- load_modem_image init cost %d ms ----\n", (int)get_timer(time_lk_md_init));
 	ret = ccci_get_md_version(MD_SYS1, buf, 128);
 	ALWAYS_LOG("[MD1 Baseband version] %s(%d)\r\n", buf, ret);
 	ret = ccci_get_md_version(MD_SYS3, buf, 128);

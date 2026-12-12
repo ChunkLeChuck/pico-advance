@@ -81,8 +81,6 @@ extern S32 mt_get_gpio_mode(u32 pin);
 #define AYANEO_SPK_EN_GPIO	24
 #define AYANEO_SPK2_EN_GPIO	21
 
-/* max decoded PCM we will play (bytes). 48k*2ch*2B = 192000 B/s -> ~5.4 s. */
-#define AYANEO_PCM_MAX		(1024u * 1024u)
 /* max compressed payload we will read from the partition. */
 #define AYANEO_AUDIO_COMPMAX	(768u * 1024u)
 
@@ -193,18 +191,10 @@ static inline void pmic_rmw(unsigned int reg, unsigned int mask, unsigned int va
 /* delay from boot-audio start to the first sample leaving the speaker */
 #define AYANEO_AUDIO_DELAY_MS	250
 
-/* playback volume, 0-100 percent (0 = silent). Set via the build (see the
- * project .mk); applied in code by scaling the decoded PCM so the stored asset
- * stays full-scale and the level is a flexible per-build/per-user knob. */
-/* software fade applied to the tail of the clip so the stream ends at zero */
-#define AYANEO_AUDIO_FADE_MS	24
-
 /* ================= state ================= */
 
-static unsigned char s_pcm[AYANEO_PCM_MAX] __attribute__((aligned(4096)));
 static volatile int s_audio_active;	/* audio thread is running */
 static volatile int s_audio_stop_req;	/* request the thread to stop early */
-static unsigned int s_audio_ms;
 
 #include "../common/pico/ayaneo_settings.inc"
 
@@ -461,47 +451,6 @@ static void mt6359_hp_mute_ramp(void)
 			pmic_rmw(MT6359_ZCD_CON2, 0x0f9f,
 				 ((unsigned)idx << 7) | (unsigned)idx);
 		udelay(600);
-	}
-}
-
-/*
- * Scale the decoded PCM by the configured volume (0-100), on the level's dB scale
- * (AYANEO_VOL_DB10), in place on the 16-bit stereo buffer. vol>=100 is a no-op.
- */
-static void apply_volume(unsigned int pcm_bytes, unsigned int vol)
-{
-	short *s = (short *)s_pcm;
-	unsigned int n = pcm_bytes / 2;		/* samples (both channels) */
-	unsigned int i, q;
-
-	if (vol >= 100)
-		return;
-	q = vol_q16(AYANEO_VOL_DB10((int)vol));	/* out of 65536 */
-	for (i = 0; i < n; i++)
-		s[i] = (short)((s[i] * (int)q) >> 16);
-}
-
-/*
- * Fade the tail of the clip to zero so the waveform ends at silence: this
- * removes the DC step / click that a hard DMA stop on a non-zero sample would
- * make. In-place on the 16-bit stereo buffer.
- */
-static void apply_tail_fade(unsigned int pcm_bytes, unsigned int rate)
-{
-	short *s = (short *)s_pcm;
-	unsigned int frames = pcm_bytes / 4;		/* stereo, 16-bit */
-	unsigned int fade = rate * AYANEO_AUDIO_FADE_MS / 1000;
-	unsigned int i, div;
-
-	if (fade == 0 || fade > frames)
-		fade = frames;
-	div = (fade > 1) ? (fade - 1) : 1;
-	for (i = 0; i < fade; i++) {
-		unsigned int f = frames - fade + i;
-		int sc = (int)(((fade - 1 - i) * 256) / div);	/* 256 -> 0 */
-
-		s[f * 2 + 0] = (short)((s[f * 2 + 0] * sc) >> 8);
-		s[f * 2 + 1] = (short)((s[f * 2 + 1] * sc) >> 8);
 	}
 }
 

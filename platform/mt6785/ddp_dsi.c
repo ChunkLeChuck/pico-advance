@@ -291,9 +291,6 @@ static const LCM_UTIL_FUNCS lcm_utils_dsidual;
 //static int dsi1_te_enable = 0;
 //static int dsidual_te_enable = 0;
 
-static void _DSI_INTERNAL_IRQ_Handler(DISP_MODULE_ENUM module, unsigned int param)
-{}
-
 static enum DSI_STATUS DSI_Reset(DISP_MODULE_ENUM module, void* cmdq)
 {
 	int i = 0;
@@ -426,7 +423,6 @@ void DSI_clk_ULP_mode(DISP_MODULE_ENUM module, void* cmdq, bool enter)
 void DSI_enter_ULPS(DISP_MODULE_ENUM module)
 {
 	int i = 0;
-	int ret = 0;
 	int cnt = 0;
 
 	/* DSI_clk_HS_mode(module, NULL, FALSE); */
@@ -475,7 +471,6 @@ void DSI_enter_ULPS(DISP_MODULE_ENUM module)
 void DSI_exit_ULPS(DISP_MODULE_ENUM module)
 {
 	int i = 0, cnt = 0;
-	int ret = 0;
 	unsigned int lane_num_bitvalue = 0;
 	unsigned int pll_clock = _dsi_context[i].dsi_params.PLL_CLOCK;
 	/* wake_up_prd * 1024 * cycle time > 1ms */
@@ -1449,7 +1444,7 @@ void fill_mipitx_reg2(unsigned int value, unsigned int addr)
 
 void fill_mipitx_impedance(DISP_MODULE_ENUM module, void* cmdq)
 {
-	unsigned int tmp = 0, i = 0, j = 0;
+	unsigned int i = 0;
 	unsigned int value = 0;
 	unsigned int mipitx_base;
 
@@ -1625,7 +1620,6 @@ void DSI_DPHY_clk_setting(DISP_MODULE_ENUM module, void* cmdq, LCM_DSI_PARAMS *d
 {
 	int i = 0;
 	unsigned int j = 0;
-	unsigned int k = 0;
 	unsigned int data_Rate = dsi_params->PLL_CLOCK * 2;
 	unsigned int pcw_ratio = 0;
 	unsigned int pcw = 0;
@@ -1634,11 +1628,6 @@ void DSI_DPHY_clk_setting(DISP_MODULE_ENUM module, void* cmdq, LCM_DSI_PARAMS *d
 	unsigned int delta1 = 2; /* Delta1 is SSC range, default is 0%~-5% */
 	unsigned int pdelta1 = 0;
 	/* struct mipitx_impedance m_mipitx_impedance[3]; */
-	unsigned int mipitx_base = 0;
-	unsigned int mipitx_addr = 0;
-	unsigned int mipitx_value = 0;
-	unsigned int tmp;
-	unsigned int efuse_addr[3] = {0x11C10190, 0x11C10194, 0x11C10198};
 
 	MIPITX_PAD_VALUE pad_mapping[MIPITX_PHY_LANE_NUM]
 		= {PAD_D0P_V, PAD_D1P_V, PAD_D2P_V, PAD_D3P_V, PAD_CKP_V, PAD_CKP_V};
@@ -2787,8 +2776,7 @@ void DSI_set_cmdq(DISP_MODULE_ENUM module, void* cmdq, unsigned int *pdata, unsi
 
 	unsigned int j = 0;
 	int i = 0;
-	char *module_name = ddp_get_module_name(module);
-	DISPCHECK("DSI_set_cmdq, module=%s, cmdq=0x%p\n", module_name, cmdq);
+	ddp_get_module_name(module);
 
 	for (i = DSI_MODULE_BEGIN(module); i <= DSI_MODULE_END(module); i++) {
 		if (0 != DSI_REG[i]->DSI_MODE_CTRL.MODE) {

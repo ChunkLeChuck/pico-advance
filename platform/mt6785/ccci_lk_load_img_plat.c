@@ -524,19 +524,6 @@ static int cal_share_mem_layout(int load_flag)
 /***************************************************************************************************
 ** HW remap section
 ***************************************************************************************************/
-extern unsigned int ddr_enable_4gb(void)__attribute__((weak));
-static int is_4gb_ddr_support_en(void)
-{
-	int ret;
-	if (ddr_enable_4gb) {
-		ret = ddr_enable_4gb();
-		ALWAYS_LOG("ddr_enable_4GB sta:%d\n", ret);
-		return ret;
-	} else {
-		ALWAYS_LOG("ddr 4GB disable\n");
-		return 0;
-	}
-}
 
 /*-------- Register base part -------------------------------*/
 /* HW remap for MD1 */
