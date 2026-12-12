@@ -36,8 +36,6 @@
 #include "pico_classic_igm.h"       /* the in-game menu in this theme's look */
 #include "pico_classic_set.h"       /* the menubar's pages: Link, Display, Settings, Language, System */
 #include "pico_classic_ui.h"        /* the language's letters for the menu's fonts */
-#include "pico_state_shot.h"         /* the states' pictures and times, for the Suspend Point List */
-#include "pico_clock.h"             /* when a state was made, in local time */
 #include "pico_input.h"             /* Pico Advance: LC and RC, the brightness on the shelf */
 #include <arch/arm/mmu.h>           /* arch_mmu_map: the box art slots (SNES_BOXART_PA) */
 #include <kernel/thread.h>          /* thread_sleep */
@@ -368,7 +366,6 @@ static unsigned short *s_vmap;
 static unsigned short *s_vorder;    /* the menu's order array */
 static int            s_vn;                 /* games in the current view */
 static int            s_sysfilter = -1;     /* -1 = All, else a GBA_CONSOLE_* value */
-static void classic_points(snes_menu *m, int vi);   /* the Suspend Point List's cards */
 /* Box art of every game: where its .ART is on the card (found once a power on by art_index, so
  * reading one is a run of clusters, no folder walk), and the slot holding it, if any. */
 struct art_loc { uint32_t clus, size; uint8_t nofat, state; uint16_t slot; };
@@ -1292,64 +1289,6 @@ static void apply_filter(int full_n)
 		snes_menu_set_gba_boxart(&s_menu, s_vboxart, &s_boxart_full_pk);
 		s_menu.gba_art_get = classic_art;
 	}
-	s_menu.points_get = classic_points;
-}
-
-/* ---- the Suspend Point List: the focused game's states, their pictures and when they were made ----
- * The pictures live at SNES_POINTS_PA (beside the box art slots). */
-#define SNES_POINT_BYTES (PSHOT_W * PSHOT_H * 3u)
-#if SNES_POINT_BYTES * 4u + PSHOT_W * PSHOT_H * 2u > SNES_POINTS_ROOM
-#error the pictures of the Suspend Point List outgrow their room
-#endif
-static const gba_rom_entry *s_pt_roms;	/* the games gba_snes_menu_run lists */
-static snes_img_entry s_pt_img[4];
-static snes_pack s_pt_pk;
-static const char *const k_point_ext[4] = { "sus", "st0", "st1", "st2" };   /* the cards' states */
-static void classic_points(snes_menu *m, int vi)
-{
-	extern const char *gba_state_dir_of(int system);
-	uint8_t *base = (uint8_t *)SNES_POINTS_PA;
-	uint16_t *pix = (uint16_t *)(void *)(base + 4u * SNES_POINT_BYTES);
-	fat_vol *v = gba_sd_menu_vol();
-	const gba_rom_entry *r;
-	const char *dir;
-	int k;
-	if (vi < 0 || vi >= s_vn || !v || !s_pt_roms) return;
-	if (!s_boxart_mapped) return;	/* their memory is not there: the cards show no pictures */
-	r = &s_pt_roms[s_vmap[vi]];
-	dir = gba_state_dir_of(r->type);
-	s_pt_pk.base = base;
-	for (k = 0; k < 4; k++) {
-		struct snes_point *p = &m->point[k];
-		unsigned char probe[16];
-		long long utc;
-		int w, h, i;
-		if (!gba_sd_read_named(v, dir, r->name, k_point_ext[k], probe, sizeof probe)) continue;
-		p->used = 1;
-		if (!pico_shot_load(v, dir, r->name, k_point_ext[k], pix, &w, &h, &utc)) continue;
-		{	/* RGB565 with an opaque alpha after each pixel: the renderer's 565A8 */
-			uint8_t *o = base + (unsigned)k * SNES_POINT_BYTES;
-			for (i = 0; i < w * h; i++) {
-				o[3 * i] = (uint8_t)pix[i];
-				o[3 * i + 1] = (uint8_t)(pix[i] >> 8);
-				o[3 * i + 2] = 255;
-			}
-		}
-		s_pt_img[k].w = (uint16_t)w;
-		s_pt_img[k].h = (uint16_t)h;
-		s_pt_img[k].flags = SNES_IMG_RGB565;
-		s_pt_img[k].pad = 0;
-		s_pt_img[k].pixels = (uint32_t)k * SNES_POINT_BYTES;
-		p->img = &s_pt_img[k];
-		p->pk = &s_pt_pk;
-		if (utc >= 1577836800LL) {	/* from 2020 on: a clock that was set */
-			long long local = utc + (long long)pico_clock_zone() * 900;
-			char d[24], t[24];
-			pico_clock_date_text(local, d, sizeof d);
-			pico_clock_time_text(local, t, sizeof t);
-			snprintf(p->when, sizeof p->when, "%s %s", d, t);
-		}
-	}
 }
 
 /* X advances the filter to All or the next system that actually has ROMs (skips empty ones). */
@@ -1703,7 +1642,6 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 	const snes_img_entry *cart;
 	unsigned int saved_mhz;
 	int lang_start;		/* the Language page's selection as the menu opened */
-	s_pt_roms = roms;
 	{ extern void ayaneo_joypad_kpa_reset_toggles(void); ayaneo_joypad_kpa_reset_toggles(); }   /* L2/R2 toggles never carry across sessions */
 	{ extern void pico_ra_card(fat_vol *v); pico_ra_card(gba_sd_menu_vol()); }   /* RetroAchievements' account */
 	{	/* System > Network: the card, its games (box art) */

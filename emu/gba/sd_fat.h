@@ -33,7 +33,7 @@ int gba_sd_load_bios(fat_vol *v, unsigned char *dst);
 enum {
 	GBA_CONSOLE_GB      = 0,   /* /roms/gb      *.gb            - gambatte, forced GB mode (other folder names: sd_fat.c) */
 	GBA_CONSOLE_GBC     = 1,   /* /roms/gbc     *.gbc           - gambatte, CGB mode */
-	GBA_CONSOLE_GBA     = 2,   /* /roms/gba     *.gba           - gpSP */
+	GBA_CONSOLE_GBA     = 2,   /* /roms/gba     *.gba           - armGBA */
 	GBA_CONSOLE_SNES    = 3,   /* /roms/snes    *.sfc/.smc      - snes9x */
 	GBA_CONSOLE_GENESIS = 4,   /* /roms/genesis *.md/.gen/.bin/.smd - Genesis-Plus-GX (Mega Drive) */
 	GBA_CONSOLE_SMS     = 5,   /* /roms/sms     *.sms           - Genesis-Plus-GX (Master System) */

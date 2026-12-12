@@ -35,7 +35,6 @@ void pico_shot_ext(const char *state_ext, char *out)
 }
 
 static void put16(uint8_t *p, unsigned v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
-static unsigned get16(const uint8_t *p) { return (unsigned)p[0] | (unsigned)p[1] << 8; }
 
 /* the picture in the 160 x 120 box at the shape it has on the screen, each pixel the average of the
  * part of the game's picture it covers; its size in *w, *h. 0 when there is no picture. */
@@ -109,28 +108,4 @@ int pico_shot_save(fat_vol *v, const char *dir, const char *rom, const char *sta
 	pico_shot_ext(state_ext, ext);
 	if (bg) return gba_sd_write_named_bg(v, dir, rom, ext, s_file, len);
 	return gba_sd_write_named(v, dir, rom, ext, s_file, len);
-}
-
-int pico_shot_load(fat_vol *v, const char *dir, const char *rom, const char *state_ext,
-		   uint16_t *pix, int *w, int *h, long long *utc)
-{
-	char ext[4];
-	uint32_t n;
-	unsigned pw, ph;
-	unsigned long long t = 0;
-	int i;
-	if (!v || !dir || !rom) return 0;
-	pico_shot_ext(state_ext, ext);
-	n = gba_sd_read_named(v, dir, rom, ext, s_file, SHOT_MAX);
-	if (n < SHOT_HEAD || s_file[0] != 'G' || s_file[1] != 'P' || s_file[2] != 'S' || s_file[3] != 'P' || s_file[4] != 1)
-		return 0;
-	pw = get16(s_file + 6);
-	ph = get16(s_file + 8);
-	if (pw > PSHOT_W || ph > PSHOT_H || n < SHOT_HEAD + pw * ph * 2u) return 0;   /* 0 x 0: the time alone */
-	for (i = 7; i >= 0; i--) t = t << 8 | s_file[12 + i];
-	memcpy(pix, s_file + SHOT_HEAD, pw * ph * 2u);
-	*w = (int)pw;
-	*h = (int)ph;
-	*utc = (long long)t;
-	return 1;
 }

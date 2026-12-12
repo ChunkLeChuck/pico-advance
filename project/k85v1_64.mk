@@ -63,15 +63,13 @@ AYANEO_AUDIO_TRACE ?= no
 ifeq ($(AYANEO_AUDIO_TRACE),yes)
 DEFINES += AYANEO_AUDIO_TRACE
 endif
-# Experimental: after the boot animation, run a GBA emulator (gpSP, ARM dynarec)
-# in LK instead of the kernel. Mutually exclusive with the GBC build - it takes
-# over the same hooks (ayaneo_gbc_start / _charging_screen / _select_held). The
-# core is a loadable blob built in its own repository (gpsp-pico, armGBA-pico).
-# Enable with `AYANEO_GBA=yes`.
+# Run a GBA emulator in LK instead of the kernel. It takes over the hooks
+# ayaneo_gbc_start / _charging_screen / _select_held. The core is a loadable blob
+# built in its own repository (armGBA-pico). Enable with `AYANEO_GBA=yes`.
 # GBA-from-SD-card flow (branch lk-gba-emu-sd-card): load gba_bios.bin + ROMs from
 # the microSD (roms/gba, saves/gba, states/gba) instead of boot_b, with a ROM-select
 # screen. If no card / no assets, fall through to the normal kernel boot. Implies
-# AYANEO_GBA (reuses the gpSP core + driver). Enable with `AYANEO_GBA_SD=yes`.
+# AYANEO_GBA (reuses the core and driver). Enable with `AYANEO_GBA_SD=yes`.
 AYANEO_GBA_SD ?= no
 ifeq ($(AYANEO_GBA_SD),yes)
 AYANEO_GBA := yes

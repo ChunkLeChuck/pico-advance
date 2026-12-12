@@ -122,15 +122,15 @@ void ayaneo_gbc_audio_submit(const unsigned int *samples, unsigned count)
 	arch_clean_cache_range((addr_t)s_gbc_ring, sizeof(s_gbc_ring));
 }
 
-/* ================= streaming audio for the GBA (gpSP) emulator =================
- * gpSP renders s16 interleaved stereo at its sound_frequency (65536 Hz by
- * default); box-resample it to the same 48 kHz ring the GBC path uses. Reuses
+/* ================= streaming audio for the GBA emulator =================
+ * The core renders s16 interleaved stereo at its own rate (armGBA: 32768 Hz);
+ * resample it to the same 48 kHz ring the GBC path uses. Reuses
  * the ring, the codec/AFE bring-up (ayaneo_gbc_audio_init), pause and shutdown -
  * only the input format + source rate differ, so only this submit is new. */
 #define GBA_SRC_HZ	32768u   /* armGBA's own rate; the glue no longer doubles it */
 
 static int s_ga_pl, s_ga_pr, s_ga_prime;   /* the last input sample, for the linear interpolation */
-static unsigned s_ga_src_hz = GBA_SRC_HZ;  /* the running core's rate: armGBA 32768, gpSP 65536 */
+static unsigned s_ga_src_hz = GBA_SRC_HZ;  /* the running core's rate: armGBA 32768 */
 static unsigned s_ga_phase;                /* 16.16 position within the current input step */
 /*
  * The resampler output increment is carried in 1/GA_FRAC-sample units (a
@@ -157,7 +157,7 @@ int ayaneo_gba_audio_drc_rate(void) { return s_ga_inc / GA_FRAC; }
  * the coarse boot-time seed. inc256 = 48000*5972.75*256*10 / hz1000
  *   = 733931520000 / hz1000. (65536/1097.25 = 59.7275 exactly.)
  */
-/* the loaded core's own audio rate (armGBA 32768, gpSP 65536), so the one resampler fits both */
+/* the loaded core's own audio rate (armGBA 32768) */
 void ayaneo_gba_audio_set_src_hz(unsigned hz)
 {
 	if (hz >= 8000u && hz <= 96000u) s_ga_src_hz = hz;

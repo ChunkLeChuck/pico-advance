@@ -29,10 +29,4 @@ int  pico_shot_save(fat_vol *v, const char *dir, const char *rom, const char *st
  * the core saves after that. */
 void pico_shot_keep(void);
 
-/* Reads the picture of dir/<game>.<state_ext>: its RGB565 pixels into pix (PSHOT_W * PSHOT_H at
- * most), its size (0 x 0: no picture) and when it was made (seconds since 1970 UTC, 0 not known).
- * 1 read, 0 none. */
-int  pico_shot_load(fat_vol *v, const char *dir, const char *rom, const char *state_ext,
-		    uint16_t *pix, int *w, int *h, long long *utc);
-
 #endif

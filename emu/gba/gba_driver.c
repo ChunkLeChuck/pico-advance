@@ -1,18 +1,17 @@
 /*
- * LK-side driver for the gpSP GBA core (ARM dynarec). After the boot animation,
- * LK decompresses the ROM from boot_b into a DRAM arena and runs the emulator
- * forever instead of booting the kernel.
+ * LK-side driver for the GBA core (armGBA, a blob loaded from the SD card). The LK
+ * shows the game shelf, loads a game from the card into a DRAM arena and runs the
+ * emulator instead of booting the kernel.
  *
- * Structure mirrors emu/gbc/gbc_driver.c and reuses the same harness:
- *   - display   : ayaneo_gbc_show_frame() (mt_disp_drv.c; 240x160 -> 5x)
+ * The harness:
+ *   - display   : ayaneo_gbc_show_frame() (mt_disp_drv.c)
  *   - audio     : ayaneo_gbc_audio_init/pause/shutdown + ayaneo_gba_audio_submit
  *   - input     : gpio-keys (active-low)
- *   - menu      : GammaOS Pico overlay (AYA button)
+ *   - menu      : the in-game menu (pico_igm.h)
  *   - charging  : ayaneo_gbc_charging_screen()
- *   - settings/battery/LED/CPU: shared with the GBC path
  *
- * gpSP has no "run one frame" call: its CPU runs on its own thread and yields at
- * vblank via switch_to_main_thread(). We keep that model with two LK events and a
+ * The core has no "run one frame" call: its CPU runs on its own thread and yields at
+ * vblank via switch_to_main_thread(). The LK keeps that model with two LK events and a
  * dedicated CPU thread (see gba_yield_to_main / the run loop).
  */
 #include <debug.h>
@@ -34,7 +33,7 @@ extern int _dprintf(const char *fmt, ...);
 #define GBA_ATRACE(...)	do {} while (0)
 #endif
 
-/* ---- gpSP core bridge (loadable blob in boot_b, see gba_core_abi.h) ----
+/* ---- GBA core bridge (a loadable blob, see gba_core_abi.h) ----
  * The core is no longer linked into lk_a; gba_core_load() pulls the blob from boot_b into
  * DRAM at boot and hands back this export table. The macros below keep every existing
  * call site unchanged by routing it through the table, so gba_core_state_save(x) etc.
@@ -266,13 +265,8 @@ static unsigned s_settings_tick;	/* 13 MHz tick of the last volume/brightness ch
 static volatile int s_benchmark;
 static volatile int s_fps;
 static volatile int s_menu_open;
-/* GBA core choice (armGBA-pico from the SD card, gpSP from boot_b) and the Core Settings page */
-static int s_core_is_sd;              /* g_core is the SD card's core */
-static int s_core_pref;               /* 0 = the card's core when it is there, 1 = gpSP */
-static int s_sdcore_present = -1;     /* checked at the first GBA launch, once the card is mounted */
-/* oem core:gpsp|armgba|auto - a test override of the core choice for the next GBA game, in RAM only
- * (the saved preference is untouched): 0 follows the setting, 1 armGBA, 2 gpSP (needs a BIOS) */
-volatile int g_dbg_core_force;
+/* the GBA core (armGBA from the SD card) and the Core Settings page */
+static int s_core_is_sd;              /* g_core is the SD card's core (armGBA) */
 static int s_menu_page;               /* 0 the Pico menu, 1 Core Settings */
 static int s_core_sel;                /* the selected row on the Core Settings page */
 static volatile int s_corecfg_dirty;
@@ -1859,7 +1853,7 @@ unsigned menu_keys(void)	/* exported for gba_menu.c (carousel) */
 #define MI_BOOTROW MI_INTROBG
 enum {
 	MI_BRIGHT, MI_VOLUME, MI_FILTER, MI_ASPECT, MI_COLORCORRECT, MI_LOADBOOT, MI_RESUME, MI_BOOTROW, MI_SKIPINTRO,
-	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORE, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
+	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
 	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
 	MI_DPAD,	/* the D-pad eight or four ways, the game's own (pico_input_four_way) */
 	MI_SUN,		/* a light sensor cartridge's sunlight (Boktai): the core's Solar Sensor option */
@@ -1981,11 +1975,6 @@ static const char *menu_value(int item, char *buf)
 		break;
 	case MI_SHOWFPS: { extern int ayaneo_get_show_fps(void); p = mi_puts(p, ayaneo_get_show_fps() ? "On" : "Off"); } break;
 	case MI_LATLED:  p = mi_puts(p, g_latency_led ? "On" : "Off"); break;
-	case MI_CORE:
-		if (s_sdcore_present == 0) p = mi_puts(p, "gpSP");
-		else p = mi_puts(p, s_core_pref ? "gpSP" : "armGBA");
-		if ((s_core_pref == 0 && s_sdcore_present > 0) != s_core_is_sd) { p = mi_puts(p, " "); p = mi_puts(p, tr_igm("(next game)")); }
-		break;
 	case MI_CORESET:
 		p = mi_puts(p, (g_core && g_core->version >= GBA_CORE_ABI_V3 && g_core->opt_count && g_core->opt_count() > 0) ? ">" : "None");
 		break;
@@ -2026,7 +2015,6 @@ static const char *menu_label(int item)
 	case MI_BENCH:     return "Benchmark (Uncap)";
 	case MI_SHOWFPS:   return "Show FPS";
 	case MI_LATLED:    return "Latency LED";
-	case MI_CORE:      return "GBA Core";
 	case MI_CORESET:   return "Core Settings";
 	case MI_RESET:     return "Reset Game";
 	case MI_CLOSE:     return "Close";
@@ -2086,19 +2074,10 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	case MI_SHOWFPS:  { extern int ayaneo_get_show_fps(void); extern void ayaneo_set_show_fps(int v);
 			    if (dir || act) ayaneo_set_show_fps(!ayaneo_get_show_fps()); else changed = 0; } break;
 	case MI_LATLED:   if (dir || act) g_latency_led = !g_latency_led; else changed = 0; break;   /* not saved */
-	case MI_CORE:
-		if (!(dir || act)) { changed = 0; break; }
-		if (s_sdcore_present == 0) { mi_puts(status, "No armGBA core on the card"); changed = 0; break; }
-		s_core_pref = !s_core_pref;
-		core_opt_store("core", s_core_pref);
-		mi_puts(status, "Takes effect at the next game start");
-		break;
 	case MI_CORESET:
 		changed = 0;
 		if ((act || dir > 0) && g_core && g_core->version >= GBA_CORE_ABI_V3 && g_core->opt_count && g_core->opt_count() > 0) {
 			s_menu_page = 1; s_core_sel = 0;
-		} else if (act || dir) {
-			mi_puts(status, "gpSP has no core settings");
 		}
 		break;
 	case MI_ASPECT:   if (dir) {   /* persist; Fit is the GBA's own 3:2 */
@@ -2553,7 +2532,7 @@ extern volatile int g_gba_core_err;	/* gba_core_loader.c: why the last load fail
 static int s_sd_mode;
 static void sd_bg_wait(void);   /* fast boot path: wait for the card listing (defined below) */
 static unsigned char s_sd_bios[16384];
-static int s_have_bios;   /* the card has a GBA BIOS: the intro plays, and gpSP can run */
+static int s_have_bios;   /* the card has a GBA BIOS: the intro plays it */
 static fat_vol s_sd_vol;
 /* the games on the card, sorted (sd_fat.c); in the library window, PICO_GAMES_MAX of them, and
  * a handful here when that window is missing, so the menu still lists a few */
@@ -2573,25 +2552,12 @@ static void roms_alloc(void)
 }
 static int s_nrom;
 
-/* GB/GBC games run through the gambatte core blob (gbc_sd_run.c); it reuses the gpSP
- * arena at 0x50000000, so after a GB/GBC session the gpSP arena must be rebuilt
- * (gba_core_init) before the next GBA game. s_gpsp_dirty tracks that. */
-extern void gbc_sd_session(fat_vol *vol, const gba_rom_entry *rom);
-extern void snes_sd_session(fat_vol *vol, const gba_rom_entry *rom);   /* snes9x via boot_b blob */
-extern void genesis_sd_session(fat_vol *vol, const gba_rom_entry *rom); /* Genesis-Plus-GX (MD/SMS/GG/SG) blob */
-extern void nes_sd_session(fat_vol *vol, const gba_rom_entry *rom);     /* armNES (NES, Famicom, Disk System) blob */
-static int s_gpsp_dirty;
-
-/* ---- GBA core choice: armGBA-pico from the card, gpSP from boot_b ----
- * Boot and the BIOS intro always run on gpSP from boot_b (the card is still being mounted then).
- * At each GBA game launch gba_core_for_launch loads /cores/armgba-pico.blob into the core slot
- * when it is on the card and GBA Core is not set to gpSP; if the file is missing or rejected,
- * gpSP stays (or is loaded back). The CPU thread is parked in gba_yield_to_main while this
- * happens, and the launch sets s_cpu_restart_req, so it re-enters the new core's cpu_loop.
- * The menu reuses the arena while it runs, so the core is initialised again at every launch.
- * /gba/armgba-pico.cfg holds the choice ("core") and the core's options (by key).
- * Pico Advance has armGBA only (PICO_ADVANCE): no gpSP on its card, none loaded. */
-#define SDCORE_PATH "/cores/armgba-pico.blob"
+/* ---- the GBA core: armGBA-pico from the card (/cores/armgba-pico.blob) ----
+ * The boot loads it for the BIOS intro. At each GBA game launch gba_core_for_launch loads it again
+ * when it is not in the core slot (a netplay launch always does). The CPU thread is parked in
+ * gba_yield_to_main while this happens, and the launch sets s_cpu_restart_req, so it re-enters the
+ * core's cpu_loop. The menu reuses the arena while it runs, so the core is initialised again at
+ * every launch. /gba/armgba-pico.cfg holds the core's options (by key). */
 #define CORECFG_MAX 24
 static struct { char key[32]; int val; } s_corecfg[CORECFG_MAX];
 static int s_corecfg_n, s_corecfg_loaded;
@@ -2637,7 +2603,6 @@ static void corecfg_load(void)
 		p = *e ? e + 1 : e;
 	}
 	s_corecfg_dirty = 0;
-	if (core_opt_lookup("core", &v)) s_core_pref = v ? 1 : 0;
 }
 static void corecfg_save(void)
 {
@@ -2662,57 +2627,8 @@ static void core_apply_opts(void)
 }
 volatile unsigned int g_dbg_core_switch_ms, g_dbg_core_is_sd;   /* oem core */
 const struct gba_core_exports *gba_core_current(void) { return g_core; }
-/* Load a GBA core from the card: the preferred one, else the other. Both use the same slot, so a
- * failed load may have overwritten what was there; the caller drops g_core then. gpSP needs the
- * card's BIOS (it has none of its own), armGBA uses its built-in BIOS when there is none. */
-static const struct gba_core_exports *gba_core_load_pref(int want_armgba, int *got_armgba)
-{
-	const struct gba_core_exports *ex = 0;
-	int i;
-	for (i = 0; i < 2 && !ex; i++) {
-		int armgba = (i == 0) ? want_armgba : !want_armgba;
-		if (!armgba && !s_have_bios) continue;
-		if (!armgba) continue;	/* armGBA only */
-		ex = gba_core_load_file(&s_sd_vol, armgba ? CORE_PATH_ARMGBA : CORE_PATH_GPSP);
-		if (ex) *got_armgba = armgba;
-		else GBA_LOG("gba: %s not loaded (%s)\n", armgba ? CORE_PATH_ARMGBA : CORE_PATH_GPSP,
-			     core_file_error(g_gba_core_err));
-	}
-	return ex;
-}
-
-/* armGBA for the next GBA game: always without a BIOS (gpSP has none of its own) */
-static int gba_want_armgba(void)
-{
-	return 1;	/* Pico Advance has armGBA only: its card carries no gpSP */
-	if (!s_have_bios) return 1;
-	if (g_dbg_core_force) return g_dbg_core_force == 1;
-	return s_sdcore_present > 0 && s_core_pref == 0;
-}
-/* The folder a game's states are in, for the menu's Suspend Point List: a GBA or SNES game's that of
- * the core its next launch would use (armGBA and gpSP states do not mix, nor snes9x and armSNES), the
- * others' their core's own. */
-const char *gba_state_dir_of(int system)
-{
-	switch (system) {
-	case GBA_CONSOLE_GBA:
-		if (!s_corecfg_loaded) corecfg_load();
-		if (s_sdcore_present < 0) { fat_file f; s_sdcore_present = (fat_open(&s_sd_vol, SDCORE_PATH, &f) == 0) ? 1 : 0; }
-		if (!gba_want_armgba()) return "/states/gba";
-		return (g_core && s_core_is_sd && g_core->version >= GBA_CORE_ABI_V3 && g_core->state_dir)
-			? g_core->state_dir : "/states/armgba";
-	case GBA_CONSOLE_GB: case GBA_CONSOLE_GBC: return "/states/gba";
-	case GBA_CONSOLE_SNES: {	/* snes9x's or armSNES's, as the next launch picks (snes_core_loader.c) */
-		extern int snes_core_next_armsnes(fat_vol *v);
-		extern const char *snes_core_state_dir(int armsnes);
-		return snes_core_state_dir(snes_core_next_armsnes(&s_sd_vol));
-	}
-	case GBA_CONSOLE_NES: return "/states/nes";
-	default: return "/states/genesis";   /* Mega Drive, Master System, Game Gear, SG-1000 */
-	}
-}
 /* The core's heap: the armGBA core gets a window of its own in high DRAM (ayaneo_gba_high_arena,
- * 128 MB) when it maps, else, like gpSP, the scratch arena below the LK's state scratch. */
+ * 128 MB) when it maps, else the scratch arena below the LK's state scratch. */
 static unsigned int s_core_heap_size;   /* what the core was given, for the heap relief in the game loop */
 static int gba_core_init_arena(void)
 {
@@ -2728,31 +2644,26 @@ static int gba_core_init_arena(void)
 static unsigned char *gba_core_for_launch(void)
 {
 	unsigned t0 = gpt4_get_current_tick();
-	int want_armgba;
 	if (!s_corecfg_loaded) corecfg_load();
-	if (s_sdcore_present < 0) { fat_file f; s_sdcore_present = (fat_open(&s_sd_vol, SDCORE_PATH, &f) == 0) ? 1 : 0; }
-	want_armgba = gba_want_armgba();
 	{	/* A netplay launch starts from a core loaded afresh: armGBA keeps some state of its own
 		 * across games (its globals), and a session before left it a little different on the
 		 * two consoles, which then parted from the second session on (11-17). Loaded again,
 		 * its data and BSS are the same on both, as after a boot. */
 		extern int pico_np_is_armed(void);
-		if (pico_np_is_armed() && want_armgba)
+		if (pico_np_is_armed())
 			g_core = 0;
 	}
-	if (!g_core || want_armgba != s_core_is_sd) {
-		int got = 0;
-		g_core = gba_core_load_pref(want_armgba, &got);
-		if (!g_core) return 0;
-		s_core_is_sd = got;
-		s_gpsp_dirty = 1;
+	if (!g_core) {	/* the same slot: a failed load may have overwritten what was there */
+		g_core = gba_core_load_file(&s_sd_vol, CORE_PATH_ARMGBA);
+		if (!g_core) {
+			GBA_LOG("gba: %s not loaded (%s)\n", CORE_PATH_ARMGBA, core_file_error(g_gba_core_err));
+			return 0;
+		}
+		s_core_is_sd = 1;
 	}
-	if (s_core_is_sd || s_gpsp_dirty) {
-		gba_core_init_arena();
-		s_gpsp_dirty = 0;
-	}
-	if (s_core_is_sd) core_apply_opts();
-	{	/* the loaded core's own audio rate: armGBA (V3) reports 32768, gpSP (V2) makes 65536 */
+	gba_core_init_arena();
+	core_apply_opts();
+	{	/* the loaded core's own audio rate: armGBA (V3) reports 32768 */
 		extern void ayaneo_gba_audio_set_src_hz(unsigned hz);
 		ayaneo_gba_audio_set_src_hz((g_core->version >= GBA_CORE_ABI_V3 && g_core->audio_rate)
 					    ? g_core->audio_rate : 65536u);
@@ -3445,7 +3356,7 @@ static void gba_ra_core_ready(unsigned int romsz)
 		g_core->get_memory(&mem);
 		pico_ra_core_ready(gba_core_rom_ptr(), romsz, &mem);
 	}
-	{	/* cheats: the game's, those on put in force (none in netplay, nor with gpSP: it has none) */
+	{	/* cheats: the game's, those on put in force (none in netplay) */
 		struct pico_cheat_core cc = { 0, 0 };
 		if (!s_gba_np && g_core && g_core->version >= GBA_CORE_ABI_V7) { cc.reset = g_core->cheat_reset; cc.add = g_core->cheat_add; }
 		pico_cheats_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, gba_core_rom_ptr(), romsz, &cc);
@@ -3740,17 +3651,15 @@ static int emu_thread(void *arg)
 		ayaneo_gbc_audio_init();
 	g_dbg_boot_step = 4;
 
-	/* The boot intro runs on armGBA whenever the card has it, whatever core the GBA games are set
-	 * to: the card's BIOS when there is a valid one, else armGBA's own Open BIOS splash. Without
-	 * armGBA it runs on gpSP when the card has gpSP and a BIOS (gpSP has none of its own). With
-	 * neither there is no intro and no GBA core is loaded here: the menu runs on its own. */
+	/* The boot intro runs on armGBA when the card has it: the card's BIOS when there is a valid one,
+	 * else armGBA's own Open BIOS splash. Without it there is no intro and no GBA core is loaded
+	 * here: the menu runs on its own. */
 	if (!s_corecfg_loaded) corecfg_load();
-	g_core = gba_core_load_file(&s_sd_vol, SDCORE_PATH);
-	s_sdcore_present = g_core ? 1 : 0;
+	g_core = gba_core_load_file(&s_sd_vol, CORE_PATH_ARMGBA);
 	if (!g_core) {
-		GBA_LOG("gba: %s not loaded (%s)\n", SDCORE_PATH, core_file_error(g_gba_core_err));
+		GBA_LOG("gba: %s not loaded (%s)\n", CORE_PATH_ARMGBA, core_file_error(g_gba_core_err));
 	}
-	s_core_is_sd = s_sdcore_present;
+	s_core_is_sd = g_core ? 1 : 0;
 	g_dbg_core_is_sd = (unsigned)s_core_is_sd;
 	g_dbg_bt_coreload = BT_MS();
 	g_dbg_boot_step = 5;
@@ -3894,7 +3803,7 @@ static int emu_thread(void *arg)
 			extern volatile int g_dbg_resume[4];
 			int pend = ayaneo_resume_pending();
 			/* the intro plays on the core loaded above (armGBA with the card's BIOS or its own
-			 * splash, or gpSP with the card's BIOS); none: straight to the menu or the resumed game */
+			 * splash); none: straight to the menu or the resumed game */
 			/* a resumed game comes after the intro too, unless BIOS Intro on Resume is off */
 			extern int ayaneo_get_intro_on_resume(void);
 			int fi, intro_frames = (ayaneo_get_skip_gba_intro() || (pend && !ayaneo_get_intro_on_resume()) || !g_core)
@@ -3993,7 +3902,7 @@ static int emu_thread(void *arg)
 						gba_rom_set_error(RA_ERR_START);
 						continue;
 					}
-					rp = gba_core_for_launch();   /* armGBA or gpSP from the card; rebuilds the arena */
+					rp = gba_core_for_launch();   /* armGBA from the card; rebuilds the arena */
 					if (!rp) { gba_dbg("GBA ERR: no GBA core loads from the card"); gba_rom_set_error(RA_ERR_NOCORE); continue; }
 					romsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp, gba_core_rom_capacity());
 					if (romsz) break;
@@ -4885,10 +4794,8 @@ int ayaneo_gba_sd_boot(void)
 	}
 	s_have_bios = (gba_sd_load_bios(&s_sd_vol, s_sd_bios) == 0);
 	g_dbg_bt_bios = BT_MS();
-	if (!card_file_present(&s_sd_vol, CORE_PATH_ARMGBA) &&
-	    !(s_have_bios && card_file_present(&s_sd_vol, CORE_PATH_GPSP)))
-		GBA_LOG("gba-sd: no usable GBA core (%s, or %s with a BIOS): the menu runs without GBA games\n",
-			CORE_PATH_ARMGBA, CORE_PATH_GPSP);
+	if (!card_file_present(&s_sd_vol, CORE_PATH_ARMGBA))
+		GBA_LOG("gba-sd: no GBA core (%s): the menu runs without GBA games\n", CORE_PATH_ARMGBA);
 	/* GammaOS starts: the panel came up on the stock timing (what Android gets), now it moves to
 	 * GammaOS's (st7123 LCM driver). Done here, before the settings and the cart header are read,
 	 * so the panel has settled on the new timing well before the first frame. */

@@ -327,9 +327,7 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 static void cmd_cores(const char *arg, void *data, unsigned sz)
 {
 	extern void *gba_sd_menu_vol(void);   /* the mounted card (fat_vol *), 0 outside SD mode */
-	static const char *const paths[] = { "/cores/armgba-pico.blob", "/cores/gpsp-pico.blob",
-		"/cores/gambatte-pico.blob", "/cores/snes9x-pico.blob", "/cores/armsnes-pico.blob",
-		"/cores/genesis-plus-gx-pico.blob", "/cores/armnes-pico.blob" };
+	static const char *const paths[] = { "/cores/armgba-pico.blob", "/cores/ra-pico.blob" };
 	fat_vol *v = (fat_vol *)gba_sd_menu_vol();
 	unsigned i;
 	(void)arg; (void)data; (void)sz;
@@ -2626,27 +2624,16 @@ static void cmd_bbram(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-/* oem core[:gpsp|:armgba|:auto] - the GBA core in the slot (both load from the card's /cores);
- * with an argument, a RAM-only override of the core for the next GBA game (the saved preference
- * is untouched; gpSP still needs a BIOS) */
+/* oem core - the GBA core in the slot (armGBA, from the card's /cores): its version, options and heap */
 static void cmd_core(const char *arg, void *data, unsigned sz)
 {
 	extern const struct gba_core_exports *gba_core_current(void);
 	extern volatile unsigned int g_dbg_core_switch_ms, g_dbg_core_is_sd;
-	extern volatile int g_dbg_core_force;
 	const struct gba_core_exports *c = gba_core_current();
-	(void)data; (void)sz;
-	while (*arg == ' ' || *arg == ':') arg++;
-	if (*arg == 'g') g_dbg_core_force = 2;
-	else if (*arg == 'a' && arg[1] == 'r') g_dbg_core_force = 1;
-	else if (*arg == 'a') g_dbg_core_force = 0;
-	if (*arg) {
-		snprintf(lbuf, sizeof lbuf, "core: next GBA game on %s", g_dbg_core_force == 2 ? "gpSP" : g_dbg_core_force ? "armGBA" : "the saved choice");
-		fastboot_info(lbuf);
-	}
+	(void)arg; (void)data; (void)sz;
 	if (!c) { fastboot_info("core: none loaded"); fastboot_okay(""); return; }
 	snprintf(lbuf, sizeof lbuf, "core: v%u %s armgba=%u switch=%ums state=%u", c->version,
-		 (c->version >= 3 && c->name) ? c->name : "gpSP", g_dbg_core_is_sd, g_dbg_core_switch_ms, c->state_size ? c->state_size() : 0);
+		 (c->version >= 3 && c->name) ? c->name : "?", g_dbg_core_is_sd, g_dbg_core_switch_ms, c->state_size ? c->state_size() : 0);
 	fastboot_info(lbuf);
 	if (c->version >= 3) {
 		int i, n = c->opt_count ? c->opt_count() : 0;

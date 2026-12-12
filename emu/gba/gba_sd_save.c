@@ -2,7 +2,7 @@
 #include "gba_sd_save.h"
 #include "fat_wr.h"
 #include <string.h>
-extern const char *g_gba_state_dir;   /* gba_driver.c: "/states/gba" for gpSP, the core's own folder for armGBA */
+extern const char *g_gba_state_dir;   /* gba_driver.c: the core's own state folder */
 /* the card writer (card_writer.c), where the LK has one: states and battery saves go to the card
  * off the game's thread, and a read waits for what is still being written */
 extern int  card_writer_put(fat_vol *v, const char *dir, const char *name, const void *buf, uint32_t len,

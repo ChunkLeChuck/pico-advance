@@ -1,10 +1,9 @@
 /*
  * gba_core_loader.c - LK side of the loadable GBA cores (see gba_core_abi.h).
  *
- * Compiled INTO lk_a (not the blob). gba_core_load_file() copies a GBA core from the SD card
- * (/cores/armgba-pico.blob or /cores/gpsp-pico.blob, core_file.h) into the GBA core slot, calls
- * its entry with the imports table and returns the export table the driver drives the core
- * through. Both cores use the same slot, so loading one replaces the other.
+ * Compiled INTO lk_a (not the blob). gba_core_load_file() copies the GBA core from the SD card
+ * (/cores/armgba-pico.blob, core_file.h) into the GBA core slot, calls its entry with the
+ * imports table and returns the export table the driver drives the core through.
  */
 #include "gba_core_abi.h"
 #include "core_file.h"
