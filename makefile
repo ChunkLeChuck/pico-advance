@@ -50,7 +50,7 @@ ifeq ($(ENABLE_TRUSTZONE),1)
 endif
 
 INCLUDES := -I$(BUILDDIR) -Iinclude
-CFLAGS := -O3 -fno-builtin -finline -Wno-multichar -Wno-unused-parameter -Wno-unused-function -include $(CONFIGHEADER) -include $(VERSIONHEADER)
+CFLAGS := -O3 -fno-builtin -finline -Wno-multichar -Wno-unused-parameter -Wunused-function -Wunused-variable -include $(CONFIGHEADER) -include $(VERSIONHEADER)
 
 ifeq ($(EMMC_BOOT),1)
   CFLAGS += -D_EMMC_BOOT=1
