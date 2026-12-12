@@ -85,8 +85,9 @@ jobs:
             awk '{print $2 == "" ? "-D"$1 : "-D"$1"="$2}' | sort -u > out/inv-unifdef-D.txt
           # defined anywhere: a #define in any tracked file or the build's own, a -D in any tracked
           # file, a name a .mk adds to DEFINES, config.h's
-          { git ls-files -z | xargs -0 grep -ohIE '^\s*#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null
-            grep -rhoE '^\s*#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' $b --include='*.h' 2>/dev/null
+          # (anywhere on a line: the makefile echoes some into a header it writes)
+          { git ls-files -z | xargs -0 grep -ohIE '#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null
+            grep -rhoIE '#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' $b 2>/dev/null
           } | awk '{print $NF}' | sed 's/^define//' > /tmp/defined.txt
           git ls-files -z | xargs -0 grep -ohIE '\-D[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null | sed 's/^-D//' >> /tmp/defined.txt
           git ls-files -z '*.mk' makefile | xargs -0 grep -hE '^\s*DEFINES\s*[+:]?=' |
