@@ -45,33 +45,7 @@
 extern BOOT_ARGUMENT *g_boot_arg;
 
 static u32 memtest_reserved[2];
-#ifdef MTK_DRAMC_RSHMOO
-static u32 memtest_rank, memtest_ch, memtest_byte, memtest_txvrange, memtest_txvref, memtest_delay;
-static u32 memtest_ongoing, memtest_done;
-#endif
 
-#ifdef MTK_DRAMC_RSHMOO
-void dramc_memtest_set_rsv(unsigned int rank, unsigned int reserved)
-{
-	if (rank < 2) {
-		memtest_reserved[rank] = reserved;
-	}
-}
-
-void dramc_memtest_set_info(unsigned int rank, unsigned int ch, unsigned int byte,
-		unsigned int txvrange, unsigned int txvref, unsigned int delay,
-		unsigned int ongoing, unsigned int done)
-{
-	memtest_rank = rank;
-	memtest_ch = ch;
-	memtest_byte = byte;
-	memtest_txvrange = txvrange;
-	memtest_txvref = txvref;
-	memtest_delay = delay;
-	memtest_ongoing = ongoing;
-	memtest_done = done;
-}
-#endif
 
 int target_fdt_dram_memtest(void *fdt)
 {
@@ -139,68 +113,6 @@ int target_fdt_dram_memtest(void *fdt)
 			dprintf(CRITICAL, "Warning: can't setprop size, alignment and alloc-ranges in device tree\n");
 			return -1;
 		}
-	}
-#endif
-#ifdef MTK_DRAMC_RSHMOO
-	snprintf(name, sizeof(name), "mediatek,dram_memtest_info", j);
-	nodeoffset = fdt_add_subnode(fdt, 0, name);
-	if (nodeoffset < 0) {
-		dprintf(CRITICAL, "Warning: can't add dram memtest info node in device tree\n", j);
-		return -1;
-	}
-
-	ret = fdt_setprop_string(fdt, nodeoffset, "compatible", name);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add compatible in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "rank", memtest_rank);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add rank in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "ch", memtest_ch);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add ch in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "byte", memtest_byte);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add byte in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "txvrange", memtest_txvrange);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add txvrange in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "txvref", memtest_txvref);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add txvref in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "delay", memtest_delay);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add delay in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "ongoing", memtest_ongoing);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add ongoing in device tree\n");
-		return -1;
-	}
-
-	ret = fdt_setprop_u32(fdt, nodeoffset, "done", memtest_done);
-	if (ret) {
-		dprintf(CRITICAL, "Warning: can't add done in device tree\n");
-		return -1;
 	}
 #endif
 

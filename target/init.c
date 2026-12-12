@@ -27,9 +27,7 @@
 #include <platform/mt_typedefs.h>
 #include <block_generic_interface.h>
 #include "part_dev.h"
-#if defined(MTK_UFS_SUPPORT)
 #include "ufs_aio_interface.h"
-#endif
 
 #define EXPAND(NAME) #NAME
 #define TARGET(NAME) EXPAND(NAME)
@@ -68,31 +66,19 @@ __WEAK int target_is_emmc_boot(void)
 #endif
 __WEAK unsigned long long target_get_max_flash_size(void)
 {
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
 	part_dev_t *dev;
 
 	dev = mt_part_get_device();
-#if defined(MTK_EMMC_SUPPORT)
 	if (dev->blkdev->type == BOOTDEV_SDMMC)
 		return g_emmc_size;
-#endif
-#if defined(MTK_UFS_SUPPORT)
 	if (dev->blkdev->type == BOOTDEV_UFS)
 		return ufs_lk_get_device_size();
-#endif
 
 	return 0;
-#else
-	return (unsigned long long)g_nand_size;
-#endif
 }
 __WEAK int target_is_emmc_boot(void)
 {
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 	return 1;
-#else
-	return 0;
-#endif
 }
 __WEAK unsigned check_reboot_mode(void)
 {

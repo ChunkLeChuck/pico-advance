@@ -34,8 +34,6 @@ extern "C" {
 void arm_mmu_init(void);
 void arm_mmu_lpae_init(void);
 
-#ifdef MTK_3LEVEL_PAGETABLE
-#if defined(ARM_ISA_ARMV6) | defined(ARM_ISA_ARMV7)
 
 #define SREG_TTBCR_EAE  (1<<31)     //Extended Address Enable
 #define SREG_TTBCR_SH1  (3<<28)     //Inner Shareable for TTBR1
@@ -115,66 +113,15 @@ typedef struct ld_tt_l2_info_st {
 } ld_tt_l2_info_t;
 
 
-#if ARM_ISA_ARMV7
 #define DSB __asm__ volatile("dsb" ::: "memory")
 #define DMB __asm__ volatile("dmb" ::: "memory")
 #define ISB __asm__ volatile("isb" ::: "memory")
-#elif ARM_ISA_ARMV6
-#define DSB __asm__ volatile("mcr p15, 0, %0, c7, c10, 4" :: "r" (0) : "memory")
-#define ISB __asm__ volatile("mcr p15, 0, %0, c7, c5, 4" :: "r" (0) : "memory")
-#else
-#error unhandled arm isa
-#endif
 
 
-#else
-
-#error "MMU implementation needs to be updated for this ARM architecture"
-
-#endif
 
 int arch_mmu_map(uint64_t paddr, vaddr_t vaddr, uint flags, uint count);
 unsigned long long arm_mmu_va2pa(unsigned int vaddr);
 
-#else	//!MTK_3LEVEL_PAGETABLE
-#if defined(ARM_ISA_ARMV6) | defined(ARM_ISA_ARMV7)
-
-/* C, B and TEX[2:0] encodings without TEX remap */
-                                                       /* TEX      |    CB    */
-#define MMU_MEMORY_TYPE_STRONGLY_ORDERED              ((0x0 << 12) | (0x0 << 2))
-#define MMU_MEMORY_TYPE_DEVICE_SHARED                 ((0x0 << 12) | (0x1 << 2))
-#define MMU_MEMORY_TYPE_DEVICE_NON_SHARED             ((0x2 << 12) | (0x0 << 2))
-#define MMU_MEMORY_TYPE_NORMAL                        ((0x1 << 12) | (0x0 << 2))
-#define MMU_MEMORY_TYPE_NORMAL_WRITE_THROUGH          ((0x0 << 12) | (0x2 << 2))
-#define MMU_MEMORY_TYPE_NORMAL_WRITE_BACK_NO_ALLOCATE ((0x0 << 12) | (0x3 << 2))
-#define MMU_MEMORY_TYPE_NORMAL_WRITE_BACK_ALLOCATE    ((0x1 << 12) | (0x3 << 2))
-
-#define MMU_MEMORY_AP_NO_ACCESS     (0x0 << 10)
-#define MMU_MEMORY_AP_READ_ONLY     (0x7 << 10)
-#define MMU_MEMORY_AP_READ_WRITE    (0x3 << 10)
-
-#define MMU_MEMORY_XN               (0x1 << 4)
-
-/* memory attribute encodings for LPAE */
-#define LPAE_MMU_MEMORY_TYPE_STRONGLY_ORDERED                (0x0 << 2)
-#define LPAE_MMU_MEMORY_TYPE_DEVICE                          (0x4 << 2)
-#define LPAE_MMU_MEMORY_TYPE_NORMAL                          (0x1 << 2)
-#define LPAE_MMU_MEMORY_TYPE_NORMAL_WRITE_THROUGH            (0x2 << 2)
-#define LPAE_MMU_MEMORY_TYPE_NORMAL_WRITE_BACK               (0x7 << 2)
-
-#define LPAE_MMU_MEMORY_XN				0x0040000000000000ULL
-
-#else
-
-#error "MMU implementation needs to be updated for this ARM architecture"
-
-#endif
-
-void arm_mmu_map_section(addr_t paddr, addr_t vaddr, uint flags);
-void arm_mmu_map_block(unsigned long long paddr, addr_t vaddr, unsigned long long flags);
-unsigned long long arm_mmu_va2pa(unsigned int vaddr);
-
-#endif	//MTK_3LEVEL_PAGETABLE
 #if defined(__cplusplus)
 }
 #endif

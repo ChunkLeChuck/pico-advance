@@ -36,9 +36,7 @@
 #include <ppc_intrinsics.h>
 #endif
 
-#if defined(ARCH_ARM)
 #define BYTE_ORDER LITTLE_ENDIAN
-#endif
 
 #if defined(__i386__) || defined(_X86_)
 #define BYTE_ORDER LITTLE_ENDIAN

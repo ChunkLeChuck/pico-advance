@@ -45,12 +45,8 @@
 #include <debug.h>
 #include "ccci_ld_md_core.h"
 #include "ccci_ld_md_errno.h"
-#ifdef MBLOCK_LIB_SUPPORT
 #include <mblock.h>
-#endif
-#ifdef MTK_AB_OTA_UPDATER
 #include "bootctrl.h"
-#endif
 #include <assert.h>
 #include <block_generic_interface.h>
 #include <part_interface.h>
@@ -235,20 +231,12 @@ int ccci_free_not_used_reserved_memory(unsigned char *md_start_addr, int reserve
 ** Sub section:
 **   Load raw data from partition, support function
 ***************************************************************************************************/
-#ifdef MTK_AB_OTA_UPDATER
 static  char *ab_suffix;
-#endif
 int ccci_load_raw_data(char *part_name, unsigned char *mem_addr, unsigned int offset, int size)
 {
 	int len;
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 	u64 __attribute__((unused))storage_start_addr;
-#else
-	unsigned long __attribute__((unused))storage_start_addr;
-#endif
-#ifdef MTK_AB_OTA_UPDATER
 	char partition_name[32];
-#endif
 
 	LD_DBG_LOG("ccci_load_raw_data, name[%s], mem_addr[%p], offset[%x], size[%x]\n",
 					part_name, mem_addr, offset, size);
@@ -282,10 +270,8 @@ void ccci_ld_md_wrapper_api_init(void)
 #endif
 #endif
 
-#ifdef MTK_AB_OTA_UPDATER
 	/* get partition "_a"/"_b" suffix */
 	ab_suffix = get_suffix();
-#endif
 }
 
 

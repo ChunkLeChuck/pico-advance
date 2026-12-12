@@ -44,7 +44,6 @@ extern int mmc_switch_part(u32 part_id);
 extern void msdc_apply_timing(unsigned int id);
 int mmc_set_boot_part(u32 bootpart);
 
-#ifdef MTK_EMMC_SUPPORT_OTP
 typedef enum {
 	EMMC_OTP_UNLOCKED = 0,
 	EMMC_OTP_LOCKED,
@@ -63,5 +62,4 @@ u32 mmc_wrap_otp_lock(u32 group_id);
 u32 mmc_wrap_otp_status(u32 group_id, u32 *status);
 int mmc_wrap_otp_write(u32 group_id, u64 offset, uchar *buf, u64 size);
 int mmc_wrap_otp_read(u32 group_id, u64 offset, uchar *buf, u64 size);
-#endif /* MTK_EMMC_SUPPORT_OTP */
 #endif /* __MMC_COMMON_INTER_H__ */

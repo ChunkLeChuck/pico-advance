@@ -111,9 +111,6 @@ unsigned int get_efuse_dfd_disabled(void);
 
 unsigned int dfd_internal_dump_before_reboot();
 unsigned int dfd_internal_dump_get_decoded_lastpc(char* buf, unsigned int max_buf_size);
-#ifdef ENABLE_RETURN_STACK
-unsigned int dfd_get_decoded_return_stack(char* buf, unsigned int max_buf_size);
-#endif
 
 extern unsigned int plt_get_dfd_dump_type();
 extern void plt_setup_dfd_file_name(const struct plt_cfg_dfd *cfg_dfd);

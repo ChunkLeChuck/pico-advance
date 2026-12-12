@@ -78,50 +78,21 @@ static void show_dm_verity_error(void)
 		wait_time += 100;
 	}
 #ifndef NO_POWER_OFF
-#ifdef MTK_PMIC_POWER_OFF
 	mt_power_off();
-#else
-	mt6575_power_off();
-#endif
 #endif
 	return;
 }
 
 void dm_verity_handler(AvbHashtreeErrorMode hashtree_error_mode)
 {
-#ifdef AVB_PERSIST_VALUE_SUPPORT
 	if (hashtree_error_mode == AVB_HASHTREE_ERROR_MODE_EIO)
 		show_dm_verity_error();
-#else
-	uint32_t status = 0;
-	BOOL ota_result = FALSE;
-	PAL_UNUSED_PARAM(hashtree_error_mode);
-
-	get_dm_verity_status(&status);
-
-	ota_result = check_ota_result();
-	if (ota_result == TRUE) {
-		pal_log_info("first boot after OTA.\n");
-		clear_dm_verity_status();
-		ota_result = clear_ota_result();
-		if (ota_result != TRUE)
-			pal_log_err("fail to clear ota result.\n");
-		status = 0;
-	}
-
-	if (status)
-		show_dm_verity_error();
-#endif
 	return;
 }
 
 void get_hash_tree_error_mode(uint32_t *hashtree_error_mode)
 {
-#ifdef AVB_PERSIST_VALUE_SUPPORT
 	*hashtree_error_mode = AVB_HASHTREE_ERROR_MODE_MANAGED_RESTART_AND_EIO;
-#else
-	*hashtree_error_mode = AVB_HASHTREE_ERROR_MODE_RESTART_AND_INVALIDATE;
-#endif
 	return;
 }
 

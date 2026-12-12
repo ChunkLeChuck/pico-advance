@@ -26,23 +26,7 @@
 /* arm specific stuff */
 #define PAGE_SIZE 4096
 
-#if defined(ARM_CPU_ARM1136)
- #define CACHE_LINE 32
-#elif defined(ARM_CPU_CORE_A5)
- #define CACHE_LINE 32
-#elif defined(ARM_CPU_CORE_SCORPION)
- #define CACHE_LINE 32
-#elif defined(ARM_CPU_CORE_KRAIT)
  #define CACHE_LINE 64
-#elif defined(ARM_CPU_CORTEX_A9)
- #define CACHE_LINE 32
-#elif defined(ARM_CPU_CORTEX_A7)
- #define CACHE_LINE 64
-#elif defined(ARM_CPU_CORTEX_A53)
- #define CACHE_LINE 64
-#else
- #error unknown cpu
-#endif
 
 #endif
 

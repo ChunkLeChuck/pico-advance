@@ -43,13 +43,8 @@
 #include "ram_console.h"
 
 typedef unsigned int u32;
-#ifndef u8
 typedef unsigned char u8;
-#endif
 
-#ifdef LK_LOG_LEVEL_SUPPORT
-#define LOG_LEVEL_MASK (0xABC0)
-#endif
 
 #define SRAM_HEADER_SIG (0xabcd1234)
 #define DRAM_HEADER_SIG (0x5678ef90)
@@ -132,15 +127,11 @@ struct log_emmc_header {
 	u32 reserve[10];
 };
 
-#ifdef LOG_STORE_SUPPORT
 extern bool log_store_enable;
 void set_uart_log_flag(bool enable);
 void set_printk_ratelimit(bool enable);
 void read_ratelimit_config(void);
 int read_kedump_config(void);
-#ifdef LK_LOG_LEVEL_SUPPORT
-void set_lk_log_level(int level);
-#endif
 void lk_log_store(char c);
 u32 mirror_buf_addr_get(void);
 u32 mirror_buf_pl_lk_log_size_get(void);
@@ -149,25 +140,5 @@ u32 current_lk_buf_addr_get(void);
 u32 current_buf_pl_lk_log_size_get(void);
 void save_pllk_log(void);
 
-#else /* no log store feature set function null*/
-
-inline void set_uart_log_flag(bool enable){}
-inline void set_printk_ratelimit(bool enable){}
-inline void read_ratelimit_config(void){}
-inline int read_kedump_config(void)
-{
-	return 1;
-}
-#ifdef LK_LOG_LEVEL_SUPPORT
-inline void set_lk_log_level(int level){}
-#endif
-inline void lk_log_store(char c){}
-inline u32 mirror_buf_addr_get(void){return 0;}
-inline u32 mirror_buf_pl_lk_log_size_get(void){return 0;}
-inline u32 current_buf_addr_get(void){return 0;}
-inline u32 current_lk_buf_addr_get(void){return 0;}
-inline u32 current_buf_pl_lk_log_size_get(void){return 0;}
-inline void save_pllk_log(void){}
-#endif
 #endif
 

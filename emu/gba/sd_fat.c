@@ -121,13 +121,11 @@ static unsigned sd_read(void *ctx, uint32_t lba, uint32_t count, void *buf)
 		}
 		ayaneo_storage_unlock();
 	}
-#ifdef AYANEO_GBA_SD
 	/* Kick the 10s LK watchdog on every SD sector read so a long transfer (e.g.
 	 * loading a 16MB ROM, which is one big fat_read that blocks well past 10s)
 	 * does not let the watchdog reset the device mid-load. Covers ROM/BIOS/state
 	 * loads and the mount reads uniformly. */
 	{ extern void mtk_wdt_restart(void); mtk_wdt_restart(); }
-#endif
 	{
 		unsigned r = 0;
 		ayaneo_storage_lock();
@@ -165,12 +163,10 @@ static unsigned sd_write(void *ctx, uint32_t lba, uint32_t count, const void *bu
 {
 	unsigned r;
 	(void)ctx;
-#ifdef AYANEO_GBA_SD
 	/* Kick the 10s LK watchdog on every SD sector write so a long save (state or
 	 * .sav, which fat_wr writes sector-by-sector) does not reset the device mid
 	 * save when the power key is pressed in game. */
 	{ extern void mtk_wdt_restart(void); mtk_wdt_restart(); }
-#endif
 	ayaneo_storage_lock();
 	r = s_pc_owns ? 0 : (unsigned)mmc_wrap_bwrite(SD_DEV_NUM, (unsigned long)lba,
 						      (unsigned long)count, buf, SD_PART_USER);
@@ -867,9 +863,7 @@ int gba_sd_list_roms(fat_vol *v, gba_rom_entry *out, int max, int *total)
 int gba_sd_make_rom_dirs(fat_vol *v)
 {
 	int rc = 0;
-#if defined(PICO_ADVANCE)   /* GBA games only */
 	return fat_wr_mkpath(v, "/roms/gba") != 0 ? -1 : 0;
-#endif
 	if (fat_wr_mkpath(v, "/roms/gb")   != 0) rc = -1;
 	if (fat_wr_mkpath(v, "/roms/gbc")  != 0) rc = -1;
 	if (fat_wr_mkpath(v, "/roms/gba")  != 0) rc = -1;

@@ -19,11 +19,9 @@
  * into that buffer in software (there is no hardware rotation on this path).
  */
 
-#ifdef BUILD_LK
 #include <string.h>
 #include <debug.h>
 #include <platform/mt_gpio.h>
-#endif
 
 #include "lcm_drv.h"
 
@@ -80,12 +78,10 @@ struct LCM_setting_table {
 #define ST7123_STOCK_VBP   40
 #define ST7123_STOCK_VFP   280
 #define ST7123_STOCK_PLL   177   /* 354 Mbps per lane */
-#if defined(KONKR_KPA)
 #define ST7123_GOS_VSYNC   2
 #define ST7123_GOS_VBP     2
 #define ST7123_GOS_VFP     769
 #define ST7123_GOS_PLL     239   /* the PHY timings are worked out for 478 Mbps */
-#endif
 
 /* GPIO12 = 0, GPIO13 = 1 ("USE WEIHUI BOE"). LK 0x4c4b2ae4, kernel identical. */
 static struct LCM_setting_table lcm_init_weihui[] = {
@@ -248,7 +244,6 @@ static void push_table(struct LCM_setting_table *table, unsigned int count,
 	}
 }
 
-#ifdef BUILD_LK
 static void lcm_gpio_output(unsigned int gpio, unsigned int level)
 {
 	mt_set_gpio_mode(gpio, GPIO_MODE_00);
@@ -278,7 +273,6 @@ static unsigned int lcm_read_id(void)
 	dprintf(CRITICAL, "[LK/LCM] st7123 unknown glass id1=%d id2=%d, no init sent\n", id1, id2);
 	return LCM_ID_UNKNOWN;
 }
-#endif
 
 static void lcm_set_util_funcs(const LCM_UTIL_FUNCS *util)
 {
@@ -333,7 +327,6 @@ static void lcm_get_params(LCM_PARAMS *params)
 
 static void lcm_init_lcm(void)
 {
-#ifdef BUILD_LK
 	unsigned int id;
 
 	dprintf(CRITICAL, "[LK/LCM] st7123p_hd640_boe lcm_init() enter\n");
@@ -356,7 +349,6 @@ static void lcm_init_lcm(void)
 	else if (id == LCM_ID_HONGZHAN)
 		push_table(lcm_init_hongzhan,
 			   sizeof(lcm_init_hongzhan) / sizeof(struct LCM_setting_table), 1);
-#endif
 }
 
 /* Bring-up hooks (fastboot `oem lcm`): raw ID pin levels and a forced re-init with a chosen
@@ -364,20 +356,15 @@ static void lcm_init_lcm(void)
  * nothing or the wrong table. which: 0 = WEIHUI, 1 = HONGZHAN. Returns the raw (id1<<1)|id2. */
 unsigned int st7123_read_id_raw(void)
 {
-#ifdef BUILD_LK
 	mt_set_gpio_mode(GPIO_LCD_ID1, GPIO_MODE_00);
 	mt_set_gpio_mode(GPIO_LCD_ID2, GPIO_MODE_00);
 	mt_set_gpio_dir(GPIO_LCD_ID1, GPIO_DIR_IN);
 	mt_set_gpio_dir(GPIO_LCD_ID2, GPIO_DIR_IN);
 	return ((unsigned int)(mt_get_gpio_in(GPIO_LCD_ID1) & 1) << 1) | (unsigned int)(mt_get_gpio_in(GPIO_LCD_ID2) & 1);
-#else
-	return 0;
-#endif
 }
 
 void st7123_force_init(int which)
 {
-#ifdef BUILD_LK
 	lcm_gpio_output(GPIO_LCD_PWR_EN, 1);
 	MDELAY(10);
 	lcm_gpio_output(GPIO_LCD_RST, 1);
@@ -390,12 +377,8 @@ void st7123_force_init(int which)
 		push_table(lcm_init_hongzhan, sizeof(lcm_init_hongzhan) / sizeof(struct LCM_setting_table), 1);
 	else
 		push_table(lcm_init_weihui, sizeof(lcm_init_weihui) / sizeof(struct LCM_setting_table), 1);
-#else
-	(void)which;
-#endif
 }
 
-#if defined(KONKR_KPA)
 /* The SD gate is starting GammaOS: move the running panel from the stock timing to the GammaOS one
  * (see the top of this file). The picture is black while this runs (the logo is held back on a
  * boot with a card in), so the frame or two where the panel's start line and the DSI's porches
@@ -421,7 +404,6 @@ int st7123_gammaos_timing(void)
 		ST7123_GOS_VSYNC, ST7123_GOS_VBP, ST7123_GOS_VFP, ST7123_GOS_PLL, fail);
 	return fail;
 }
-#endif
 
 static void lcm_suspend(void)
 {

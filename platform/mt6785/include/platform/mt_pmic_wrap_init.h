@@ -62,17 +62,9 @@
 		#define PWRAP_TIMEOUT
 	#endif
 #elif (PMIC_WRAP_KERNEL)
-	#if defined(CONFIG_MTK_FPGA) || defined(CONFIG_FPGA_EARLY_PORTING)
-		#define PMIC_WRAP_NO_PMIC
-	#else
 		/* #define PWRAP_TIMEOUT */
-	#endif
 #elif (PMIC_WRAP_CTP)
-	#if defined(CONFIG_MTK_FPGA)
-		#define PMIC_WRAP_NO_PMIC
-	#else
 		/* #define PWRAP_TIMEOUT */
-	#endif
 #else
 	#define PWRAP_TIMEOUT
 #endif

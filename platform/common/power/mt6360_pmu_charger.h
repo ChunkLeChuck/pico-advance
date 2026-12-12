@@ -49,14 +49,7 @@ enum mt6360_adc_channel {
 	MT6360_ADC_MAX,
 };
 
-#ifdef MTK_MT6360_PMU_CHARGER_SUPPORT
 extern int mt6360_chg_probe(void);
-#else
-static inline int mt6360_chg_probe(void)
-{
-	return 0;
-}
-#endif
 
 #define MT6360_SLAVE_ADDR			(0x34)
 #define MT6360_VENDOR_ID			(0x50)

@@ -50,10 +50,6 @@
 #include "string.h"
 #endif
 
-#if defined(MTK_UFS_DRV_CTP)
-#include <common.h>
-#include <mmu.h>  /* for addr_t */
-#endif
 
 #if !defined(MTK_UFS_DRV_PRELOADER) && !defined(MTK_UFS_DRV_DA) && !defined(MTK_UFS_DRV_LK)
 typedef signed char         s8;
@@ -89,10 +85,6 @@ typedef u16 wchar_t;
 #define ufs_vaddr_t     u32
 #define ufs_paddr_t     u32         // for DMA operations
 #define ufs_size_t      u32
-#elif defined(MTK_UFS_DRV_CTP)
-#define ufs_vaddr_t     addr_t
-#define ufs_paddr_t     addr_t      // for DMA operations
-#define ufs_size_t      size_t
 #else
 #error "MUST PORTING DMA related type definitions"
 #endif

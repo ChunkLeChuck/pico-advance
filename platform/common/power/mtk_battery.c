@@ -178,24 +178,6 @@ int BattVoltToTemp(int dwVolt, int volt_cali)
 	int delta_v;
 
 	TRes_temp = (RBAT_PULL_UP_R * (long long) dwVolt);
-#ifdef RBAT_PULL_UP_VOLT_BY_BIF
-	vbif28 = pmic_get_auxadc_value(AUXADC_LIST_VBIF) + volt_cali;
-	/* delta_v = abs(vbif28 - dwVolt); */
-	delta_v = vbif28 - dwVolt;
-
-	if(delta_v < 0)
-		delta_v = delta_v * -1;
-
-	/* avoid divide 0 case */
-	if (delta_v == 0)
-		delta_v = 1;
-
-	/*do_div(TRes_temp, delta_v); */
-	TRes_temp = TRes_temp / delta_v;
-
-	if (vbif28 > 3000 || vbif28 < 2500)
-		dprintf(CRITICAL, "[RBAT_PULL_UP_VOLT_BY_BIF] vbif28:%d\n", pmic_get_auxadc_value(AUXADC_LIST_VBIF));
-#else
 	/* delta_v = abs(RBAT_PULL_UP_VOLT - dwVolt); */
 	delta_v = RBAT_PULL_UP_VOLT - dwVolt;
 	if(delta_v < 0)
@@ -206,22 +188,8 @@ int BattVoltToTemp(int dwVolt, int volt_cali)
 
 	/* do_div(TRes_temp, delta_v); */
 	TRes_temp = TRes_temp / delta_v;
-#endif
 
-#ifdef RBAT_PULL_DOWN_R
-	TRes = (TRes_temp * RBAT_PULL_DOWN_R);
-	/* do_div(TRes, abs(RBAT_PULL_DOWN_R - TRes_temp)); */
-
-	if ( (RBAT_PULL_DOWN_R - TRes_temp) > 0 )
-		TRes = TRes / (RBAT_PULL_DOWN_R - TRes_temp);
-	else if( (RBAT_PULL_DOWN_R - TRes_temp) < 0)
-		TRes = TRes / (RBAT_PULL_DOWN_R - TRes_temp) * -1;
-	else if ((RBAT_PULL_DOWN_R - TRes_temp) == 0)
-		TRes = TRes;
-
-#else
 	TRes = TRes_temp;
-#endif
 
 	/* convert register to temperature */
 	if (!pmic_is_bif_exist())
@@ -286,9 +254,6 @@ int force_get_tbat(bool update)
 			bat_temper_value = BattVoltToTemp(bat_temper_volt, vol_cali);
 		}
 
-#ifdef CONFIG_MTK_BIF_SUPPORT
-		/*	battery_charging_control(CHARGING_CMD_GET_BIF_TBAT, &bat_temper_value); */
-#endif
 		dprintf(CRITICAL, "[force_get_tbat] %d,%d,%d,%d,%d,temp:%d r:%d %d\n",
 		bat_temper_volt_temp, bat_temper_volt,
 		fg_current_state, fg_current_temp,

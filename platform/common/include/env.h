@@ -41,11 +41,7 @@
 #define CFG_ENV_SIG_1_OFFSET (CFG_ENV_SIZE - sizeof(g_env[area].checksum)-sizeof(g_env[area].sig_1))
 #define CFG_ENV_CHECKSUM_OFFSET (CFG_ENV_SIZE - sizeof(g_env[area].checksum))
 
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 #define ENV_PART "para"
-#else
-#define ENV_PART PART_MISC
-#endif
 
 #define ENV_SIG "ENV_v1"
 

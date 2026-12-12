@@ -44,9 +44,6 @@
 #include <kernel/mutex.h>
 #include <debug.h>
 #include <platform/mt_typedefs.h>
-#ifndef USE_DTB_NO_DWS
-#include <cust_gpio_usage.h>
-#endif
 #include <platform/gpio_const.h>
 
 /*----------------------------------------------------------------------------*/

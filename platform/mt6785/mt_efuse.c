@@ -35,9 +35,7 @@
 
 #include <stdlib.h>
 #include <debug.h>
-#ifndef MACH_FPGA_NO_DISPLAY
 #include <video.h>
-#endif
 #define EFUSE_PART_NAME		"efuse"
 #define CHK_SIZE			20
 #define CHK_THRESHOLD		19
@@ -97,9 +95,7 @@ unsigned int mt_efuse_get(void)
 			else if (efuse == EFUSE_REBLOW)
 				str = "reblow";
 
-#ifndef MACH_FPGA_NO_DISPLAY
 			video_printf("efuse blow: %s\n", str);
-#endif
 		}
 	}
 

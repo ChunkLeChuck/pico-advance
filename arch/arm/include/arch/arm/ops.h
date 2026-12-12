@@ -28,7 +28,6 @@
 
 #ifndef ASSEMBLY
 
-#if ARM_ISA_ARMV7 || ARM_ISA_ARMV6
 // override of some routines
 __GNU_INLINE __ALWAYS_INLINE extern inline void arch_enable_ints(void)
 {
@@ -39,7 +38,6 @@ __GNU_INLINE __ALWAYS_INLINE extern inline void arch_disable_ints(void)
 {
 	__asm__("cpsid i");
 }
-#endif
 
 #endif
 #endif

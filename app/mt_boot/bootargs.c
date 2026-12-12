@@ -63,7 +63,6 @@ static inline void validate_cmdline_boundary(const char *tail, const char *end)
 }
 void bootargs_init(void *fdt)
 {
-#ifdef DEVICE_TREE_SUPPORT
 	int offset;
 	int len;
 	const void *fdt_bootargs = NULL;
@@ -113,9 +112,6 @@ exit:
 	if (temp_ptr)
 		free(temp_ptr);
 	exit_critical_section();
-#else
-	UNUSED(fdt);
-#endif /* DEVICE_TREE_SUPPORT */
 }
 
 char *cmdline_get(void)

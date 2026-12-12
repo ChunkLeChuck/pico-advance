@@ -36,10 +36,6 @@
  */
 #include <platform/mt_gpio.h>
 
-#if !defined(FPGA_PLATFORM) && !defined(USE_DTB_NO_DWS)
-#include <cust_power.h>
-#include <cust_gpio_boot.h>
-#endif
 
 #include <platform/mt_reg_base.h>
 
@@ -70,7 +66,6 @@ void mt_gpio_set_default(void)
 
 #include <platform/gpio_init.h>
 
-#ifdef USE_DTB_NO_DWS
 #include <libfdt.h>
 #include <lk_builtin_dtb.h>
 extern void msdc_gpio_and_pad_init_by_id(int id);
@@ -134,13 +129,11 @@ int mt_gpio_get_default_chip_from_dtb(void)
 
 	return 0;
 }
-#endif
 
 void mt_gpio_set_default_chip(void)
 {
 	unsigned pin = 0;
 
-#ifdef USE_DTB_NO_DWS
 	/*
 	 * Pins set as GPIO_INIT_NO_COVER,
 	 * mode setting will not override in
@@ -152,7 +145,6 @@ void mt_gpio_set_default_chip(void)
 
 	if (mt_gpio_get_default_chip_from_dtb() < 0)
 		return;
-#endif
 
 	for (pin = 0; pin < MT_GPIO_BASE_MAX; pin++) {
 		/* Skip pins which is set as GPIO_INIT_NO_COVER */
@@ -215,118 +207,4 @@ void mt_gpio_set_default(void)
 	return;
 }
 /*----------------------------------------------------------------------------*/
-#if CHECK_POINT_TEST
-#if defined(GPIO_INIT_DEBUG)
-static GPIO_REGS saved;
-#endif
-
-void mt_gpio_checkpoint_save(void)
-{
-#if defined(GPIO_INIT_DEBUG)
-	GPIO_REGS *pReg = (GPIO_REGS*)(GPIO_BASE);
-	GPIO_REGS *cur = &saved;
-	int idx;
-
-	memset(cur, 0x00, sizeof(*cur));
-	for (idx = 0; idx < sizeof(pReg->dir)/sizeof(pReg->dir[0]); idx++)
-		cur->dir[idx].val = GPIO_RD32(&pReg->dir[idx]);
-	#if 0
-	for (idx = 0; idx < sizeof(pReg->pullen)/sizeof(pReg->pullen[0]); idx++)
-		cur->pullen[idx].val = GPIO_RD32(&pReg->pullen[idx]);
-	for (idx = 0; idx < sizeof(pReg->pullsel)/sizeof(pReg->pullsel[0]); idx++)
-		cur->pullsel[idx].val =GPIO_RD32(&pReg->pullsel[idx]);
-	#endif
-	for (idx = 0; idx < sizeof(pReg->dout)/sizeof(pReg->dout[0]); idx++)
-		cur->dout[idx].val = GPIO_RD32(&pReg->dout[idx]);
-	for (idx = 0; idx < sizeof(pReg->mode)/sizeof(pReg->mode[0]); idx++)
-		cur->mode[idx].val = GPIO_RD32(&pReg->mode[idx]);
-#endif
-}
-/*----------------------------------------------------------------------------*/
-EXPORT_SYMBOL(mt_gpio_checkpoint_save);
-/*----------------------------------------------------------------------------*/
-void mt_gpio_dump_diff(GPIO_REGS* pre, GPIO_REGS* cur)
-{
-#if defined(GPIO_INIT_DEBUG)
-	GPIO_REGS *pReg = (GPIO_REGS*)(GPIO_BASE);
-	int idx;
-	unsigned char* p = (unsigned char*)pre;
-	unsigned char* q = (unsigned char*)cur;
-
-	GPIOVER("------ dumping difference between %p and %p ------\n", pre, cur);
-	for (idx = 0; idx < sizeof(pReg->dir)/sizeof(pReg->dir[0]); idx++) {
-		if (pre->dir[idx].val != cur->dir[idx].val)
-			GPIOVER("diff: dir[%2d]    : 0x%08X <=> 0x%08X\n", idx, pre->dir[idx].val, cur->dir[idx].val);
-	}
-	#if 0
-	for (idx = 0; idx < sizeof(pReg->pullen)/sizeof(pReg->pullen[0]); idx++) {
-		if (pre->pullen[idx].val != cur->pullen[idx].val)
-			GPIOVER("diff: pullen[%2d] : 0x%08X <=> 0x%08X\n", idx, pre->pullen[idx].val, cur->pullen[idx].val);
-	}
-	for (idx = 0; idx < sizeof(pReg->pullsel)/sizeof(pReg->pullsel[0]); idx++) {
-		if (pre->pullsel[idx].val != cur->pullsel[idx].val)
-			GPIOVER("diff: pullsel[%2d]: 0x%08X <=> 0x%08X\n", idx, pre->pullsel[idx].val, cur->pullsel[idx].val);
-	}
-	#endif
-	for (idx = 0; idx < sizeof(pReg->dout)/sizeof(pReg->dout[0]); idx++) {
-		if (pre->dout[idx].val != cur->dout[idx].val)
-			GPIOVER("diff: dout[%2d]   : 0x%08X <=> 0x%08X\n", idx, pre->dout[idx].val, cur->dout[idx].val);
-	}
-	for (idx = 0; idx < sizeof(pReg->mode)/sizeof(pReg->mode[0]); idx++) {
-		if (pre->mode[idx].val != cur->mode[idx].val)
-			GPIOVER("diff: mode[%2d]   : 0x%08X <=> 0x%08X\n", idx, pre->mode[idx].val, cur->mode[idx].val);
-	}
-
-	for (idx = 0; idx < sizeof(*pre); idx++) {
-		if (p[idx] != q[idx])
-			GPIOVER("diff: raw[%2d]: 0x%02X <=> 0x%02X\n", idx, p[idx], q[idx]);
-	}
-	GPIOVER("memcmp(%p, %p, %d) = %d\n", p, q, sizeof(*pre), memcmp(p, q, sizeof(*pre)));
-	GPIOVER("------ dumping difference end --------------------------------\n");
-#endif
-}
-/*----------------------------------------------------------------------------*/
-void mt_gpio_checkpoint_compare(void)
-{
-#if defined(GPIO_INIT_DEBUG)
-	GPIO_REGS *pReg = (GPIO_REGS*)(GPIO_BASE);
-	GPIO_REGS latest;
-	GPIO_REGS *cur = &latest;
-	int idx;
-
-	memset(cur, 0x00, sizeof(*cur));
-	for (idx = 0; idx < sizeof(pReg->dir)/sizeof(pReg->dir[0]); idx++)
-		cur->dir[idx].val = GPIO_RD32(&pReg->dir[idx]);
-	#if 0
-	for (idx = 0; idx < sizeof(pReg->pullen)/sizeof(pReg->pullen[0]); idx++)
-		cur->pullen[idx].val = GPIO_RD32(&pReg->pullen[idx]);
-	for (idx = 0; idx < sizeof(pReg->pullsel)/sizeof(pReg->pullsel[0]); idx++)
-		cur->pullsel[idx].val =GPIO_RD32(&pReg->pullsel[idx]);
-	#endif
-	for (idx = 0; idx < sizeof(pReg->dout)/sizeof(pReg->dout[0]); idx++)
-		cur->dout[idx].val = GPIO_RD32(&pReg->dout[idx]);
-	for (idx = 0; idx < sizeof(pReg->mode)/sizeof(pReg->mode[0]); idx++)
-		cur->mode[idx].val = GPIO_RD32(&pReg->mode[idx]);
-
-	//mt_gpio_dump_diff(&latest, &saved);
-	//GPIODBG("memcmp(%p, %p, %d) = %d\n", &latest, &saved, sizeof(GPIO_REGS), memcmp(&latest, &saved, sizeof(GPIO_REGS)));
-	if (memcmp(&latest, &saved, sizeof(GPIO_REGS))) {
-		GPIODBG("checkpoint compare fail!!\n");
-		GPIODBG("dump checkpoint....\n");
-		//mt_gpio_dump(&saved);
-		GPIODBG("\n\n");
-		GPIODBG("dump current state\n");
-		//mt_gpio_dump(&latest);
-		GPIODBG("\n\n");
-		mt_gpio_dump_diff(&saved, &latest);
-		//WARN_ON(1);
-	} else {
-		GPIODBG("checkpoint compare success!!\n");
-	}
-#endif
-}
-/*----------------------------------------------------------------------------*/
-EXPORT_SYMBOL(mt_gpio_checkpoint_compare);
-/*----------------------------------------------------------------------------*/
-#endif
 #endif

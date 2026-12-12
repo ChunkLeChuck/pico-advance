@@ -36,19 +36,10 @@
 #ifndef MACH_FPGA
 #include <lcm_pmic.h>
 
-#ifdef MTK_RT5081_PMU_CHARGER_SUPPORT
-#include <cust_i2c.h>
-	#define I2C_PMU_CHANNEL I2C_RT5081_PMU_CHANNEL
-	#define I2C_PMU_SLAVE_7_BIT_ADDR I2C_RT5081_PMU_SLAVE_7_BIT_ADDR
-#else
-#ifdef MTK_MT6370_PMU
 #include <platform/mt_pmu.h>
 	#define I2C_PMU_CHANNEL I2C_SUBPMIC_PMU_CHANNEL
 	#define I2C_PMU_SLAVE_7_BIT_ADDR I2C_SUBPMIC_PMU_SLAVE_7_BIT_ADDR
-#endif
-#endif
 
-#if  defined(MTK_RT5081_PMU_CHARGER_SUPPORT) || defined(MTK_MT6370_PMU)
 static int PMU_read_byte (kal_uint8 addr, kal_uint8 *dataBuffer)
 {
 	kal_uint32 ret = I2C_OK;
@@ -103,11 +94,4 @@ int PMU_REG_MASK (kal_uint8 addr, kal_uint8 val, kal_uint8 mask)
 
 	return ret;
 }
-#else
-int PMU_REG_MASK (kal_uint8 addr, kal_uint8 val, kal_uint8 mask)
-{
-	return 0;
-}
-
-#endif
 #endif

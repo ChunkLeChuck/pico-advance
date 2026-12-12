@@ -45,27 +45,16 @@
 #include <block_generic_interface.h>
 #include <part_interface.h>
 #include <pal_log.h>
-#ifdef MTK_AB_OTA_UPDATER
 #include <bootctrl.h>
-#endif  // MTK_AB_OTA_UPDATER
 
 extern int get_off_mode_charge_status(void);  // FIXME!!! #include <xxx.h>        // for get_off_mode_charge_status()
 
 
 #include "dl_commands.h"
 #include "fastboot.h"
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
-#if defined(MTK_SECURITY_SW_SUPPORT) && defined(MTK_SEC_FASTBOOT_UNLOCK_SUPPORT)
 #include "sec_unlock.h"
-#endif
 #include <platform/boot_mode.h>
-#ifdef FASTBOOT_WHOLE_FLASH_SUPPORT
-#include "partition_parser.h"
-#endif
 #define MAX_RSP_SIZE 64
 /* MAX_USBFS_BULK_SIZE: if use USB3 QMU GPD mode: cannot exceed 63 * 1024 */
 #define MAX_USBFS_BULK_SIZE (16 * 1024)
@@ -134,12 +123,10 @@ void update_radio_version()
 {
 	int len = 0;
 
-#ifdef LK_LD_MD_SUPPORT
 	dprintf(INFO, "load modem image in fastboot mode to get radio version\n");
 	ccci_load_modem_image();
 	modem_image_loaded = 1;
 	len = ccci_get_md_version(0, radio_version, RADIO_VER_LEN);
-#endif
 	if (len <= 0)
 		sprintf(radio_version, "N/A");
 }
@@ -427,26 +414,21 @@ void fastboot_session_recover(void)
  * the console running on. The loop now listens again after such a failure, 100 in a row at most,
  * and counts them (oem diag: fbfail). */
 volatile unsigned int g_fb_fail_n, g_fb_fail_status, g_fb_fail_ms, g_fb_fail_where;
-#ifdef AYANEO_GBA_SD
 /* Pico Advance's USB drive (emu/gba/pico_drive.c): while the interface is mass storage these
  * endpoints carry its commands; a fastboot command on a new cable keeps the drive shut */
 extern int pico_drive_on(void) __attribute__((weak));
 extern void pico_drive_serve(const void *first, int len) __attribute__((weak));
 volatile unsigned int g_fb_cmd_n;
 void fastboot_clear_error(void) { fastboot_state = STATE_COMMAND; }
-#endif
 
 static void fastboot_command_loop(void)
 {
 	struct fastboot_cmd *cmd;
 	int r;
-#ifdef AYANEO_GBA_SD
 	int fails_in_row = 0;
-#endif
 	dprintf(ALWAYS,"fastboot: processing commands\n");
 
 again:
-#ifdef AYANEO_GBA_SD
 	if (fastboot_state == STATE_ERROR && fails_in_row < 100) {	/* a reply's write failed */
 		extern unsigned int ayaneo_bb_uptime_ms(void);
 		fails_in_row++;
@@ -461,18 +443,14 @@ again:
 			while (mt_usb_online && !mt_usb_online()) thread_sleep(50);
 		}
 	}
-#endif
 	while (fastboot_state != STATE_ERROR) {
-#ifdef AYANEO_GBA_SD
 		if (pico_drive_on && pico_drive_on()) {
 			pico_drive_serve(0, 0);
 			fastboot_state = STATE_COMMAND; fails_in_row = 0;
 			continue;
 		}
-#endif
 		memset(buffer, 0, sizeof(buffer));
 		r = usb_read(buffer, MAX_RSP_SIZE);
-#ifdef AYANEO_GBA_SD
 		if (r < 0 && fails_in_row < 100) {
 			extern unsigned int ayaneo_bb_uptime_ms(void);
 			fails_in_row++;
@@ -496,7 +474,6 @@ again:
 			fastboot_state = STATE_COMMAND;
 			continue;
 		}
-#endif
 		if (r < 0) break; //no input command
 		buffer[r] = 0;
 		s_reply_dropped = 0;		/* a new command: its reply goes out in full */
@@ -511,7 +488,6 @@ again:
 			}
 
 			dprintf(ALWAYS,"[Cmd process]-[buf:%s]-[lenBuf:%s]\n", buffer,  buffer + cmd->prefix_len);
-#ifdef MTK_SECURITY_SW_SUPPORT
 			extern unsigned int seclib_sec_boot_enabled(unsigned int);
 			//if security boot enable, check cmd allowed
 			if ( !(sec_usbdl_enabled() || seclib_sec_boot_enabled(1)) || cmd->allowed_when_security_on )
@@ -520,23 +496,18 @@ again:
 				 * get_unlocked_status() itself is untouched, so boot verification is
 				 * unchanged; only this command-dispatch lock gate is bypassed. */
 				if ((!cmd->forbidden_when_lock_on) || (0 != get_unlocked_status()) || 1)
-#endif
 				{
 					{ extern void pico_sleep_poke(void) __attribute__((weak));   /* Auto sleep: a command is someone at the console */
 					  if (pico_sleep_poke) pico_sleep_poke(); }
-#ifdef AYANEO_GBA_SD
 					g_fb_cmd_n++;
-#endif
 					cmd->handle((const char*) buffer + cmd->prefix_len, (void*) download_base, download_size);
 				}
 				if (fastboot_state == STATE_COMMAND) {
-#ifdef MTK_SECURITY_SW_SUPPORT
 					if ((sec_usbdl_enabled() || seclib_sec_boot_enabled(1)) && !cmd->allowed_when_security_on ) {
 						fastboot_fail("not support on security");
 					} else if ((cmd->forbidden_when_lock_on) && (0 == get_unlocked_status())) {
 						fastboot_fail("not allowed in locked state");
 					} else
-#endif
 					{
 						fastboot_fail("unknown reason");
 					}
@@ -656,7 +627,6 @@ static void register_secure_unlocked_var(void)
 	unsigned unlocked_status = 1; /* default value is "yes" */
 	int warranty = 0; /* default value is "no" */
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	secure_status = get_secure_status();
 	/* use default value if result is out or range */
 	if (secure_status >= NUM_SEC_OPTION)
@@ -670,7 +640,6 @@ static void register_secure_unlocked_var(void)
 	sec_query_warranty(&warranty);
 	if (warranty >= NUM_SEC_OPTION)
 		warranty = 0;
-#endif
 
 	if (is_option_valid(0, NUM_SEC_OPTION - 1, secure_status))
 		fastboot_publish("secure", str_buf[secure_status]);
@@ -684,7 +653,6 @@ static void register_secure_unlocked_var(void)
 	return;
 }
 
-#ifdef MTK_OFF_MODE_CHARGE_SUPPORT
 static void register_off_mode_charge_var(void)
 {
 	//INIT VALUE
@@ -697,10 +665,8 @@ static void register_off_mode_charge_var(void)
 	else
 		dprintf(INFO, "off mode charge status is out of boundary\n");
 }
-#endif
 
 
-#ifdef MTK_AB_OTA_UPDATER
 /******************************************************************************
 ******************************************************************************/
 static char *part_name_array[PART_MAX_COUNT] = {NULL};
@@ -863,16 +829,6 @@ static void publish_ab_variables(void)
 	// release_part_name();  // Do NOT release string here!
 }
 
-#else
-
-static void publish_ab_variables(void)
-{
-	/* slot-count, return 0 for non A/B system */
-	fastboot_publish("slot-count", "0");
-
-}
-
-#endif  // MTK_AB_OTA_UPDATER
 
 
 /******************************************************************************
@@ -906,10 +862,6 @@ int fastboot_init(void *base, unsigned size)
 	fastboot_publish("is-userspace", "no");
 	fastboot_register("signature", cmd_install_sig, FALSE, TRUE);
 
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)) && defined(MTK_SPI_NOR_SUPPORT)
-	dprintf(ALWAYS,"Init EMMC device in fastboot mode\n");
-	mmc_legacy_init(1);
-#endif
 	fastboot_register("flash:", cmd_flash_mmc, TRUE, TRUE);
 	fastboot_register("erase:", cmd_erase_mmc, TRUE, TRUE);
 
@@ -923,9 +875,7 @@ int fastboot_init(void *base, unsigned size)
 	fastboot_publish("product", PROJECT);
 	fastboot_publish("kernel", "lk");
 	register_secure_unlocked_var();
-#ifdef MTK_OFF_MODE_CHARGE_SUPPORT
 	register_off_mode_charge_var();
-#endif
 	fastboot_publish("serialno", sn_buf);
 
 	register_partition_var();
@@ -944,7 +894,6 @@ int fastboot_init(void *base, unsigned size)
 	/*LXO: END!Download related command*/
 
 	fastboot_oem_register();
-#ifdef AYANEO_GBA_SD
 	{
 		/* microSD debug channel: oem sd-probe / oem sd-read:<lba> (emu/gba/sd_fastboot.c) */
 		extern void gba_sd_fastboot_register(void);
@@ -954,17 +903,9 @@ int fastboot_init(void *base, unsigned size)
 		extern void gba_menu_fastboot_register(void);
 		gba_menu_fastboot_register();
 	}
-#endif
-#if defined(MTK_SECURITY_SW_SUPPORT)
 	fastboot_register("oem p2u", cmd_oem_p2u, TRUE, FALSE);
-#endif
-#ifdef FASTBOOT_DUMP_LOG
 	fastboot_register("oem dump_pllk_log", cmd_oem_dump_log, TRUE, FALSE);
-#endif
-#ifdef MTK_OFF_MODE_CHARGE_SUPPORT
 	fastboot_register("oem off-mode-charge",cmd_oem_off_mode_charge,FALSE, FALSE);
-#endif
-#if defined(MTK_SECURITY_SW_SUPPORT) && defined(MTK_SEC_FASTBOOT_UNLOCK_SUPPORT)
 	fastboot_register("oem key",fastboot_oem_key,TRUE, FALSE);
 	fastboot_register("oem lks",fastboot_oem_query_lock_state,TRUE, FALSE);
 	/* allowed when secure boot and unlocked */
@@ -973,20 +914,13 @@ int fastboot_init(void *base, unsigned size)
 	fastboot_register("flashing unlock",fastboot_oem_unlock, TRUE, FALSE);
 	fastboot_register("flashing lock",fastboot_oem_lock, TRUE, FALSE);
 	fastboot_register("flashing get_unlock_ability", fastboot_get_unlock_ability, TRUE, FALSE);
-#endif
 	fastboot_register("oem get_socid", fastboot_get_socid, TRUE, FALSE);
 
-#ifdef MTK_JTAG_SWITCH_SUPPORT
-	/* pin mux switch to ap_jtag */
-	fastboot_register("oem ap_jtag",cmd_oem_ap_jtag, TRUE, FALSE);
-#endif
 #ifdef MTK_TINYSYS_SCP_SUPPORT
 	fastboot_register("oem scp_status", cmd_oem_scp_status, TRUE, FALSE);
 	fastboot_register("oem scp_log_thru_ap_uart", cmd_oem_scp_log_thru_ap_uart, TRUE, FALSE);
 #endif
-#ifdef MTK_USB2JTAG_SUPPORT
 	fastboot_register("oem usb2jtag", cmd_oem_usb2jtag, TRUE, FALSE);
-#endif
 #ifdef MTK_MRDUMP_SUPPORT
 	fastboot_register("oem mrdump", cmd_oem_mrdump, TRUE, FALSE);
 	fastboot_register("oem mrdump-output-set",
@@ -996,15 +930,11 @@ int fastboot_init(void *base, unsigned size)
 	fastboot_register("oem mrdump_chkimg",
 			   cmd_oem_mrdump_chkimg, TRUE, FALSE);
 #endif
-#ifdef MTK_AB_OTA_UPDATER
 	fastboot_register("set_active:", cmd_set_active, TRUE, FALSE);
-#endif
 
-#ifdef MTK_ULTRA_FLASH
 	fastboot_register("oem ultraflash:", cmd_oem_ultra_flash, TRUE, TRUE);
 	fastboot_register("oem ultraflash_en", cmd_oem_ultra_flash_en, TRUE, TRUE);
 	fastboot_register("ultraflash:", cmd_oem_ultra_flash, TRUE, TRUE);
-#endif
 	event_init(&usb_online, 0, EVENT_FLAG_AUTOUNSIGNAL);
 	event_init(&txn_done, 0, EVENT_FLAG_AUTOUNSIGNAL);
 

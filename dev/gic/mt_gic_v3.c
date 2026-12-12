@@ -310,7 +310,6 @@ uint32_t mt_irq_get(void)
 }
 
 #ifdef GIC600
-#ifdef MTK_INDIRECT_ACCESS_SUPPORT
 void mt_irq_set_mask(unsigned int irq)
 {
 	unsigned int value;
@@ -349,74 +348,18 @@ void mt_irq_set_unmask(unsigned int irq)
 	dsb();
 }
 
-#else
-void mt_irq_set_mask(unsigned int irq)
-{
-	unsigned int offset;
-	unsigned int reg_index;
-	unsigned int value;
-
-	if (irq < GIC_PRIVATE_SIGNALS)
-		return;
-
-	offset = (irq - GIC_PRIVATE_SIGNALS) & 0x1F;
-	reg_index = (irq - GIC_PRIVATE_SIGNALS) >> 5;
-
-	value = DRV_Reg32(INT_MSK_CTL0 + (reg_index * 4));
-	value |= (0x1 << offset);
-	DRV_WriteReg32(INT_MSK_CTL0 + (reg_index * 4), value);
-
-	dsb();
-}
-
-void mt_irq_set_unmask(unsigned int irq)
-{
-	unsigned int offset;
-	unsigned int reg_index;
-	unsigned int value;
-
-	if (irq < GIC_PRIVATE_SIGNALS)
-		return;
-
-	offset = (irq - GIC_PRIVATE_SIGNALS) & 0x1F;
-	reg_index = (irq - GIC_PRIVATE_SIGNALS) >> 5;
-
-	value = DRV_Reg32(INT_MSK_CTL0 + (reg_index * 4));
-	value &= ~(0x1 << offset);
-	DRV_WriteReg32(INT_MSK_CTL0 + (reg_index * 4), value);
-
-	dsb();
-}
-
-#endif
 #endif
 
 void mt_irq_set_polarity(unsigned int irq, unsigned int polarity)
 {
 	unsigned int value;
 	unsigned int result;
-#ifndef MTK_INDIRECT_ACCESS_SUPPORT
-	unsigned int offset, reg_index;
-#endif
 
 	// peripheral device's IRQ line is using GIC's SPI, and line ID >= GIC_PRIVATE_SIGNALS
 	if (irq < GIC_PRIVATE_SIGNALS) {
 		return;
 	}
 
-#ifndef  MTK_INDIRECT_ACCESS_SUPPORT
-	offset = (irq - GIC_PRIVATE_SIGNALS) & 0x1F;
-	reg_index = (irq - GIC_PRIVATE_SIGNALS) >> 5;
-	if (polarity == 0) {
-		value = DRV_Reg32(INT_POL_CTL0 + (reg_index * 4));
-		value |= (1 << offset); // always invert the incoming IRQ's polarity
-		DRV_WriteReg32((INT_POL_CTL0 + (reg_index * 4)), value);
-	} else {
-		value = DRV_Reg32(INT_POL_CTL0 + (reg_index * 4));
-		value &= ~(0x1 << offset);
-		DRV_WriteReg32(INT_POL_CTL0 + (reg_index * 4), value);
-	}
-#else
 	if (polarity == 0)
 		value = 1;	/* active low */
 	else
@@ -428,7 +371,6 @@ void mt_irq_set_polarity(unsigned int irq, unsigned int polarity)
 	value |= (1 << 29);
 
 	DRV_WriteReg32(INT_CFG_INDIRECT_ACCESS, value);
-#endif
 
 #ifdef GIC600
 	result = gicd_read_iidr(GIC_DIST_BASE);

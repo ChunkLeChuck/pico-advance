@@ -26,12 +26,10 @@
 
 #define CONFIG_A60810_SUPPORT
 
-#if defined(CONFIG_A60810_SUPPORT)
 
 struct u3phy_info {
 	int phy_version;
 	int phyd_version_addr;
-#ifdef CONFIG_A60810_SUPPORT
 	//a60810 regs reference
 	struct u2phy_reg_a *u2phy_regs_a;
 	struct u3phya_reg_a *u3phya_regs_a;
@@ -41,17 +39,6 @@ struct u3phy_info {
 	struct sifslv_chip_reg_a *sifslv_chip_regs_a;
 	struct spllc_reg_a *spllc_regs_a;
 	struct sifslv_fm_reg_a *sifslv_fm_regs_a;
-#endif
-#ifdef CONFIG_C60802_SUPPORT
-	//c60802 regs reference
-	struct u2phy_reg_c *u2phy_regs_c;
-	struct u3phya_reg_c *u3phya_regs_c;
-	struct u3phya_da_reg_c *u3phya_da_regs_c;
-	struct u3phyd_reg_c *u3phyd_regs_c;
-	struct u3phyd_bank2_reg_c *u3phyd_bank2_regs_c;
-	struct sifslv_chip_reg_c *sifslv_chip_regs_c;
-	struct sifslv_fm_feg_c *sifslv_fm_regs_c;
-#endif
 #ifdef CONFIG_D60802_SUPPORT
 	//d60802 regs reference
 	struct u2phy_reg_d *u2phy_regs_d;
@@ -3334,5 +3321,4 @@ int phy_change_pipe_phase_a60810(struct u3phy_info *info, int phy_drv, int pipe_
 // int u2_save_cur_re_a60810(struct u3phy_info *info);
 u32 u2_slew_rate_calibration_a60810(struct u3phy_info *info);
 
-#endif
 #endif /* #if defined(CONFIG_A60810_SUPPORT) */

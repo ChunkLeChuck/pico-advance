@@ -72,9 +72,6 @@ extern char *p_AB_suffix;
 #define DTBO_PART_NEW_A_NAME "dtbo_a"
 
 static char *dtbo_one_part_name = "dtbo";
-#ifndef MTK_AB_OTA_UPDATER
-static char *dtbo_part_names[] = {"dtbo1", "dtbo2"};
-#endif
 static char *dtbo_fallback_part_name= "odmdtbo";
 static char dtbo_part_name_full[DTBO_PART_NAME_LEN + 1];
 
@@ -104,7 +101,6 @@ char *get_dtbo_part_name(void)
 	static uint32_t dtbo_part_name_inited = 0;
 
 	if (!dtbo_part_name_inited) {
-#ifdef MTK_AB_OTA_UPDATER
 		part_name = dtbo_part_name_full;
 		if (partition_exists(DTBO_PART_NEW_A_NAME) == PART_OK)
 			strncpy(part_name,dtbo_one_part_name, DTBO_PART_NAME_LEN);
@@ -116,29 +112,6 @@ char *get_dtbo_part_name(void)
 			strncpy((void *)&part_name[part_name_len], (void *)p_AB_suffix,
 				DTBO_PART_NAME_LEN - part_name_len);
 		}
-#else
-		int i;
-		int array_size = (int)(sizeof(dtbo_part_names) / sizeof(dtbo_part_names[0]));
-
-		/* check "dtbo" */
-		if (partition_exists(dtbo_one_part_name) == PART_OK) {
-			part_name = dtbo_one_part_name;
-			goto partname_selected;
-		}
-		/* check "dtbo1" */
-		if (partition_exists(dtbo_part_names[0]) == PART_OK) {
-			for (i = 0; i < array_size; i++) {
-				if (partition_get_active_bit_by_name(dtbo_part_names[i]))
-					part_name = dtbo_part_names[i];
-			}
-			if(part_name == NULL)
-				part_name = dtbo_part_names[0];
-		} else
-			/* Fallback to old style */
-			part_name = dtbo_fallback_part_name;
-partname_selected:
-		strncpy(dtbo_part_name_full, part_name, DTBO_PART_NAME_LEN);
-#endif
 		if (strlen(part_name) > DTBO_PART_NAME_LEN) {
 			pal_log_err("The length of DTBO partition name:%s > %d!\n", part_name,
 				DTBO_PART_NAME_LEN);
@@ -151,7 +124,6 @@ partname_selected:
 	return dtbo_part_name_full;
 }
 
-#if defined(MTK_DCONFIG_SUPPORT)
 
 #define DCONFIG_DTB_SIZE 131072
 #define DCONFIG_PART "boot_para"
@@ -168,7 +140,6 @@ static u8 *dtb_dconfig_load(void)
 		return NULL;
 	}
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	unsigned int policy_entry_idx = 0;
 	unsigned int img_auth_required = 0;
 
@@ -182,7 +153,6 @@ static u8 *dtb_dconfig_load(void)
 			return NULL;
 		}
 	}
-#endif
 	dconfig_dtb = malloc(DCONFIG_DTB_SIZE);
 	if (dconfig_dtb == NULL) {
 		dconfig_dtb_failed = true;
@@ -197,7 +167,6 @@ static u8 *dtb_dconfig_load(void)
 		free(dconfig_dtb);
 		return NULL;
 	}
-#ifdef MTK_SECURITY_SW_SUPPORT
 	if (img_auth_required) {
 		uint32_t sec_ret = sec_img_auth(dconfig_dtb, len);
 		if (sec_ret) {
@@ -207,7 +176,6 @@ static u8 *dtb_dconfig_load(void)
 			return NULL;
 		}
 	}
-#endif
 	return dconfig_dtb;
 }
 
@@ -281,388 +249,7 @@ bool dtb_dconfig_overlay(void *target_fdt)
 	return TRUE;
 }
 
-#else
 
-bool dtb_dconfig_overlay(void *target_fdt)
-{
-	return TRUE;
-}
-
-#endif
-
-#ifndef LK_MAIN_DTB_BUILT_IN
-void *get_lk_overlayed_dtb(void){return g_fdt;}
-
-int32_t prepare_kernel_dtb(void){return 0;}
-
-/***********************************************************************
-* Done after bldr_load_dtb, overlay from associated dtbo partition
-************************************************************************/
-bool dtb_overlay(void *fdt, int size, uint64_t recovery_dtbo_offset)
-{
-	size_t overlay_len = 0;
-	char *part_name = NULL;
-
-	g_fdt = fdt;
-
-	if (fdt == NULL) {
-		pal_log_err("fdt is NULL\n");
-		return FALSE;
-	}
-	if (size == 0) {
-		pal_log_err("fdt size is zero\n");
-		return FALSE;
-	}
-
-#ifdef MTK_AB_OTA_UPDATER
-	part_name = get_dtbo_part_name();
-#else
-	/* for non-AB supporting bootimg hdr version 1, get dtbo from recovery */
-	if (recovery_dtbo_offset == 0) {
-		part_name = get_dtbo_part_name();
-	}
-	else {
-		part_name = "recovery";
-		g_dtbo_load_src = DTBO_FROM_RECOVERY;
-	}
-#endif  // MTK_AB_OTA_UPDATER
-
-	// Note: A buffer is allocated in load_overlay_dtbo() to store the loaded
-	//       odm dtb.
-	char *overlay_buf = load_overlay_dtbo(part_name, &overlay_len, (uint64_t)recovery_dtbo_offset);
-
-	// check overlay dtbo
-	if (overlay_buf == NULL) {
-		pal_log_err("load overlay dtbo failed !\n");
-		return FALSE;
-	}
-
-	// check len of overlay dtbo
-	if (overlay_len == 0) {
-		pal_log_err("size of overlay dtbo is 0 !\n");
-		free(overlay_buf);
-		return FALSE;
-	}
-
-	struct fdt_header *fdth = (struct fdt_header *)g_fdt;
-	fdth->totalsize = cpu_to_fdt32(size);
-
-	int ret = fdt_open_into(g_fdt, g_fdt, size);
-	if (ret) {
-		pal_log_err("fdt_open_into failed \n");
-		free(overlay_buf);
-		return FALSE;
-	}
-	ret = fdt_check_header(g_fdt);
-	if (ret) {
-		pal_log_err("fdt_check_header check failed !\n");
-		free(overlay_buf);
-		return FALSE;
-	}
-
-	char *base_buf = fdt;
-	size_t blob_len = size;
-	struct fdt_header *blob = ufdt_install_blob(base_buf, blob_len);
-	if (!blob) {
-		pal_log_err("ufdt_install_blob() failed!\n");
-		free(overlay_buf);
-		return FALSE;
-	}
-	pal_log_info("blob_len: 0x%x, overlay_len: 0x%x\n", blob_len, overlay_len);
-
-	void *merged_fdt = NULL;
-	PROFILING_START("Overlay");
-	// Note: A buffer is allocated in ufdt_apply_overlay() to store the merge
-	//       device tree.
-	merged_fdt = ufdt_apply_overlay(blob, blob_len, overlay_buf, overlay_len);
-	if (!merged_fdt) {
-		pal_log_err("ufdt_apply_overlay() failed!\n");
-		free(overlay_buf);
-		assert(0);
-		return FALSE;
-	}
-	PROFILING_END();
-
-	// Compact the merged device tree so that the size of the device tree can
-	// be known.
-	ret = fdt_pack(merged_fdt);
-	if (ret) {
-		pal_log_err("fdt_pack(merged_fdt) failed !\n");
-		free(merged_fdt);
-		free(overlay_buf);
-		return FALSE;
-	}
-
-
-	int merged_size = fdt_totalsize(merged_fdt);
-	pal_log_info("fdt merged_size: %d\n", merged_size);
-	if (merged_size > DTB_MAX_SIZE) {
-		pal_log_err("Error: merged size %d > DTB_MAX_SIZE!\n", merged_size);
-		free(merged_fdt);
-		free(overlay_buf);
-		return FALSE;
-	}
-
-	// The memory pointed to by "g_fdt" is the location that the Linux kernel
-	// expects to find the device tree, and it is at least a few mega-bytes
-	// free. The merged device tree is therefore copied to that space.
-	memcpy(g_fdt, merged_fdt, merged_size);
-
-	// Make the totalsize of the device tree larger so that properties can
-	// be inserted into the device tree.
-	((struct fdt_header *)g_fdt)->totalsize = cpu_to_fdt32(DTB_MAX_SIZE);
-
-	free(merged_fdt);
-	free(overlay_buf);
-
-	return TRUE;
-}
-
-
-/*******************************************************************
-* mmap fdt buffer and sanity check it before doing any operation
-********************************************************************/
-bool setup_fdt(void *fdt, int size)
-{
-	int ret;
-	g_fdt = fdt;
-#ifdef MTK_3LEVEL_PAGETABLE
-	u32 addr = (u32)fdt;
-	arch_mmu_map((uint64_t)ROUNDDOWN(addr, PAGE_SIZE),
-		(uint32_t)ROUNDDOWN(addr, PAGE_SIZE),
-		MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
-		ROUNDUP(size, PAGE_SIZE));
-#endif
-	ret = fdt_open_into(g_fdt, g_fdt, size); //DTB maximum size is 2MB
-	if (ret) return FALSE;
-	ret = fdt_check_header(g_fdt);
-	if (ret) return FALSE;
-	return TRUE;
-}
-
-/**************************************************************************
-* Load dtb from boot/recovery, does MMU map and relocate
-***************************************************************************/
-int bldr_load_dtb_from_boot(char *part_name, u32 *dtb_final_addr, uint64_t *recovery_dtbo_offset)
-{
-	int ret = 0;
-	char *ptr;
-	char *dtb_sz;
-	u32 zimage_addr, zimage_size, dtb_size, addr, tmp;
-	u32 dtb_addr = 0;
-	u32 offset = 0;
-	unsigned char *magic;
-	struct bootimg_hdr *p_boot_hdr;
-
-	ptr = malloc(DTB_MAX_SIZE);
-	if (ptr == NULL) {
-		pal_log_err("dtb malloc failed!\n");
-		return -1;
-	}
-
-	//load boot hdr
-	ret = mboot_recovery_load_raw_part(part_name, (unsigned long *)ptr,
-					sizeof(struct bootimg_hdr) + 0x800);
-	if (ret < 0) {
-		pal_log_err("mboot_recovery_load_raw_part(%s, %d) failed, ret: 0x%x\n",
-			part_name, sizeof(struct bootimg_hdr) + 0x800, ret);
-		goto _end;
-	}
-
-	if (0 == bootimg_hdr_valid((uint8_t *)ptr)) {
-		pal_log_err("bootimg_hdr_valid failed\n");
-		ret = -1;
-		goto _end;
-	}
-
-	p_boot_hdr = (void *)ptr;
-	*dtb_final_addr = p_boot_hdr->tags_addr;
-
-	/* Under recovery, get dtbo info from bootimg hdr version 1 */
-	if (!strcmp(part_name, "recovery")) {
-		if (p_boot_hdr->header_version >= BOOT_HEADER_VERSION_ONE) {
-			*recovery_dtbo_offset = (uint64_t)p_boot_hdr->recovery_dtbo_offset;
-			pal_log_err("bldr_load_dtb: recovery_dtbo_offset = 0x%llx\n", (uint64_t)*recovery_dtbo_offset);
-			/* If offset is 0, implies dtbo in its standalone partition */
-			/* In that case, recovery is not self-sufficient */
-			if (*recovery_dtbo_offset == 0)
-				pal_log_err("Warning: check recovery dtbo location!\n");
-		}
-	}
-
-	/* Claim the DT/kernel/ramdisk addr from mblock */
-	mboot_allocate_bootimg_from_mblock(p_boot_hdr);
-
-	/* decide whether this is 64bit kernel from cmdline */
-	platform_parse_bootopt(p_boot_hdr->cmdline);
-
-	if (p_boot_hdr->header_version >= BOOT_HEADER_VERSION_TWO) {
-		dtb_size = p_boot_hdr->dtb_size;
-		tmp = p_boot_hdr->page_sz
-			+ ROUNDUP(p_boot_hdr->kernel_sz, p_boot_hdr->page_sz)
-			+ ROUNDUP(p_boot_hdr->ramdisk_sz, p_boot_hdr->page_sz)
-			+ ROUNDUP(p_boot_hdr->second_sz, p_boot_hdr->page_sz)
-			+ ROUNDUP(p_boot_hdr->recovery_dtbo_size, p_boot_hdr->page_sz);
-
-		if (dtb_size == 0) {
-			pal_log_err("can't find v2 dtb\n");
-			ret = -1;
-			goto _end;
-		}
-
-		ret = partition_read(part_name, (off_t)tmp, (u8 *)ptr,
-			(size_t)ROUNDUP(dtb_size, p_boot_hdr->page_sz));
-		if (ret < 0) {
-			pal_log_err("partition_read for v2 dtb failed, ret: 0x%x\n", ret);
-			goto _end;
-		}
-
-		/* Check dtb format comes with mkdtimg (table_header+table_entry+fdt_body) */
-		if (DT_TABLE_MAGIC == fdt_magic(ptr))
-		{
-			struct dt_table_header *hdr = (struct dt_table_header *)ptr;
-			uint32_t dt_entry_count = fdt32_to_cpu(hdr->dt_entry_count);
-			dtb_addr = (u32)ptr + sizeof(struct dt_table_header)
-				+ dt_entry_count * sizeof(struct dt_table_entry);
-
-			pal_log_err("find v2 dtb with mkdtimg format, dtb file offset: 0x%x\n", tmp);
-		}
-		else if (FDT_MAGIC == fdt_magic(ptr))
-		{
-			dtb_addr = (u32)ptr;
-			pal_log_err("find v2 dtb with fdt format only, dtb file offset: 0x%x\n", tmp);
-		}
-
-		goto _dt_relocate;
-	}
-
-	if (!g_is_64bit_kernel) {
-		//Offset into zImage    Value   Description
-		//0x24  0x016F2818  Magic number used to identify this is an ARM Linux zImage
-		//0x28  start address   The address the zImage starts at
-		//0x2C  end address The address the zImage ends at
-		/* bootimg header size is 0x800, the kernel img text is next to the header */
-		zimage_addr = (u32)ptr + p_boot_hdr->page_sz;
-		if (*(unsigned int *)((unsigned int)zimage_addr) == MKIMG_MAGIC) {
-			zimage_addr += MKIMG_HDR_SZ;
-			offset += MKIMG_HDR_SZ;
-		}
-		zimage_size = *(unsigned int *)((unsigned int)zimage_addr + 0x2c) -
-			*(unsigned int *)((unsigned int)zimage_addr + 0x28);
-		//dtb_addr = (unsigned int)zimage_addr + zimage_size;
-		offset += (p_boot_hdr->page_sz + zimage_size);
-		tmp = ROUNDDOWN(offset, p_boot_hdr->page_sz);
-		ret = partition_read(part_name, (off_t)tmp, (u8 *)ptr, (size_t)DTB_MAX_SIZE);
-		if (ret < 0) {
-			pal_log_err("partition_read failed, ret: 0x%x\n", ret);
-			goto _end;
-		}
-		dtb_addr = (u32)ptr + offset - tmp;
-		dtb_size = fdt32_to_cpu(*(unsigned int *)(ptr + (offset - tmp) + 0x4));
-	} else {
-		/* bootimg header size is 0x800, the kernel img text is next to the header */
-		int i;
-		zimage_size = p_boot_hdr->kernel_sz;
-		offset = p_boot_hdr->page_sz + p_boot_hdr->kernel_sz - DTB_MAX_SIZE;
-		tmp = ROUNDUP(offset, p_boot_hdr->page_sz);
-		ret = partition_read(part_name, (off_t)tmp, (u8 *)ptr, (size_t)DTB_MAX_SIZE);
-		if (ret < 0) {
-			pal_log_err("partition_read failed, ret: 0x%x\n", ret);
-			goto _end;
-		}
-		dtb_addr = 0;
-		dtb_size = 0;
-		addr = (u32)ptr + DTB_MAX_SIZE - 4;
-		for (i = 0; i < (DTB_MAX_SIZE - 4); i++, addr--) {
-			//FDT_MAGIC 0xd00dfeed
-			//dtb append after image.gz may not 4 byte alignment
-			magic = (unsigned char *)addr;
-			if (*(magic + 3) == 0xED && *(magic + 2) == 0xFE &&
-				*(magic + 1) == 0x0D && *(magic + 0) == 0xD0) {
-				dtb_addr = addr;
-				break;
-			}
-		}
-		if (dtb_addr == 0) {
-			pal_log_err("can't find dtb\n");
-			ret = -1;
-			goto _end;
-		}
-		dtb_sz = (char *)(dtb_addr + 4);
-		dtb_size = *(dtb_sz) * 0x1000000 + *(dtb_sz + 1) * 0x10000 +
-			*(dtb_sz + 2) * 0x100 + *(dtb_sz + 3);
-		g_64bit_dtb_size = dtb_size;
-		pal_log_err("Kernel(%d) zimage_size:0x%x,dtb_addr:0x%x(dtb_size:0x%x)\n",
-			g_is_64bit_kernel, zimage_size, dtb_addr, dtb_size);
-	}
-
-_dt_relocate:
-	if (dtb_size > DTB_MAX_SIZE) {
-		pal_log_err("dtb_size too large: 0x%x\n", dtb_size);
-		ret = -1;
-		goto _end;
-	}
-
-#ifdef MTK_3LEVEL_PAGETABLE
-	arch_mmu_map((uint64_t)ROUNDDOWN(*dtb_final_addr, PAGE_SIZE),
-		(uint32_t)ROUNDDOWN(*dtb_final_addr, PAGE_SIZE),
-		MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
-		ROUNDUP(dtb_size, PAGE_SIZE));
-#endif
-	pal_log_err("Copy DTB from 0x%x to 0x%x(size: 0x%x)\n", dtb_addr,
-		*dtb_final_addr, dtb_size);
-	memcpy((void *)*dtb_final_addr, (void *)dtb_addr, dtb_size);
-
-_end:
-	free(ptr);
-	return ret;
-}
-
-/**************************************************************************
-* Please refer to bootimg.h for boot image header structure.
-* bootimg header size is 0x800, the kernel img text is next to the header
-***************************************************************************/
-int bldr_load_dtb(char *boot_load_partition)
-{
-	int ret = 0;
-	u32 dtb_final_addr;
-	char part_name[16];
-	uint64_t recovery_dtbo_offset = 0;
-
-#ifdef MTK_AB_OTA_UPDATER
-	/* no more recovery partition in A/B system update, instead choose boot_a or boot_b */
-	snprintf(part_name, sizeof(part_name), "boot%s", p_AB_suffix);
-#else
-	snprintf(part_name, sizeof(part_name), "%s", boot_load_partition);
-#endif
-
-	/* load dtb from boot */
-	ret = bldr_load_dtb_from_boot(part_name, &dtb_final_addr, &recovery_dtbo_offset);
-	if (ret < 0)
-		return ret;
-
-	// Place setup_fdt() after bldr_load_dtb() because it sets "fdt_header->totalsize".
-	ret = setup_fdt((void *)dtb_final_addr, DTB_MAX_SIZE);
-	pal_log_err("[LK] fdt setup addr:0x%x status:%d!!!\n", dtb_final_addr, ret);
-	if (ret == FALSE) {
-		pal_log_err("setup_fdt fail, ret: 0x%x!\n", ret);
-		ret = -1;
-	}
-
-	/* load odmdtbo and overlay */
-	ret = dtb_overlay(g_fdt, DTB_MAX_SIZE, (uint64_t)recovery_dtbo_offset);
-	if (ret == TRUE) {
-		if (!strcmp(part_name, "recovery")) {
-			set_recovery_dtbo_loaded();
-			pal_log_err("dtb_overlay for recovery done !\n");
-		}
-	}
-	/* command line buffer init */
-	bootargs_init(g_fdt);
-
-	return ret;
-}
-#else /* LK_MAIN_DTB_BUILT_IN */
 #define DT_TBL_HDR_SIZE		(sizeof(struct dt_table_header))
 int32_t load_dtbo_buffer(void **dtbo_ptr, uint32_t *dtbo_size)
 {
@@ -678,7 +265,6 @@ int32_t load_dtbo_buffer(void **dtbo_ptr, uint32_t *dtbo_size)
 	uint32_t dtbo_entry_idx;
 	uint32_t _dtbo_size;
 	char *dtbo_from_part_name = get_dtbo_part_name();
-#ifdef MTK_SECURITY_SW_SUPPORT
 	uint32_t sec_ret;
 	uint32_t vfy_time;
 	unsigned int policy_entry_idx = 0;
@@ -705,7 +291,6 @@ int32_t load_dtbo_buffer(void **dtbo_ptr, uint32_t *dtbo_size)
 		}
 #endif
 	}
-#endif
 
 	dt_tbl_hdr_buffer = (struct dt_table_header *)malloc(pre_read_dt_tbl_hdr_size);
 	if (dt_tbl_hdr_buffer == NULL) {
@@ -740,7 +325,6 @@ int32_t load_dtbo_buffer(void **dtbo_ptr, uint32_t *dtbo_size)
 		ret = len;
 		goto end;
 	}
-#ifdef MTK_SECURITY_SW_SUPPORT
 	if (img_auth_required) {
 		vfy_time = get_timer(0);
 		sec_ret = sec_img_auth((uint8_t *)(dtbo_total_buffer + pre_read_dt_tbl_hdr_size), (len - pre_read_dt_tbl_hdr_size));
@@ -751,7 +335,6 @@ int32_t load_dtbo_buffer(void **dtbo_ptr, uint32_t *dtbo_size)
 		}
 		dprintf(CRITICAL, "[SBC] %s vfy pass(%d ms)\n", img_name, (unsigned int)get_timer(vfy_time));
 	}
-#endif
 
 	/* select dtbo via HW index */
 	ret = parse_dtbo_tbl((struct dt_table_header *)dtbo_total_buffer, (uint32_t)get_odm_mdtbo_index(),
@@ -892,35 +475,13 @@ int32_t dtb_overlay(void *main_dtb_addr, uint32_t main_dtb_size,
 	*merged_dtb = (void *)merged_fdt;
 	return ret;
 }
-#endif
 
 /**************************************************************************************
 * Main device tree loading function, considering loading accordingly from different boot mode
 ***************************************************************************************/
 void load_device_tree(void)
 {
-#ifndef LK_MAIN_DTB_BUILT_IN
-	PROFILING_START("early load dtb");
-
-	char *part_name = "boot";
-
-	/* If RECOVERY_AS_BOOT is enabled, there is no recovery partition.  */
-#if !defined(NO_BOOT_MODE_SEL) && !defined(RECOVERY_AS_BOOT)
-	if (Check_RTC_Recovery_Mode() || unshield_recovery_detection())
-		part_name = "recovery";
-	else
-		part_name = "boot";
-#endif
-
-#if defined(CFG_DTB_EARLY_LOADER_SUPPORT)
-	if (bldr_load_dtb(part_name) < 0)
-		dprintf(CRITICAL, "Error: %s failed\n", __func__);
-#endif
-
-	PROFILING_END();
-#else /* LK_MAIN_DTB_BUILT_IN */
 	lk_dtb_init();
-#endif
 }
 
 int32_t parse_dtbo_tbl(struct dt_table_header *dt_tbl_hdr_buffer,

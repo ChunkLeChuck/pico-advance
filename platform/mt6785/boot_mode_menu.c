@@ -26,17 +26,11 @@ void boot_mode_menu_select()
 	int select = 0;  // 0=recovery mode, 1=fastboot.  2=normal boot 3=normal boot + ftrace.4=kmemleak on
 	const char* title_msg = "Select Boot Mode:\n[VOLUME_UP to select.  VOLUME_DOWN is OK.]\n\n";
 
-#ifdef MACH_FPGA_NO_DISPLAY
-	g_boot_mode = RECOVERY_BOOT;
-	return ;
-#else
 	video_clean_screen();
 	video_set_cursor(video_get_rows()/2, 0);
 	video_printf(title_msg);
 	video_printf("[Recovery    Mode]         <<==\n");
-#ifdef MTK_FASTBOOT_SUPPORT
 	video_printf("[Fastboot    Mode]             \n");
-#endif
 	video_printf("[Normal      Boot]             \n");
 #if !defined(USER_LOAD) || defined(MTK_BUILD_ROOT) || defined(MTK_BUILD_ENHANCE_MENU)
 	video_printf("[Normal      Boot +ftrace]    \n");
@@ -48,7 +42,6 @@ void boot_mode_menu_select()
 			switch (select) {
 
 				case 0:
-#ifdef MTK_FASTBOOT_SUPPORT
 					select = 1;
 
 					video_set_cursor(video_get_rows()/2, 0);
@@ -61,16 +54,13 @@ void boot_mode_menu_select()
 					video_printf("[Normal      kmemleak on]     \n");
 #endif
 					break;
-#endif
 				case 1:
 					select = 2;
 
 					video_set_cursor(video_get_rows()/2, 0);
 					video_printf(title_msg);
 					video_printf("[Recovery    Mode]             \n");
-#ifdef MTK_FASTBOOT_SUPPORT
 					video_printf("[Fastboot    Mode]             \n");
-#endif
 					video_printf("[Normal      Boot]         <<==\n");
 #if !defined(USER_LOAD) || defined(MTK_BUILD_ROOT) || defined(MTK_BUILD_ENHANCE_MENU)
 					video_printf("[Normal      Boot +ftrace]     \n");
@@ -89,15 +79,11 @@ void boot_mode_menu_select()
 					video_printf(title_msg);
 #if defined(USER_LOAD) && !defined(MTK_BUILD_ROOT) && !defined(MTK_BUILD_ENHANCE_MENU)
 					video_printf("[Recovery    Mode]         <<==\n");
-#ifdef MTK_FASTBOOT_SUPPORT
 					video_printf("[Fastboot    Mode]             \n");
-#endif
 					video_printf("[Normal      Boot]             \n");
 #else
 					video_printf("[Recovery    Mode]             \n");
-#ifdef MTK_FASTBOOT_SUPPORT
 					video_printf("[Fastboot    Mode]             \n");
-#endif
 					video_printf("[Normal      Boot]             \n");
 					video_printf("[Normal      Boot +ftrace] <<==\n");
 					video_printf("[Normal      kmemleak on]     \n");
@@ -110,9 +96,7 @@ void boot_mode_menu_select()
 					video_set_cursor(video_get_rows()/2, 0);
 					video_printf(title_msg);
 					video_printf("[Recovery    Mode]             \n");
-#ifdef MTK_FASTBOOT_SUPPORT
 					video_printf("[Fastboot    Mode]             \n");
-#endif
 					video_printf("[Normal      Boot]             \n");
 					video_printf("[Normal      Boot +ftrace]     \n");
 					video_printf("[Normal      kmemleak on] <<==\n");
@@ -127,9 +111,7 @@ void boot_mode_menu_select()
 					video_set_cursor(video_get_rows()/2, 0);
 					video_printf(title_msg);
 					video_printf("[Recovery    Mode]         <<==\n");
-#ifdef MTK_FASTBOOT_SUPPORT
 					video_printf("[Fastboot    Mode]             \n");
-#endif
 					video_printf("[Normal      Boot]             \n");
 					video_printf("[Normal      Boot +ftrace]     \n");
 					video_printf("[Normal      kmemleak on]     \n");
@@ -168,7 +150,6 @@ void boot_mode_menu_select()
 
 	video_set_cursor(video_get_rows()/2 +8, 0);
 	return;
-#endif
 }
 
 BOOL boot_menu_key_trigger(void)

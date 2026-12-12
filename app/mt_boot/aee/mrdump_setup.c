@@ -38,11 +38,7 @@
 #include <string.h>
 #include <video.h>
 #include <dev/mrdump.h>
-#ifdef MTK_PARTITION_COMMON
 #include <env.h>
-#else
-#include <platform/env.h>
-#endif
 #include <platform/mtk_key.h>
 #include <platform/mtk_wdt.h>
 #include <platform/mt_gpt.h>
@@ -73,10 +69,8 @@ void mrdump_key_fdt(void *fdt)
 		dprintf(CRITICAL, "%s:no force mode set\n", __func__);
 #ifdef USERDEBUG_BUILD
 		force_mode = "SYSRST";
-#elif defined(USER_BUILD)
+#else
 		force_mode = "EINT";
-#elif defined(ENG_BUILD)
-		force_mode = "SYSRST";
 #endif
 	}
 	else
@@ -122,14 +116,12 @@ void mrdump_append_cmdline(void *fdt)
 	if (!res)
 		dprintf(CRITICAL, "MT-RAMDUMP: DDR reserve mode not ready, skipped (0x%x)\n", g_boot_arg->ddr_reserve_ready);
 
-#ifdef MTK_MRDUMP_SRAM_CB
 	char *mrdump_cb_buf = malloc(MRDUMP_CB_BUF_LEN);
 	if (mrdump_cb_buf) {
 		snprintf(mrdump_cb_buf, MRDUMP_CB_BUF_LEN, "mrdump_cb=0x%x,0x%x", MRDUMP_CB_ADDR, MRDUMP_CB_SIZE);
 		cmdline_append(mrdump_cb_buf);
 	}
 	free(mrdump_cb_buf);
-#endif
 
 #if defined(MTK_MRDUMP_SUPPORT)
 	if (res) {

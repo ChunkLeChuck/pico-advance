@@ -209,12 +209,10 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 				     g_dbg_dt_us[2], g_dbg_dt_us[3]); }
 			  g_dbg_igm_paint_us[1] = 0;
 			  fastboot_info(lbuf);
-#if defined(KONKR_KPA)
 			  { extern volatile int g_dbg_dt[5];
 			    snprintf(lbuf, sizeof lbuf, "igm detail: stage %d w %d title %d open %d paints %d", g_dbg_dt[0], g_dbg_dt[1],
 				     g_dbg_dt[2], g_dbg_dt[3], g_dbg_dt[4]);
 			    fastboot_info(lbuf); }
-#endif
 			  { extern volatile int g_dbg_lang_rc[4]; extern unsigned int pico_lang_serial(void);
 			    snprintf(lbuf, sizeof lbuf, "lang: last load rc=%d %dx%d lang %d, serial %u", g_dbg_lang_rc[0],
 				     g_dbg_lang_rc[1], g_dbg_lang_rc[2], g_dbg_lang_rc[3], pico_lang_serial());
@@ -284,14 +282,9 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 	{
 		/* frame drops: menu loop periods over 20 ms since the last peak reset (oem nav), and
 		 * whether the overlay really showed the buffer presented one frame earlier. */
-#if defined(KONKR_KPA)
 		extern volatile unsigned int g_dbg_menu_frames, g_dbg_menu_long, g_dbg_latch_hit, g_dbg_latch_miss;
 		snprintf(lbuf, sizeof lbuf, "drops: frames=%u long=%u latch hit=%u miss=%u",
 			 g_dbg_menu_frames, g_dbg_menu_long, g_dbg_latch_hit, g_dbg_latch_miss);
-#else
-		extern volatile unsigned int g_dbg_menu_frames, g_dbg_menu_long;
-		snprintf(lbuf, sizeof lbuf, "drops: frames=%u long=%u", g_dbg_menu_frames, g_dbg_menu_long);
-#endif
 		fastboot_info(lbuf);
 	}
 	{
@@ -309,68 +302,7 @@ static void cmd_diag(const char *arg, void *data, unsigned sz)
 			   g_dbg_bt_retime, g_dbg_bt_boxart); }
 		fastboot_info(lbuf);
 	}
-#if !defined(PICO_ADVANCE)   /* no SNES in Pico Advance's LK (to the snes-disp line) */
 	{
-		/* last SNES session: how far it got + why it exited. */
-		extern volatile unsigned g_snes_dbg_stage, g_snes_dbg_romsz, g_snes_dbg_loadrc;
-		extern volatile unsigned g_snes_dbg_frames, g_snes_dbg_w, g_snes_dbg_h, g_snes_dbg_exit;
-		snprintf(lbuf, sizeof lbuf,
-			 "snes: stage=%u romsz=%u loadrc=%u frames=%u dim=%ux%u exit=%u",
-			 g_snes_dbg_stage, g_snes_dbg_romsz, g_snes_dbg_loadrc,
-			 g_snes_dbg_frames, g_snes_dbg_w, g_snes_dbg_h, g_snes_dbg_exit);
-		fastboot_info(lbuf);
-	}
-	{
-		extern volatile unsigned g_snes_dbg_pitch, g_snes_dbg_nz, g_snes_dbg_changed;
-		extern volatile unsigned g_snes_dbg_audframes, g_snes_dbg_hz1000, g_snes_dbg_vfp;
-		extern unsigned int ayaneo_dsi_get_vfp(void);
-		snprintf(lbuf, sizeof lbuf, "snes-px: nz=%u chg=%u hz1000=%u snes_vfp=%u menu_vfp=%u",
-			 g_snes_dbg_nz, g_snes_dbg_changed, g_snes_dbg_hz1000, g_snes_dbg_vfp,
-			 ayaneo_dsi_get_vfp());
-		fastboot_info(lbuf);
-	}
-	{
-		extern volatile unsigned g_snes_dbg_ss_size, g_snes_dbg_ss_core, g_snes_dbg_ss_sd, g_snes_dbg_heapused, g_snes_dbg_revmap, g_snes_dbg_ss_fast;
-		snprintf(lbuf, sizeof lbuf, "snes-ss: core=%u sd=%u fast=%u heap=%u revmap=%u",
-			 g_snes_dbg_ss_core, g_snes_dbg_ss_sd, g_snes_dbg_ss_fast, g_snes_dbg_heapused, g_snes_dbg_revmap);
-		fastboot_info(lbuf);
-	}
-	{	/* run-ahead correctness: ra_ok=1 -> render-skip is state-transparent (look-ahead accurate);
-		 * ahead=1 -> the N-ahead frame differs from committed (genuinely looking ahead). */
-		extern volatile unsigned g_snes_dbg_ra_ok, g_snes_dbg_ra_ahead, g_snes_dbg_ra_depth, g_snes_dbg_ra_raw;
-		snprintf(lbuf, sizeof lbuf, "snes-ra: ok=%u ahead=%u raw=%u depth=%u",
-			 g_snes_dbg_ra_ok, g_snes_dbg_ra_ahead, g_snes_dbg_ra_raw, g_snes_dbg_ra_depth);
-		fastboot_info(lbuf);
-	}
-	{	/* clean display-independent cost breakdown (headless tight loops); fps = 1e6/us. */
-		extern volatile unsigned g_snes_dbg_core_us, g_snes_dbg_render_us, g_snes_dbg_save_us, g_snes_dbg_load_us;
-		unsigned cu = g_snes_dbg_core_us, ru = g_snes_dbg_render_us;
-		snprintf(lbuf, sizeof lbuf, "snes-perf: core=%uus(%ufps) render=%uus(%ufps)",
-			 cu, cu ? 1000000u / cu : 0, ru, ru ? 1000000u / ru : 0);
-		fastboot_info(lbuf);
-		snprintf(lbuf, sizeof lbuf, "snes-perf: save=%uus load=%uus",
-			 g_snes_dbg_save_us, g_snes_dbg_load_us);
-		fastboot_info(lbuf);
-	}
-#endif
-	{
-#if !defined(PICO_ADVANCE)
-		extern volatile unsigned g_snes_dbg_benchfps, g_snes_show_us;
-		extern volatile int g_snes_dbg_ra, g_snes_stretch;
-		extern unsigned int ayaneo_get_cpu_mhz(void);
-		extern unsigned ayaneo_get_snes_opts(void);
-		snprintf(lbuf, sizeof lbuf, "snes-bench: fps=%u ra=%d mhz=%u show_us=%u stretch=%d",
-			 g_snes_dbg_benchfps, g_snes_dbg_ra, ayaneo_get_cpu_mhz(), g_snes_show_us, g_snes_stretch);
-		fastboot_info(lbuf);
-		snprintf(lbuf, sizeof lbuf, "snes-opts: 0x%08x (audio byte=%u)",
-			 ayaneo_get_snes_opts(), (ayaneo_get_snes_opts() >> 16) & 0xFF);
-		fastboot_info(lbuf);
-		{
-			extern volatile unsigned g_snes_flush_us;
-			snprintf(lbuf, sizeof lbuf, "snes-disp: show_us=%u flush_us=%u", g_snes_show_us, g_snes_flush_us);
-			fastboot_info(lbuf);
-		}
-#endif
 		{
 			extern volatile unsigned g_rszdbg[12];
 			snprintf(lbuf, sizeof lbuf, "rszdbg: 2l_roi=%08x 2l_src=%08x", g_rszdbg[0], g_rszdbg[1]);
@@ -1306,11 +1238,7 @@ static void cmd_faultregs(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	{
 		extern void heap_get_info(unsigned long *free_total, unsigned long *largest);
-#if defined(PICO_ADVANCE)   /* no SNES in Pico Advance's LK */
 		const unsigned g_snes_dbg_nothread = 0;
-#else
-		extern volatile unsigned g_snes_dbg_nothread;
-#endif
 		unsigned long t, l;
 		heap_get_info(&t, &l);
 		snprintf(lbuf, sizeof lbuf, "heap: free=%u largest=%u snes_nothread=%u", (unsigned)t, (unsigned)l,
@@ -1407,7 +1335,6 @@ static void cmd_rot(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#ifdef KONKR_KPA
 /* Konkr panel bring-up: `oem lcm` reports the glass ID pins (raw and as read at init), the live
  * DSI porch and the frame buffer geometry; `oem lcminit:N` re-runs the panel reset + init with
  * table N (0 WEIHUI, 1 HONGZHAN) regardless of the ID pins; `oem gpio:N` reads one GPIO. */
@@ -1457,7 +1384,6 @@ static void cmd_gpio(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	fastboot_okay("");
 }
-#endif
 
 /* `oem nes`: the NES session as it stands (nes_core_loader.c, nes_sd_run.c): the core's load from
  * the card (core_file.h reason), the game's load, Disk System flags, frames, picture and sound */
@@ -1523,14 +1449,12 @@ static void cmd_mode(const char *arg, void *data, unsigned sz)
 			 g_fb_fail_where == 2 ? "write" : g_fb_fail_where == 1 ? "read" : "-", (int)g_fb_fail_status, g_fb_fail_ms);
 		fastboot_info(lbuf);
 	}
-#if defined(PICO_ADVANCE) && defined(AYANEO_GBA_SD)
 	{	/* the USB drive (pico_drive.c) */
 		extern volatile unsigned int g_pd_cbw, g_pd_op, g_pd_len, g_pd_where, g_pd_fails;
 		snprintf(lbuf, sizeof lbuf, "drive: cmds %u last op 0x%02x len %u where %u readfails %u",
 			 g_pd_cbw, g_pd_op, g_pd_len, g_pd_where, g_pd_fails);
 		fastboot_info(lbuf);
 	}
-#endif
 	{
 		extern volatile unsigned int g_dbg_sd_guard[2];
 		extern volatile int g_dbg_boot_step, g_dbg_set_step;
@@ -1875,7 +1799,6 @@ static void cmd_close(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#if defined(KONKR_KPA)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem fdmargin[:base_us[:latch_us]] - the frame delay's slack floor on top of the measured work and
  * the part of the front porch the late hand over leaves unused; shows the live slack. Not saved. */
 static void cmd_fdmargin(const char *arg, void *data, unsigned sz)
@@ -1893,7 +1816,6 @@ static void cmd_fdmargin(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	fastboot_okay("");
 }
-#endif
 
 /* oem fbwc[:0|1] - the frame buffers and the game layer's buffers write combined (1, the default)
  * or write back (0), live, for A/B checks; reports the frame buffer, its mapping and the state */
@@ -1963,7 +1885,6 @@ static void cmd_memstage(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#if defined(KONKR_KPA)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem palate[:a|0|us] - the late hand over (mt_disp_drv.c rot_pace): a = the front porch less a
  * margin (default), 0 = off, else a fixed window in us. Reports the window, frames handed over
  * late and frames that measured the edge since the last call, and the refresh measured over the
@@ -2000,9 +1921,7 @@ static void cmd_palate(const char *arg, void *data, unsigned sz)
 	}
 	fastboot_okay("");
 }
-#endif
 
-#if defined(KONKR_KPA)   /* the Konkr's panel pacer (mt_disp_drv.c AYANEO_ROT) */
 /* oem fdelay[:0|1] - the frame delay (mt_disp_drv.c ayaneo_frame_delay): the last frame's delay
  * before the button read, its measured work, delayed frames that still missed their refresh,
  * whether it is backed off; with :0 / :1 turns it off / on (not saved, for A/B checks). */
@@ -2028,7 +1947,6 @@ static void cmd_fdelay(const char *arg, void *data, unsigned sz)
 	}
 	fastboot_okay("");
 }
-#endif
 
 /* oem sd-ls:/dir - list a card directory (name and size per line). Read only. */
 static fat_vol s_fb_vol;
@@ -3142,7 +3060,6 @@ static void cmd_clk(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 }
 
-#if defined(KONKR_KPA)
 /* oem ff[:1|:0|:r1|:r0|:cN] - fast forward (or with r, rewind) on or off as an R2 (L2) press would
  * toggle it, or cN the Fast Forward Speed (2..10, 0 Unlimited, until a restart); reports the state, the R2 and L2 flips seen and the batch counters */
 static void cmd_ff(const char *arg, void *data, unsigned sz)
@@ -3172,16 +3089,10 @@ static void cmd_ff(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	snprintf(lbuf, sizeof lbuf, "ff: frames=%u misses=%u margin=%uus", g_dbg_ff_frames, g_dbg_ff_misses, g_dbg_ff_margin_us);
 	fastboot_info(lbuf);
-#if defined(PICO_ADVANCE)
 	snprintf(lbuf, sizeof lbuf, "ff: GBA skip=%uus rend=%uus", g_dbg_ff_skip_us, g_dbg_ff_rend_us);
-#else
-	{ extern volatile unsigned g_gen_dbg_frames;
-	  snprintf(lbuf, sizeof lbuf, "ff: GBA skip=%uus rend=%uus Genesis frames=%u", g_dbg_ff_skip_us, g_dbg_ff_rend_us, g_gen_dbg_frames); }
-#endif
 	fastboot_info(lbuf);
 	fastboot_okay("");
 }
-#endif
 
 /* oem volstep:+N|-N - turn the volume wheel N detents from USB (the steps go through the same queue
  * the wheel decoder fills, so whatever is running takes them as wheel turns); reports the volume */
@@ -3198,11 +3109,9 @@ static void cmd_volstep(const char *arg, void *data, unsigned sz)
 	if (n) ayaneo_volume_inject(neg ? -n : n);
 	snprintf(lbuf, sizeof lbuf, "volstep: %s%d queued, volume now %d", neg ? "-" : "+", n, ayaneo_gbc_audio_get_volume());
 	fastboot_info(lbuf);
-#if defined(KONKR_KPA)
 	{ extern volatile unsigned int g_dbg_enc_ticks, g_dbg_enc_moves;
 	  snprintf(lbuf, sizeof lbuf, "volstep: wheel read %u times, %u state changes", g_dbg_enc_ticks, g_dbg_enc_moves);
 	  fastboot_info(lbuf); }
-#endif
 	fastboot_okay("");
 }
 
@@ -3290,15 +3199,6 @@ static void cmd_motion(const char *arg, void *data, unsigned sz)
 	fastboot_info(lbuf);
 	snprintf(lbuf, sizeof lbuf, "core dev=%x save=%d st=%d tilt=%03x,%03x gyro=%x", o[0], o[1], o[2], o[3], o[4], o[5]);
 	fastboot_info(lbuf);
-#if !defined(PICO_ADVANCE)   /* no GB/GBC in Pico Advance's LK */
-	{
-		extern volatile unsigned int g_dbg_gbc_motion_n;
-		extern volatile int g_dbg_gbc_motion_v[3];
-		snprintf(lbuf, sizeof lbuf, "gbc fed=%u last=%d,%d,%d (smoothed)", g_dbg_gbc_motion_n,
-			 g_dbg_gbc_motion_v[0], g_dbg_gbc_motion_v[1], g_dbg_gbc_motion_v[2]);
-		fastboot_info(lbuf);
-	}
-#endif
 	fastboot_okay("");
 }
 
@@ -3403,15 +3303,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem trigscan", cmd_trigscan, 1, 0);
 	fastboot_register("oem joytest", cmd_joytest, 1, 0);
 	fastboot_register("oem cardcores", cmd_cores, 1, 0);
-#if !defined(PICO_ADVANCE)   /* the other consoles: not in Pico Advance's LK (emu/pico.mk) */
-	fastboot_register("oem gen-rw", cmd_gen_rw, 1, 0);
-	fastboot_register("oem gen-bench", cmd_gen_bench, 1, 0);
-	fastboot_register("oem snes-launch", cmd_snes_launch, 1, 0);
-	fastboot_register("oem snes-bench", cmd_snes_bench, 1, 0);
-	fastboot_register("oem snes-stretch", cmd_snes_stretch, 1, 0);
-	fastboot_register("oem snes-rsz", cmd_snes_rsz, 1, 0);
-	fastboot_register("oem snes-ra", cmd_snes_ra, 1, 0);
-#endif
 	fastboot_register("oem racheck", cmd_racheck, 1, 0);
 	fastboot_register("oem ovltest", cmd_ovltest, 1, 0);
 	fastboot_register("oem nav:", cmd_nav, 1, 0);
@@ -3433,9 +3324,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem sd-check", cmd_sd_check, 1, 0);
 	fastboot_register("oem showcolour", cmd_showcolour, 1, 0);
 	fastboot_register("oem showlang", cmd_showlang, 1, 0);
-#if !defined(PICO_ADVANCE)
-	fastboot_register("oem copt", cmd_coreopt, 1, 0);
-#endif	/* not "coreopt": "oem core" would take it */
 	fastboot_register("oem animslow", cmd_animslow, 1, 0);
 	fastboot_register("oem sd-get:", cmd_sd_get, 1, 0);
 	fastboot_register("oem sd-getn", cmd_sd_getn, 1, 0);
@@ -3453,21 +3341,11 @@ void gba_menu_fastboot_register(void)
 #endif
 	fastboot_register("oem sd-rm:", cmd_sd_rm, 1, 0);
 	fastboot_register("oem sd-rmn", cmd_sd_rmn, 1, 0);
-#if defined(KONKR_KPA)
 	fastboot_register("oem fdelay", cmd_fdelay, 1, 0);
-#endif
-#if defined(KONKR_KPA)
 	fastboot_register("oem palate", cmd_palate, 1, 0);
-#endif
 	fastboot_register("oem memstage", cmd_memstage, 1, 0);
-#if !defined(PICO_ADVANCE)
-	fastboot_register("oem gbcpace", cmd_gbcpace, 1, 0);
-	fastboot_register("oem gencommit", cmd_gencommit, 1, 0);
-#endif
 	fastboot_register("oem fbwc", cmd_fbwc, 1, 0);
-#if defined(KONKR_KPA)
 	fastboot_register("oem fdmargin", cmd_fdmargin, 1, 0);
-#endif
 	fastboot_register("oem close", cmd_close, 1, 0);
 	fastboot_register("oem latled", cmd_latled, 1, 0);
 	fastboot_register("oem boottime", cmd_boottime, 1, 0);
@@ -3477,14 +3355,10 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem extcsd", cmd_extcsd, 1, 0);
 	fastboot_register("oem plwrite", cmd_plwrite, 1, 0);
 	fastboot_register("oem gbabench", cmd_corebench, 1, 0);
-#if !defined(PICO_ADVANCE)
-	fastboot_register("oem gnp", cmd_gnp, 1, 0);           /* the in-game Netplay page: h, j, l */
-#endif
 	fastboot_register("oem odcap", cmd_odcap, 1, 0);         /* prev-indexed rising curve: kuphi,kuplo,gam */
 	fastboot_register("oem rot:", cmd_rot, 1, 0);
 	fastboot_register("oem igm", cmd_igm, 1, 0);           /* Konkr: 0 clockwise / 1 counter clockwise turn */
 	fastboot_register("oem shot", cmd_shot, 1, 0);
-#if defined(KONKR_KPA)
 	fastboot_register("oem aw", cmd_aw, 1, 0);
 	fastboot_register("oem jack", cmd_jack, 1, 0);
 	fastboot_register("oem bfi", cmd_bfi, 1, 0);
@@ -3505,9 +3379,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem threads", cmd_threads, 1, 0);
 	fastboot_register("oem rnd", cmd_rnd, 1, 0);
 	fastboot_register("oem cheevos", cmd_cheevos, 1, 0);
-#if !defined(PICO_ADVANCE)
-	fastboot_register("oem cheats", cmd_cheats, 1, 0);
-#endif
 	fastboot_register("oem input", cmd_input, 1, 0);
 	fastboot_register("oem core", cmd_core, 1, 0);
 	fastboot_register("oem faulttest", cmd_faulttest, 1, 0);
@@ -3522,7 +3393,6 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem rewindmap", cmd_rewindmap, 1, 0);
 	fastboot_register("oem mmuq:", cmd_mmuq, 1, 0);
 	fastboot_register("oem dr:", cmd_dr, 1, 0);
-#endif
 	fastboot_register("oem view", cmd_view, 1, 0);
 	fastboot_register("oem shotstage", cmd_shotstage, 1, 0);   /* pack the frame for `upload` */
 	fastboot_register("upload", cmd_upload, 1, 0);              /* fastboot get_staged <file> */
@@ -3530,24 +3400,15 @@ void gba_menu_fastboot_register(void)
 	fastboot_register("oem mode", cmd_mode, 1, 0);
 	fastboot_register("oem echo:", cmd_echo, 1, 0);         /* host resync: the token back */
 	fastboot_register("oem launch:", cmd_launch, 1, 0);     /* a game by console and name */
-#if !defined(PICO_ADVANCE)
-	fastboot_register("oem nes", cmd_nes, 1, 0);            /* the NES session: core, game, picture, sound */          /* bootloader vs emulator channel, menu/game state */
-#endif
 	fastboot_register("oem vfp:", cmd_vfp, 1, 0);           /* set the DSI vertical front porch live */
 	fastboot_register("oem edges", cmd_edges, 1, 0);        /* measure display frame-end rate */
 	fastboot_register("oem latch", cmd_latch, 1, 0);        /* overlay buffer switches per second */
 	fastboot_register("oem clk", cmd_clk, 1, 0);            /* gpt4 rate vs the ARM architected timer */
 	fastboot_register("oem vdiv:", cmd_vdiv, 1, 0);         /* vsync divider (panel = N x core rate) */
-#if defined(KONKR_KPA)
 	{ extern void kpa_bt_register_cmds(void); kpa_bt_register_cmds(); }       /* kpa_bt.c: Bluetooth */
-#endif
-#if defined(KONKR_KPA)
 	{ extern void pico_smp_register_cmds(void); pico_smp_register_cmds(); }   /* pico_smp.c: a second core */
-#endif
-#ifdef KONKR_KPA
 	fastboot_register("oem lcm", cmd_lcm, 1, 0);           /* Konkr: glass id pins + dsi state */
 	fastboot_register("oem lcminit:", cmd_lcminit, 1, 0);   /* Konkr: force panel init with table N */
 	fastboot_register("oem gpio:", cmd_gpio, 1, 0);         /* Konkr: read one gpio */
-#endif
 	fastboot_register("oem selftest", cmd_selftest, 1, 0);
 }

@@ -62,7 +62,6 @@ bool get_atm_enable_status(void)
 {
 	bool atm_enable_flag = false;
 
-#if defined (MTK_ATM_SUPPORT)
 	long len;
 	int flag = 0, tmp = 0;
 	char part_name[] = "proinfo";
@@ -109,7 +108,6 @@ exit:
 		free(b_buf);
 		b_buf = NULL;
 	}
-#endif
 
 	return atm_enable_flag;
 

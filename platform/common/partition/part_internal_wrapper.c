@@ -30,11 +30,7 @@
 */
 #include <platform/mt_typedefs.h>
 #include <platform/sec_status.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/errno.h>
 #include <debug.h>
 #include <part_interface.h>

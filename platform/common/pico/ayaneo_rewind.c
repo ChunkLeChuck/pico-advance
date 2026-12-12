@@ -16,9 +16,7 @@
 #include <arch/arm/mmu.h>
 #include <string.h>
 #include <printf.h>
-#if defined(KONKR_KPA)
 #include <platform/pico_bt.h>
-#endif
 
 extern BOOT_ARGUMENT *g_boot_arg;
 
@@ -145,7 +143,6 @@ unsigned int ayaneo_rewind_map(void)
 		s_seg_size[n] = (unsigned int)avail;
 		n++;
 	}
-#if defined(KONKR_KPA)
 	/* the console's connectivity memory (pico_bt.h: the Bluetooth firmware window, the Wi-Fi DMA
 	 * memory right after it and RetroAchievements' memory after that) is not rewind's: an island
 	 * that holds it is split around it, each part kept if it is still worth mapping */
@@ -178,7 +175,6 @@ unsigned int ayaneo_rewind_map(void)
 		}
 		n = cnt;
 	}
-#endif
 	if (!n)
 		return 0;
 	/* put the LARGEST island at index 0 so segment 0 always has room for the header */

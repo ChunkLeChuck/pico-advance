@@ -3,11 +3,7 @@
 
 #include "transfer.h"
 
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 #define STORAGE_BLOCK_SIZE 	4096
-#else
-#define STORAGE_BLOCK_SIZE (nand_get_alignment())
-#endif
 
 typedef enum unsparse_wait_phase
 {

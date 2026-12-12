@@ -39,11 +39,7 @@
 #define mmio_write_32(addr, val) DRV_WriteReg32(addr, val)
 #define mmio_read_32(addr) DRV_Reg32(addr)
 
-#ifdef CONFIG_ARM64
-#define MTK_SIP_LK_ILDO_READ_EFUSE      0xC20003D0
-#else
 #define MTK_SIP_LK_ILDO_READ_EFUSE      0x820003D0
-#endif
 
 /* fixme: correct efuse idx & number of efuse reg*/
 #define DEVINFO_IDX_0 50    /* 0x580 */

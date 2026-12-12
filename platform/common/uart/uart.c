@@ -45,9 +45,6 @@
 #include <string.h>
 #include "mt_uart.h"
 #include <mt_boot.h>
-#ifndef USER_BUILD
-#define UART_EARLY_CONSOLE_LEN 128
-#endif
 
 #define BOTH_EMPTY (UART_LSR_TEMT | UART_LSR_THRE)
 #define UART_SET_BITS(BS,REG)       mt65xx_reg_sync_writel(DRV_Reg32(REG) | (u32)(BS), REG)
@@ -306,12 +303,6 @@ void uart_init_early(void)
 	mt65xx_reg_sync_writew(UART_NONE_PARITY | UART_WLS_8 | UART_1_STOP, UART_LCR(g_uart));
 	g_brg = CONFIG_BAUDRATE;
 	uart_setbrg();
-#ifndef USER_BUILD
-		char cmdline[UART_EARLY_CONSOLE_LEN];
-		snprintf(cmdline, UART_EARLY_CONSOLE_LEN, " earlycon=uart8250,mmio32,0x%x,",
-				 g_boot_arg->log_port);
-		cmdline_append(cmdline);
-#endif
 }
 
 void uart_init(void)

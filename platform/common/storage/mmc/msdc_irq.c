@@ -102,9 +102,6 @@ void msdc_register_hwirq(struct mmc_host *host, hw_irq_handler_t handler)
 }
 #endif
 
-#if defined(MMC_MSDC_DRV_CTP) && defined(FEATURE_MTH)
-extern void mth_get_gic_pending_reg(void);
-#endif
 
 int in_irq = 0;
 static void msdc_irq_handler(void *data)
@@ -119,9 +116,6 @@ static void msdc_irq_handler(void *data)
 	//IRQMask(msdc_irq_line[id]);
 	DisableIRQ();
 
-	#if defined(MMC_MSDC_DRV_CTP) && defined(FEATURE_MTH)
-	mth_get_gic_pending_reg();
-	#endif
 
 	intsts = MSDC_READ32(MSDC_INT);
 
@@ -247,7 +241,6 @@ u32 msdc_lk_intr_wait(struct mmc_host *host, u32 intrs)
 
 	int ret = 0;
 
-#if defined(AYANEO_GBA_SD)
 	/* The removable microSD (host 1) has no IRQ wired in LK, so the completion
 	 * event (msdc_int_event) is never signaled and this wait would block on
 	 * event_wait_timeout for ~65s, letting the hardware watchdog reset the device
@@ -266,7 +259,6 @@ u32 msdc_lk_intr_wait(struct mmc_host *host, u32 intrs)
 		} while (--spin);
 		return 0; /* timeout: caller maps status 0 to MMC_ERR_TIMEOUT */
 	}
-#endif
 
 	MSG(INT, "[msdc_lk_intr_wait]\n");
 	/* warning that interrupts are not enabled */

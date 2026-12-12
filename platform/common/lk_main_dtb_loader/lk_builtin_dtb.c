@@ -64,7 +64,6 @@ static void *selected_dtbo_addr;
 
 static char *get_lk_part_name(void)
 {
-#ifdef MTK_AB_OTA_UPDATER
 	static uint32_t lk_part_name_inited;
 	const char *p_AB_suffix;
 
@@ -79,7 +78,6 @@ static char *get_lk_part_name(void)
 		lk_part_name[LK_PARTITION_NAME_SIZE - 1] = '\0';
 		lk_part_name_inited = 1;
 	}
-#endif
 	return lk_part_name;
 }
 
@@ -88,7 +86,6 @@ static int load_lk_dtb(char *part_name, char *img_name, void *addr)
 	uint32_t sec_ret;
 	uint32_t vfy_time;
 	int dtb_img_size;
-#ifdef MTK_SECURITY_SW_SUPPORT
 	unsigned int policy_entry_idx = 0;
 	unsigned int img_auth_required = 0;
 
@@ -109,14 +106,12 @@ static int load_lk_dtb(char *part_name, char *img_name, void *addr)
 		}
 #endif
 	}
-#endif
 
 	dtb_img_size = mboot_common_load_part(part_name, img_name, (uint32_t)addr);
 	dprintf(CRITICAL, "%s(): load %s dtb_img_size=%d\n", __func__, img_name, dtb_img_size);
 	if (dtb_img_size <= 0)
 		return -1;
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	if (img_auth_required) {
 		vfy_time = get_timer(0);
 		sec_ret = sec_img_auth(addr, dtb_img_size);
@@ -124,7 +119,6 @@ static int load_lk_dtb(char *part_name, char *img_name, void *addr)
 			return -1;
 		dprintf(CRITICAL, "[SBC] %s vfy pass(%d ms)\n", img_name, (unsigned int)get_timer(vfy_time));
 	}
-#endif
 
 	return 0;
 }

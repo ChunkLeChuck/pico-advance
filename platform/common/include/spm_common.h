@@ -35,7 +35,6 @@
 #include <sys/types.h>
 #include <platform/mt_typedefs.h>
 
-#ifdef SPM_FW_USE_PARTITION
 #define SPM_FW_MAGIC    0x53504D32
 #define SPM_FW_UNIT     4
 
@@ -45,7 +44,6 @@
 
 #define align_sz(a, b) (((a) / (b)) * (b))
 
-#ifdef SPM_FW_USE_MD32
 struct pcm_desc {
 	const char *version;	/* PCM code version */
 	u32 *base;		/* binary array base */
@@ -55,35 +53,6 @@ struct pcm_desc {
 	u32 pmem_start;
 	u32 dmem_start;
 };
-#else
-struct pcm_desc {
-	const char *version;    /* PCM code version */
-	const u32 *base;        /* binary array base */
-	const u32 base_dma;     /* dma addr of base */
-	const u16 size;         /* binary array size */
-	const u8 sess;          /* session number */
-	const u8 replace;       /* replace mode */
-	const u16 addr_2nd;     /* 2nd binary array size */
-	const u16 reserved;     /* for 32bit alignment */
-
-	u32 vec0;               /* event vector 0 config */
-	u32 vec1;               /* event vector 1 config */
-	u32 vec2;               /* event vector 2 config */
-	u32 vec3;               /* event vector 3 config */
-	u32 vec4;               /* event vector 4 config */
-	u32 vec5;               /* event vector 5 config */
-	u32 vec6;               /* event vector 6 config */
-	u32 vec7;               /* event vector 7 config */
-	u32 vec8;               /* event vector 8 config */
-	u32 vec9;               /* event vector 9 config */
-	u32 vec10;              /* event vector 10 config */
-	u32 vec11;              /* event vector 11 config */
-	u32 vec12;              /* event vector 12 config */
-	u32 vec13;              /* event vector 13 config */
-	u32 vec14;              /* event vector 14 config */
-	u32 vec15;              /* event vector 15 config */
-};
-#endif
 
 #pragma pack(push)
 #pragma pack(2)
@@ -99,7 +68,6 @@ int platform_fdt_spm(void *fdt);
 void get_spmfw_version(char *part_name, char *img_name, char *buf, int *wp);
 int load_spm(void);
 
-#endif /* SPM_FW_USE_PARTITION */
 
 #endif /* __SPM_COMMON_H__ */
 

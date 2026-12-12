@@ -32,16 +32,6 @@
 #ifndef __MT_GPT_COMMON_H__
 #define __MT_GPT_COMMON_H__
 
-#if (GPT_VER==4)
 #include "timer/mt_gpt_v4.h"
-#elif (GPT_VER==3)
-#include "timer/mt_gpt_v3.h"
-#elif (GPT_VER==2)
-#include "timer/mt_gpt_v2.h"
-#elif (GPT_VER==1)
-#include "timer/mt_gpt_v1.h"
-#else
-#error "Wrong GPT_VER!"
-#endif
 
 #endif  /* !__MT_GPT_COMMON_H__ */

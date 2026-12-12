@@ -73,12 +73,7 @@ void l2_flush_range(unsigned long start, unsigned long len)
 	
 	PL310_L2CC->DebugControl = 0x3;
 	while (start < end) {		
-#if MACH_TYPE == 6575
-		PL310_L2CC->CleanLineByPA = start;
-		PL310_L2CC->InvalidateLineByPA = start;
-#else
 		PL310_L2CC->FlushLineByPA = start;
-#endif
 		start += CACHE_LINE_SIZE;
 	}
 	PL310_L2CC->DebugControl = 0x0;

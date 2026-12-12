@@ -54,7 +54,6 @@
 #define MODULE_NAME "LK_LD_MD"
 
 /* Security policy */
-#ifdef MTK_SECURITY_SW_SUPPORT
 static unsigned int policy_entry_idx;
 static unsigned int img_auth_required;
 static unsigned int verify_hash;
@@ -64,11 +63,9 @@ static int time_md_auth;
 static int time_md_auth_init;
 static unsigned int sec_feature_mask;
 static int g_fill_default_pubk_hash = 0;
-#endif
 
 void md_img_check_reminder(void)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	video_set_cursor(video_get_rows() / 2, 0);
 	video_printf("Reminder:\n");
 	video_printf("MD authentication failed.\n");
@@ -77,19 +74,16 @@ void md_img_check_reminder(void)
 	mtk_wdt_restart();
 	mdelay(5000);
 	mtk_wdt_restart();
-#endif
 }
 
 void ccci_ld_md_sec_init(void)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	policy_entry_idx = 0;
 	img_auth_required = 0;
 	verify_hash = 0;
 	lte_sbc_en = sec_get_ltemd_sbcen();
 	c2k_sbc_en = sec_get_c2kmd_sbcen();
 	sec_feature_mask = 0;
-#endif
 }
 
 int ccci_ld_md_sec_ptr_hdr_verify(char *partition_name, char *image_name)
@@ -99,7 +93,6 @@ int ccci_ld_md_sec_ptr_hdr_verify(char *partition_name, char *image_name)
 	ALWAYS_LOG("ptr hdr verify:partition[%s], image_name[%s]\n", partition_name, image_name);
 
 	/* Check sec policy to see if verification is required */
-#ifdef MTK_SECURITY_SW_SUPPORT
 	policy_entry_idx = get_policy_entry_idx((char *)partition_name);
 	ALWAYS_LOG("policy_entry_idx = %d \n", policy_entry_idx);
 
@@ -138,15 +131,6 @@ int ccci_ld_md_sec_ptr_hdr_verify(char *partition_name, char *image_name)
 			}
 		}
 	}
-#else
-#ifdef MD_RMA_SUPPORT
-	ret = sec_set_md_default_pubk_hash();
-	if (0 != ret) {
-		ALWAYS_LOG("fail to set md default key hash (0x%x)\n", ret);
-		ret = 0;
-	}
-#endif
-#endif
 
 	if (ret == 0)
 		return 0;
@@ -157,14 +141,11 @@ int ccci_ld_md_sec_ptr_hdr_verify(char *partition_name, char *image_name)
 
 void ccci_ld_md_sec_image_verify(char *partition_name, char *image_name, unsigned char *mem_addr, int size)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	int ret;
-#endif
 
 	ALWAYS_LOG("image verify:partition[%s], image_name[%s], addr[%p], size[0x%x]\n",
 			partition_name, image_name, mem_addr, size);
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	/* Verify image hash value if needed */
 	if (img_auth_required) {
 		/* Verify md image hash value */
@@ -198,5 +179,4 @@ void ccci_ld_md_sec_image_verify(char *partition_name, char *image_name, unsigne
 			ALWAYS_LOG("Verify %s image hash cost %d ms\n", image_name, (int)get_timer(time_md_auth));
 		}
 	}
-#endif
 }

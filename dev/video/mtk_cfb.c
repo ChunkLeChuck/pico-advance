@@ -99,20 +99,10 @@ static unsigned long g_cfb[2];
 #define CFB_SIZE            (CFB_ROW * CFB_ROW_SIZE)
 #define CFB_SCROLL_SIZE     (CFB_SIZE - CFB_ROW_SIZE)
 
-#ifdef CFB_LIT_END
-#define SWAP16(x)    ((((x) & 0x00ff) << 8) | ((x) >> 8))
-#define SHTSWAP32(x)     ((((x) & 0x000000ff) <<  8) | (((x) & 0x0000ff00) >> 8)|\
-	      (((x) & 0x00ff0000) <<  8) | (((x) & 0xff000000) >> 8))
-
-#define SWAP32(x)    ((((x) & 0x000000ff) << 24) | (((x) & 0x0000ff00) << 8)|\
-		  (((x) & 0x00ff0000) >>  8) | (((x) & 0xff000000) >> 24))
-
-#else
 #define SWAP16(x)        (x)
 #define SWAP32(x)        (x)
 #define SWAP32_16(x)     ((((x) & 0x0000ffff) << 16) | (((x) & 0xffff0000) >> 16))
 #define SHTSWAP32(x)     (x)
-#endif
 
 /* /////////local variable//////////////////////////////////////////////////////// */
 static GraphicDevice *pGD;	/* Pointer-to-Graphic-array */

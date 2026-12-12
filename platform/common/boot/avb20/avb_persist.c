@@ -174,7 +174,6 @@ static uint32_t parse_persist_value(char *buf, uint32_t boundary)
 {
 	uint32_t ret = 0;
 
-#if defined(MTK_SECURITY_SW_SUPPORT) && defined(AVB_PERSIST_VALUE_SUPPORT)
 	PersistDescriptorHdr *pDes = NULL, info;
 	uint32_t persist_des_idx = 0;
 	uint32_t curr_locate = 0;
@@ -237,7 +236,6 @@ static uint32_t parse_persist_value(char *buf, uint32_t boundary)
 	g_persist_value_total_sz = curr_locate - sizeof(PersistHdr);
 
 end:
-#endif
 
 	return ret;
 }
@@ -246,7 +244,6 @@ uint32_t write_persist_value(AvbOps *ops, char *part_name)
 {
 	uint32_t ret = 0;
 
-#if defined(MTK_SECURITY_SW_SUPPORT) && defined(AVB_PERSIST_VALUE_SUPPORT)
 	uint32_t persist_des_idx = 0;
 	uint64_t curr_offset = 0;
 	uint64_t part_sz = 0;
@@ -370,7 +367,6 @@ uint32_t write_persist_value(AvbOps *ops, char *part_name)
 end:
 	if (tmp_buf != NULL)
 		avb_free(tmp_buf);
-#endif
 
 	return ret;
 }
@@ -379,7 +375,6 @@ uint32_t init_persist_value(AvbOps *ops, char *part_name, uint64_t offset)
 {
 	uint32_t ret = 0;
 
-#if defined(MTK_SECURITY_SW_SUPPORT) && defined(AVB_PERSIST_VALUE_SUPPORT)
 
 	uint64_t part_sz = 0;
 	size_t read_len = 0;
@@ -485,7 +480,6 @@ end:
 	if (buf != NULL)
 		avb_free(buf);
 
-#endif
 	return ret;
 }
 

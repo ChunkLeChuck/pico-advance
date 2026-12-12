@@ -37,23 +37,12 @@
 #include <plat_debug_interface.h>
 #include <emi/emi_mpu_v1.h>
 
-#ifndef MTK_SMC_ID_MGMT
-#define MTK_SIP_KERNEL_EMIMPU_SET	0x82000262
-#define MTK_SIP_KERNEL_EMIMPU_CLEAR	0x82000263
-#endif
 
 #define DBG_EMI(x...) dprintf(INFO, x)
-#ifdef MTK_SMC_ID_MGMT
 #define emi_mpu_smc_set(start, end, apc) \
     mt_secure_call(MTK_SIP_KERNEL_EMIMPU_SET, start, end, apc, 0)
 #define emi_mpu_smc_clear(region) \
     mt_secure_call(MTK_SIP_KERNEL_EMIMPU_CLEAR, region, 0, 0, 0)
-#else
-#define emi_mpu_smc_set(start, end, apc) \
-    mt_secure_call(MTK_SIP_KERNEL_EMIMPU_SET, start, end, apc)
-#define emi_mpu_smc_clear(region) \
-    mt_secure_call(MTK_SIP_KERNEL_EMIMPU_CLEAR, region, 0, 0)
-#endif
 int emi_mpu_set_protection(struct emi_region_info_t *region_info)
 {
 	unsigned int start, end;

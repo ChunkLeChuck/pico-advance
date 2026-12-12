@@ -2,24 +2,17 @@
 #include <debug.h>
 #include <dev/aee_platform_debug.h>
 #include <libfdt.h>
-#ifdef MTK_SMC_ID_MGMT
 #include <mtk_secure_api.h>
-#endif
 #include <platform/boot_mode.h>
 #include <platform/mt_typedefs.h>
 #include <platform/plat_atf_dbg_info.h>
 #include <sys/types.h>
 
-#ifdef MBLOCK_LIB_SUPPORT
 #include <mblock.h>
-#endif
 
 /* default support ATF, define an empty function in ARMv7 chip family */
 #pragma weak atf_log_init
 
-#ifndef MTK_SMC_ID_MGMT
-#define MTK_SIP_LK_DUMP_ATF_LOG_INFO_AARCH32	0x8200010A
-#endif
 
 #define ATF_CRASH_MAGIC_NO			0xdead1abf
 #define ATF_LAST_LOG_MAGIC_NO			0x41544641
@@ -74,11 +67,9 @@ static void get_atf_ramdump_memory(void)
 static uint32_t save_atf_log(u64 offset, int *len, CALLBACK dev_write)
 {
 	uint32_t datasize = 0;
-#ifdef MTK_3LEVEL_PAGETABLE
 	/* ATF log is located in DRAM, we must allocate it first */
 	arch_mmu_map(ROUNDDOWN((uint64_t)atf_log_buf_addr, PAGE_SIZE), ROUNDDOWN((uint32_t)atf_log_buf_addr, PAGE_SIZE),
 				MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, ROUNDUP(atf_log_buf_size, PAGE_SIZE));
-#endif
 	*len = atf_log_buf_size;
 	datasize = dev_write((void *)atf_log_buf_addr, *len);
 	/* Clear ATF crash flag */
@@ -97,13 +88,11 @@ static uint32_t save_atf_rdump(u64 offset, int *len, CALLBACK dev_write)
 
 	local_atf_ramdump_addr = atf_ramdump_addr;
 	local_atf_ramdump_size = atf_ramdump_size;
-#ifdef MTK_3LEVEL_PAGETABLE
 	/* ATF log is located in DRAM, we must allocate it first */
 	arch_mmu_map(ROUNDDOWN((uint64_t)local_atf_ramdump_addr, PAGE_SIZE),
 				ROUNDDOWN((uint32_t)local_atf_ramdump_addr, PAGE_SIZE),
 				MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
 				ROUNDUP(local_atf_ramdump_size, PAGE_SIZE));
-#endif
 	*len = local_atf_ramdump_size;
 	datasize = dev_write((void *)(uint32_t)local_atf_ramdump_addr, *len);
 
@@ -115,11 +104,7 @@ static uint32_t save_atf_rdump(u64 offset, int *len, CALLBACK dev_write)
 
 void atf_log_init(void)
 {
-#ifdef MTK_SMC_ID_MGMT
 	uint32_t smc_id = MTK_SIP_LK_DUMP_ATF_LOG_INFO;
-#else
-	uint32_t smc_id = MTK_SIP_LK_DUMP_ATF_LOG_INFO_AARCH32;
-#endif
 	plat_atf_log_get = NULL;
 	plat_atf_crash_get = NULL;
 	plat_atf_rdump_get = save_atf_rdump;
@@ -127,30 +112,16 @@ void atf_log_init(void)
 	/* reserve ramdump memory and pass to ATF*/
 	get_atf_ramdump_memory();
 
-#ifdef MTK_SMC_ID_MGMT
 	atf_log_buf_addr = mt_secure_call_ret3(smc_id, 0, 0, 0, 0, &atf_log_buf_size, &atf_crash_flag_addr);
-#else
-	__asm__ volatile(".arch_extension sec\n"
-			"mov r0, %[smcid]\n"
-			"smc #0x0\n"
-			"mov %[addr], r0\n"
-			"mov %[size], r1\n"
-			"mov %[type], r2\n"
-			:[addr]"=r"(atf_log_buf_addr), [size]"=r"(atf_log_buf_size),
-			[type]"=r"(atf_crash_flag_addr):[smcid]"r"(smc_id):"cc",
-			"r0", "r1" ,"r2", "r3");
-#endif
 
 	if(atf_log_buf_addr == ATF_SMC_UNK) {
 		dprintf(CRITICAL, "LK Dump: atf_log_init not supported\n");
 	} else {
 		plat_atf_rdump_get = save_atf_rdump;
-#ifdef MTK_3LEVEL_PAGETABLE
 		arch_mmu_map(ROUNDDOWN((uint64_t)atf_crash_flag_addr, PAGE_SIZE),
 					ROUNDDOWN((uint32_t)atf_crash_flag_addr, PAGE_SIZE),
 					MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
 					PAGE_SIZE);
-#endif
 		if(ATF_CRASH_MAGIC_NO == *(uint32_t *)atf_crash_flag_addr){
 			dprintf(CRITICAL, "ATF: CRASH BUFF\n");
 			plat_atf_crash_get = save_atf_log;

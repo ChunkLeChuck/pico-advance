@@ -16,9 +16,7 @@
 #ifndef INFLATE_H
 #define INFLATE_H
 
-#ifndef NO_GZIP
 #  define GUNZIP
-#endif
 
 /* Possible inflate modes between inflate() calls */
 typedef enum {

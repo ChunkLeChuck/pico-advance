@@ -556,12 +556,10 @@
 #define CFG_FACTORY_NAME    "factory.img"
 #define HAVE_LK_TEXT_MENU
 
-#ifdef CONFIG_MTK_USB_UNIQUE_SERIAL
 #define EFUSE_CTR_BASE      0x10206000  /* IO_PHYS + 0x01019000 */
 //#define PDN_CTR           0xC0001020  /* IO_PHYS + 0x00001020 */
 #define SERIAL_KEY_HI       (EFUSE_CTR_BASE + 0x0144)
 #define SERIAL_KEY_LO       (EFUSE_CTR_BASE + 0x0140)
-#endif
 
 //ALPS00427972, implement the analog register formula
 //Add here for eFuse, chip version checking -> analog register calibration

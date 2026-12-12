@@ -47,11 +47,7 @@
 #include "ccci_ld_md_core.h"
 #include "ccci_ld_md_errno.h"
 
-#ifdef MTK_DFD_ENABLE_CACHE_DUMP
 #define CCCI_SMEM_SIZE_DFD (8*1024*1024)
-#else
-#define CCCI_SMEM_SIZE_DFD (448*1024)
-#endif
 #define CCCI_SMEM_SIZE_UDC_NONCACHE ((14*1024+448)*1024)
 #define CCCI_SMEM_SIZE_UDC_CACHE (512*1024)
 #define CCCI_SMEM_SIZE_CCB_DHL (2*1024*1024)

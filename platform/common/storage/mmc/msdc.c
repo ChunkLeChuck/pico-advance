@@ -985,7 +985,6 @@ int msdc_wait_rsp(struct mmc_host *host, struct mmc_command *cmd)
 end:
 
 	if (rsptyp == RESP_R1B) {
-#if defined(AYANEO_GBA_SD)
 		/* NEVER-BRICK: a stuck removable microSD can hold DAT0 (busy) low
 		 * forever, which would hang this poll and hang boot. Bound the wait so
 		 * the SD path always returns and the boot flow can fall through. */
@@ -999,9 +998,6 @@ end:
 				break;
 			}
 		}
-#else
-		while ((MSDC_READ32(MSDC_PS) & 0x10000) != 0x10000);
-#endif
 	}
 
 #if MSDC_DEBUG
@@ -1026,7 +1022,6 @@ end:
 
 	cmd->error = error;
 
-#if defined(AYANEO_GBA_SD)
 	/* AYANEO GBA-SD: trace every command on the external microSD (host 1) so the
 	 * fastboot sd-probe can show exactly where identification fails and with what
 	 * response. Ring buffer, no UART needed. */
@@ -1036,7 +1031,6 @@ end:
 				(unsigned)((cmd->opcode & SD_CMD_APP_BIT) ? 1 : 0),
 				(unsigned)error, (unsigned)cmd->resp[0]);
 	}
-#endif
 
 	if (cmd->opcode == MMC_CMD_APP_CMD && error == MMC_ERR_NONE) {
 		host->app_cmd = 1;
@@ -1116,11 +1110,9 @@ int msdc_cmd_stop(struct mmc_host *host, struct mmc_command *cmd)
 	stop.timeout = CMD_TIMEOUT;
 
 	err = msdc_cmd(host, &stop);
-#if defined(FEATURE_MMC_POWER_ON_WP) || defined(MTK_EMMC_SUPPORT_OTP)
 	if ((err == MMC_ERR_NONE) && (stop.resp[0] & R1_WP_VIOLATION)) {
 		err = MMC_ERR_WP_VIOLATION;
 	}
-#endif
 	return err;
 }
 
@@ -1162,7 +1154,6 @@ static int msdc_get_card_status(struct mmc_host *host, u32 *status)
 	return err;
 }
 
-#if defined(FEATURE_MMC_POWER_ON_WP) || defined(MTK_EMMC_SUPPORT_OTP)
 int msdc_get_err_from_card_status(struct mmc_host *host)
 {
 	u32 status;
@@ -1174,7 +1165,6 @@ int msdc_get_err_from_card_status(struct mmc_host *host)
 	}
 	return err;
 }
-#endif
 
 int msdc_abort_handler(struct mmc_host *host, int abort_card)
 {
@@ -1361,21 +1351,17 @@ int msdc_pio_read(struct mmc_host *host, u32 *ptr, u32 size)
 	ints |= MSDC_INT_SDIOIRQ;
   #endif
 
-#if defined(AYANEO_GBA_SD)
 	/* NEVER-BRICK: this loop otherwise relies on the hardware DAT-timeout IRQ to
 	 * escape. A stuck removable microSD can send no data and never raise
 	 * XFER_COMPL or DATTMO, spinning here forever and hanging boot. Bound it. */
 	u32 pio_spin = 20000000;
-#endif
 	while (1) {
-#if defined(AYANEO_GBA_SD)
 		if (--pio_spin == 0) {
 			msdc_pr_err("[SD%d] PIO read spin timeout - reset\n", host->id);
 			MSDC_RESET();
 			err = MMC_ERR_TIMEOUT;
 			break;
 		}
-#endif
   #if defined(MSDC_USE_IRQ)
 		//For CTP only
 		DisableIRQ();
@@ -1850,7 +1836,6 @@ int msdc_pio_bwrite(struct mmc_host *host, ulong dst, uchar *src, ulong nblks)
 		cmd_err = msdc_cmd_stop(host, &cmd);
 	}
 
-#if defined(FEATURE_MMC_POWER_ON_WP) || defined(MTK_EMMC_SUPPORT_OTP)
 	else if (multi && (priv->autocmd & MSDC_AUTOCMD12)) {
 		if (MSDC_READ32(SDC_ACMD_RESP) & R1_WP_VIOLATION) {
 			err = MMC_ERR_WP_VIOLATION;
@@ -1858,7 +1843,6 @@ int msdc_pio_bwrite(struct mmc_host *host, ulong dst, uchar *src, ulong nblks)
 		}
 	}
 	err = msdc_get_err_from_card_status(host);
-#endif
 
 done:
 	if (err != MMC_ERR_NONE) {
@@ -3018,9 +3002,7 @@ int msdc_init(int id, struct mmc_host *host, int clksrc, int mode)
 	msdc_card_detect(host, 1);
 #endif
 #if defined(MSDC_USE_DCM) && defined(MMC_MSDC_DRV_CTP)
-#if !defined(MTKDRV_DCM)
 #error please turn on DCM driver before enable MSDC DCM
-#endif
 	dcm_disable(ALL_DCM);
 	dcm_enable(MSDC_DCM);
 #endif

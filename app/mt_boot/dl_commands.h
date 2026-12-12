@@ -12,13 +12,11 @@ void cmd_erase_mmc(const char *arg, void *data, unsigned sz);
 
 
 
-#ifdef MTK_ULTRA_FLASH
 void cmd_oem_ultra_flash(const char *arg, void *data, unsigned sz);
 void cmd_oem_ultra_flash_en(const char *arg, void *data, unsigned sz);
 //internal use.
 void display_progress(const char* msg_prefix, unsigned size, unsigned totle_size);
 void* get_available_ram_base();
 void* special_heap_alloc(int length);
-#endif
 
 #endif

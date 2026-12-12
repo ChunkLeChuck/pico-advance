@@ -68,12 +68,8 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 //Note: MTKDRV_XXX are used by CTP
-#if defined(MTKDRV_PMIC) && defined(MTKDRV_PMIC_WRAP) && defined(MTKDRV_I2C)
-#include <upmu_hw.h>
-#else
 #define pmic_config_interface(RegNum, val, MASK, SHIFT)
 #define pmic_read_interface(RegNum, val, MASK, SHIFT)
-#endif
 
 #if defined(FPGA_PLATFORM)
 #define PWR_GPIO        (0x10000E84) //Select Power On/Off

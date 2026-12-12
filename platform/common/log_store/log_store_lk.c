@@ -35,11 +35,7 @@
 #include <stdlib.h>
 #include <arch/arm/mmu.h>
 #include "log_store_lk.h"
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include "part_interface.h"
 #include "block_generic_interface.h"
 #include <bootargs.h>
@@ -79,9 +75,7 @@ bool log_store_enable = true;
 static bool lk_is_full = false;
 static u32 lk_renew;
 u64 part_end;
-#if defined(MTK_NEW_COMBO_EMMC_SUPPORT) || defined(MTK_TLC_NAND_SUPPORT) || defined(MTK_MLC_NAND_SUPPORT) || defined(MTK_UFS_SUPPORT)
 int part_id;
-#endif
 
 
 void log_store_init(void)
@@ -118,7 +112,6 @@ void log_store_init(void)
 	pbuff = (char *)sram_dram_buff->buf_addr;
 	dram_curlog_header = (struct pl_lk_log*)&(sram_header->dram_curlog_header);
 
-#ifdef MTK_3LEVEL_PAGETABLE
 	uint32_t start = ROUNDDOWN((uint32_t)pbuff, PAGE_SIZE);
 	uint32_t logsize = ROUNDUP(((uint32_t)pbuff - start + LOG_STORE_SIZE), PAGE_SIZE);
 	LOG_DEBUG("%s:dram pl/lk log buff mapping start addr = 0x%x, size = 0x%x\n", MOD, start, logsize);
@@ -129,7 +122,6 @@ void log_store_init(void)
 		             MMU_MEMORY_TYPE_DEVICE | MMU_MEMORY_AP_P_RW_U_NA, logsize);
 		log_store_enable = true;
 	}
-#endif
 
 	LOG_DEBUG("%s:sram buff header 0x%x,current log header 0x%x, sig 0x%x, buff_size 0x%x, pl log size 0x%x@0x%x, lk log size 0x%x@0x%x!\n",
 	          MOD, (unsigned int)sram_header, (unsigned int)dram_curlog_header, (unsigned int)dram_curlog_header->sig, (unsigned int)dram_curlog_header->buff_size,
@@ -237,30 +229,14 @@ u32 current_buf_pl_lk_log_size_get(void)
 inline void expdb_write(part_dev_t *dev, u64 offset, uchar *buf, u64 size)
 {
 	log_store_enable = false;
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
-#if defined(MTK_NEW_COMBO_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 	dev->write(dev, buf, offset, size, part_id);
-#else
-	dev->write(dev, buf, offset, size);
-#endif
-#else
-	dev->write(dev, buf, offset, size, part_id);
-#endif
 	log_store_enable = true;
 }
 
 inline void expdb_read(part_dev_t *dev, u64 offset, uchar *buf, u64 size)
 {
 	log_store_enable = false;
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
-#if defined(MTK_NEW_COMBO_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 	dev->read(dev, offset, buf, size, part_id);
-#else
-	dev->read(dev, offset, buf, size);
-#endif
-#else
-	dev->read(dev, offset, buf, size, part_id);
-#endif
 	log_store_enable = true;
 }
 
@@ -297,9 +273,7 @@ part_dev_t* read_emmc_config(struct log_emmc_header *log_header)
 		LOG_DEBUG("%s: no %s partition[%d]\n", MOD, "expdb", index);
 		return NULL;
 	}
-#if defined(MTK_NEW_COMBO_EMMC_SUPPORT) || defined(MTK_TLC_NAND_SUPPORT) || defined(MTK_MLC_NAND_SUPPORT) || defined(MTK_UFS_SUPPORT)
 	part_id = partition_get_region(index);
-#endif
 	part_end = partition_get_offset(index) + partition_get_size(index);
 	log_store_enable = true;
 
@@ -328,11 +302,6 @@ void set_emmc_config(int type, int value)
 		else
 			log_header.uart_flag = 2;
 	}
-#ifdef LK_LOG_LEVEL_SUPPORT
-	else if (type == LOG_LEVEL) { // lk log level
-		log_header.reserve[LOG_LEVEL - 1] = LOG_LEVEL_MASK | value;
-	}
-#endif
 	else if (type == PRINTK_RATELIMIT) { // printk ratelimit
 		if (value) {
 			log_header.reserve[PRINTK_RATELIMIT - 1] = RATELIMIT_DISABLE;
@@ -345,13 +314,6 @@ void set_emmc_config(int type, int value)
 		(uchar *)&log_header, sizeof(struct log_emmc_header));
 }
 
-#ifdef LK_LOG_LEVEL_SUPPORT
-void set_lk_log_level(int level)
-{
-	set_emmc_config(LOG_LEVEL, level);
-	lk_log_level = level;
-}
-#endif
 
 void set_uart_log_flag(bool enable)
 {

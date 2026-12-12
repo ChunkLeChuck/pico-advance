@@ -8,7 +8,6 @@
  * Turning Wi-Fi on reads its firmware from the card, which takes a moment: it happens on the
  * next frame, after the screen says so.
  */
-#if defined(KONKR_KPA)
 #include <string.h>
 #include <printf.h>
 #include "pico_net_ui.h"
@@ -108,9 +107,7 @@ void nui_set_roms(fat_vol *vol, const gba_rom_entry *roms, int nrom)
 	if (vol != s_vol && vol) netsvc_saved_load(vol);	/* the card's saved networks, once per card */
 	/* Wi-Fi on at the last use: on again (once per power on), two seconds after the menu is up
 	 * so its start never holds the menu's first frames; a saved network in range is joined */
-#if defined(PICO_ADVANCE)
 	resumed = 1;   /* Pico Advance: Wi-Fi is off at every power on, online only when the player turns it on */
-#endif
 	if (vol && !resumed) {
 		struct netsvc_status ns;
 		resumed = 1;
@@ -858,4 +855,3 @@ void nui_view(struct nui_view *v)
 		break;
 	}
 }
-#endif

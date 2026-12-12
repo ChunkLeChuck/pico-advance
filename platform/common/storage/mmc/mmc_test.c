@@ -40,9 +40,6 @@
 /*=======================================================================*/
 #include "msdc.h"
 
-#if defined(MMC_MSDC_DRV_LK) && defined(MTK_EMMC_POWER_ON_WP)
-#include <platform/partition_wp.h>
-#endif
 
 #define MMC_BUF_ADDR       (0x01000000)
 #define BLK_SIZE           (512)
@@ -67,121 +64,6 @@
 static unsigned int clkfreq[]  = {2000000};
 static unsigned int buswidth[] = {HOST_BUS_WIDTH_4};
 
-#ifdef MMC_PROFILING
-static struct mmc_op_perf mmc_perf[MSDC_MAX_NUM];
-
-struct mmc_op_perf *mmc_prof_handle(int id)
-{
-	return &mmc_perf[id];
-}
-
-void mmc_prof_init(int id, struct mmc_host *host, struct mmc_card *card)
-{
-	memset(&mmc_perf[id], 0, sizeof(struct mmc_op_perf));
-	mmc_perf[id].host = host;
-	mmc_perf[id].card = card;
-	msdc_timer_init();
-	msdc_timer_stop_clear();
-}
-
-void mmc_prof_start(void)
-{
-	msdc_timer_stop_clear();
-	msdc_timer_start();
-}
-
-void mmc_prof_stop(void)
-{
-	msdc_timer_stop();
-}
-
-unsigned int mmc_prof_count(void)
-{
-	return msdc_timer_get_count();
-}
-
-void mmc_prof_update(mmc_prof_callback cb, ulong id, void *data)
-{
-	ulong counts = (ulong)msdc_timer_get_count();
-	if (cb) {
-		cb(data, id, counts);
-	}
-}
-
-void mmc_prof_report(struct mmc_op_report *rpt)
-{
-	msdc_pr_info("\t\tCount      : %d\n", rpt->count);
-	msdc_pr_info("\t\tMax. Time  : %d counts\n", rpt->max_time);
-	msdc_pr_info("\t\tMin. Time  : %d counts\n", rpt->min_time);
-	msdc_pr_info("\t\tTotal Size : %d KB\n", rpt->total_size / 1024);
-	msdc_pr_info("\t\tTotal Time : %d counts\n", rpt->total_time);
-	if (rpt->total_time) {
-		msdc_pr_info("\t\tPerformance: %d KB/sec\n",
-		       ((rpt->total_size / 1024) * 32768) / rpt->total_time);
-	}
-}
-
-int mmc_prof_dump(int dev_id)
-{
-	struct mmc_host *host;
-	struct mmc_card *card;
-	struct mmc_op_perf *perf;
-	u32 total_read_size, total_write_size;
-	u32 total_read_time, total_write_time;
-
-	perf = &mmc_perf[dev_id];
-	host = mmc_perf[dev_id].host;
-	card = mmc_perf[dev_id].card;
-
-	total_read_size = total_write_size = 0;
-	total_read_time = total_write_time = 0;
-
-	msdc_pr_info("\tSD Host ID     : %d\n", dev_id);
-	msdc_pr_info("\tOP Clock Freq. : %d khz\n", host->src_clk / 1000);
-	msdc_pr_info("\tSD Clock Freq. : %d khz\n", host->cur_bus_clk / 1000);
-	msdc_pr_info("\tCard Type      : %s card\n", (card->type == MMC_TYPE_MMC) ? "MMC" : "SD/SDHC/SDXC");
-	msdc_pr_info("\tCard Mode      : UHS1(%d) DDR(%d) HS(%d)\n",
-	       mmc_card_uhs1(card) ? 1 : 0, mmc_card_ddr(card) ? 1 : 0,
-	       mmc_card_highspeed(card) ? 1 : 0);
-	msdc_pr_info("\tCard Size      : %d MB\n", (card->nblks * card->blklen) / 1024 / 1024);
-	msdc_pr_info("\tCard Max. Freq.: %d khz\n", card->maxhz / 1000);
-
-	if (perf->multi_blks_read.count) {
-		msdc_pr_info("\tMulti-Blks-Read:\n");
-		mmc_prof_report(&perf->multi_blks_read);
-		total_read_size += perf->multi_blks_read.total_size;
-		total_read_time += perf->multi_blks_read.total_time;
-	}
-	if (perf->multi_blks_write.count) {
-		msdc_pr_info("\tMulti-Blks-Write:\n");
-		mmc_prof_report(&perf->multi_blks_write);
-		total_write_size += perf->multi_blks_write.total_size;
-		total_write_time += perf->multi_blks_write.total_time;
-	}
-	if (perf->single_blk_read.count) {
-		msdc_pr_info("\tSingle-Blk-Read:\n");
-		mmc_prof_report(&perf->single_blk_read);
-		total_read_size += perf->single_blk_read.total_size;
-		total_read_time += perf->single_blk_read.total_time;
-	}
-	if (perf->single_blk_write.count) {
-		msdc_pr_info("\tSingle-Blk-Write:\n");
-		mmc_prof_report(&perf->single_blk_write);
-		total_write_size += perf->single_blk_write.total_size;
-		total_write_time += perf->single_blk_write.total_time;
-	}
-	if (total_read_time) {
-		msdc_pr_info("\tPerformance Read : %d KB/sec\n",
-		       ((total_read_size / 1024) * 32768) / total_read_time);
-	}
-	if (total_write_time) {
-		msdc_pr_info("\tPerformance Write: %d KB/sec\n",
-		       ((total_write_size / 1024) * 32768) / total_write_time);
-	}
-
-	return 0;
-}
-#endif
 
 #ifdef MMC_ICE_DOWNLOAD
 volatile u32 mmc_download_addr;
@@ -337,12 +219,6 @@ done:
 }
 #endif
 
-#ifdef autok_test
-extern void autok_auto_test(struct autok_host *host);
-extern struct autok_host autok_test_host;
-extern struct msdc_hw autok_hw;
-extern struct mmc_ios autok_ios;
-#endif
 
 
 /* r: read only,  t: read only and update by hw
@@ -1228,7 +1104,6 @@ int mmc_test_mem_card(struct mmc_test_config *cfg)
 			msdc_set_dma(host, (u8)cfg->burstsz, (u32)cfg->flags);
 			msdc_set_autocmd(host, cfg->autocmd, 1);
 
-#ifndef SLT
 #if 0
 			if (cfg->reg_tst.test) {
 				if(cfg->reg_tst.Test_PB0_RD_DAT_SEL) {
@@ -1287,7 +1162,6 @@ int mmc_test_mem_card(struct mmc_test_config *cfg)
 					goto failure;
 				}
 			}
-#endif
 
 			tid = result = 0;
 
@@ -1348,20 +1222,6 @@ int mmc_test_mem_card(struct mmc_test_config *cfg)
 
 		tests_idx = 0;
 #if 0
-#ifdef autok_test
-		autok_test_host.base = host->base;
-                //autok_test_host.hclk= 400000000;
-                //autok_test_host.sclk= 200000000;
-                autok_test_host.hclk= mmc_card_ddr(card)? cfg->clksrc * 2 : cfg->clksrc;
-                autok_test_host.sclk= cfg->clksrc;
-		//autok_test_host.hclk= mmc_card_ddr(card)? host->cur_bus_clk * 2 : host->cur_bus_clk;
-		//autok_test_host.sclk=host->cur_bus_clk;
-		autok_test_host.hw=(&autok_hw);
-                autok_test_host.ios=(&autok_ios);
-                autok_hw.host_function=host->id;
-
-                autok_auto_test(&autok_test_host);
-#endif
 		/*ting-hao notice here!!*/
 		mmc_switch_cache(host, 0);
 #define RAND_BLK_ADDR
@@ -1680,302 +1540,8 @@ exit:
 }
 
 #if defined(MMC_MSDC_DRV_PRELOADER)
-#ifdef MTK_MSDC_PL_TEST
-#define PL_MMC_TEST_SIZE   (8*512)
-unsigned char g_mmc_buf[PL_MMC_TEST_SIZE + 1];
-static void emmc_r_w_compare_test()
-{
-	unsigned int i;
-
-	/* write 0x40000000(1G) with 256 block(0x5a) */
-	msdc_pr_info("[PL][%s:%d]eMMC simp test of user parittion start\n", __func__, __LINE__);
-	for (i = 0; i < PL_MMC_TEST_SIZE; i++) {
-		g_mmc_buf[i] = 0x5a;
-	}
-
-	/* 0 is for emmc */
-	/* 0 is for emmc */
-	if (mmc_block_write(0, 0x40000000/512, PL_MMC_TEST_SIZE/512, g_mmc_buf))
-		msdc_pr_info("[PL][%s:%d] Write user partition failed\n", __func__, __LINE__);
-	else
-		msdc_pr_info("[PL][%s:%d] finish write user partition\n", __func__, __LINE__);
-
-	/* read */
-	for (i = 0; i < PL_MMC_TEST_SIZE; i++) {
-		g_mmc_buf[i] = 0x0;
-	}
-	if (mmc_block_read(0, 0x40000000/512, PL_MMC_TEST_SIZE/512, g_mmc_buf))
-		msdc_pr_info("[PL][%s:%d] Read user partition failed\n", __func__, __LINE__);
-	else
-		msdc_pr_info("[PL][%s:%d] finish read user partition \n", __func__, __LINE__);
-
-	/* compara */
-	for (i = 0; i < PL_MMC_TEST_SIZE; i++) {
-		if (g_mmc_buf[i] != 0x5a) {
-			msdc_pr_info("[PL][%s:%d]mmc simple r/w user partition compare failed(%d is %d, not 0x5a)\n", __func__, __LINE__, i, g_mmc_buf[i]);
-			break;
-		}
-	}
-	/* write 0x40000000(1G) with 256 block(0x5a) */
-#if 0
-	msdc_pr_info("[PL][%s:%d]eMMC simp test of boot partition start\n", __func__, __LINE__);
-	for (i = 0; i < PL_MMC_TEST_SIZE; i++) {
-		g_mmc_buf[i] = 0x5a;
-	}
-
-	/* 0 is for emmc */
-	mmc_bwrite_boot(NULL, 0x40000000/512, PL_MMC_TEST_SIZE/512, g_mmc_buf);
-	msdc_pr_info("[PL][%s:%d] finish write boot partition\n", __func__, __LINE__);
-#endif
-	/* read */
-	for (i = 0; i < PL_MMC_TEST_SIZE; i++) {
-		g_mmc_buf[i] = 0x0;
-	}
-	if (mmc_bread_boot(NULL, 0x0/512, PL_MMC_TEST_SIZE/512, g_mmc_buf))
-		msdc_pr_info("[PL][%s:%d] Read boot partition failed\n", __func__, __LINE__);
-	else
-		msdc_pr_info("[PL][%s:%d] finish read boot partition\n", __func__, __LINE__);
-#if 0
-	/* compara */
-	for (i = 0; i < PL_MMC_TEST_SIZE; i++) {
-		if (g_mmc_buf[i] != 0x5a) {
-			msdc_pr_info("[PL][%s:%d]mmc simple r/w boot partition compare failed(%d is %d, not 0x5a)\n", __func__, __LINE__, i, g_mmc_buf[i]);
-			break;
-		}
-	}
-#endif
-	msdc_pr_info("[PL][%s:%d]eMMC simp test end\n", __func__, __LINE__);
-
-}
-#endif
 #endif
 
-#if defined(MMC_MSDC_DRV_LK) && defined(MTK_EMMC_POWER_ON_WP)
-#define LK_MMC_TEST_SIZE   (8*512)
-unsigned char g_mmc_buf[LK_MMC_TEST_SIZE + 1];
-static void emmc_r_w_compare_test(struct mmc_card *card, u32 part_id, unsigned long blknr,
-                                  u32 blkcnt)
-{
-	unsigned int i;
-	int err = 0;
-	//unsigned char g_mmc_buf[LK_MMC_TEST_SIZE + 1];
-	/* write 0x40000000(1G) with 256 block(0x5a) , maybe 8 block*/
-	if (blkcnt > 8) {
-		msdc_pr_info("blkcnt is invalid\n");
-		return;
-	}
-	msdc_pr_info("[LK][%s:%d]eMMC WP_FEATURE_TEST start\n", __func__, __LINE__);
-	for (i = 0; i < 512 * blkcnt; i++) {
-		g_mmc_buf[i] = 0x5a;
-	}
-	/* 0 is for emmc */
-	//err = mmc_block_write(0, blknr, blkcnt, (unsigned long *)g_mmc_buf, part_id);
-	err = mmc_part_write(card, part_id, blknr, blkcnt, (unsigned long *)g_mmc_buf);
-	if (err == MMC_ERR_WP_VIOLATION) {
-		msdc_pr_info("[LK][%s:%d] MMC_ERR_WP_VIOLATION\n", __func__, __LINE__);
-		return;
-	}
-	if (err) {
-		msdc_pr_info("[LK][%s:%d] other write error(%d)\n", __func__, __LINE__, err);
-		return;
-	}
-	msdc_pr_info("[LK][%s:%d] finish write\n", __func__, __LINE__);
-	/* read */
-	for (i = 0; i < 512 * blkcnt; i++) {
-		g_mmc_buf[i] = 0x0;
-	}
-	//mmc_block_read(0, blknr, blkcnt, (unsigned long *)g_mmc_buf, part_id);
-	mmc_part_read(card, part_id, blknr, blkcnt, (unsigned long *)g_mmc_buf);
-	msdc_pr_info("[LK][%s:%d] finish read\n", __func__, __LINE__);
-	/* compara */
-	for (i = 0; i < 512 * blkcnt; i++) {
-		if (g_mmc_buf[i] != 0x5a) {
-			msdc_pr_info("[LK][%s:%d]mmc WP_FEATURE_TEST r/w compare failed(%d is %d, not 0x5a)\n", __func__, __LINE__, i, g_mmc_buf[i]);
-			break;
-		}
-	}
-	msdc_pr_info("[LK][%s:%d]eMMC simp test end\n", __func__, __LINE__);
-}
-
-int mmc_wp_test()
-{
-	int err;
-
-#if 0
-	int dev_num = 0;
-	unsigned long blknr;
-	u32 blkcnt;
-	u32 part_id;
-	u8 case_id=1;
-//	struct mmc_host *host = mmc_get_host(dev_num);
-	struct mmc_card *card = mmc_get_card(dev_num);
-
-
-	//case 1
-	/*  blknr = 2;
-	    blkcnt = 6;
-	    part_id = EMMC_PART_BOOT1;
-	    msdc_pr_info("[case %d] blknr=%ld, blkcnt=%x,partition=%d \n",
-	                case_id,blknr,blkcnt,part_id);
-	    err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	    if(err)
-	        msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	    else
-	        msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-	*/
-
-	//case2
-	blknr = 0;
-	blkcnt = card->wp_size;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case3
-	blknr = card->wp_size;
-	blkcnt = 10 * card->wp_size;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	u64 time_before= gpt4_get_current_tick();//%lld
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	u64 time_after= gpt4_get_current_tick();//%lld
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error,[time cost of 10 wp grps]: %lld \n",
-		        __func__,case_id++,(time_after - time_before)*76);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case4
-	blknr = 1;
-	blkcnt = card->wp_size;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case5
-	blknr = card->wp_size;
-	blkcnt = 1;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case6
-	blknr = card->wp_size;
-	blkcnt = card->nblks;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case7
-	blknr = card->wp_size;
-	blkcnt = card->wp_size;;
-	part_id = EMMC_PART_END;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case8
-	blknr = 11 * card->wp_size;
-	blkcnt = card->wp_size;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_PERMANENT);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case9
-	blknr = 0;
-	blkcnt = card->wp_size;
-	part_id = EMMC_PART_GP1;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_POWER_ON);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-
-	//case10
-	blknr = 0;
-	blkcnt = card->wp_size;
-	part_id = EMMC_PART_USER;
-	msdc_pr_info("[case %d] blknr=0x%x, blkcnt=0x%x,partition=%d \n",
-	        case_id,blknr,blkcnt,part_id);
-	err = mmc_set_write_protect(dev_num, part_id, blknr, blkcnt, WP_TEMPORARY);
-	if (err)
-		msdc_pr_info("[%s]: (case %d) wp error\n", __func__,case_id++);
-	else
-		msdc_pr_info("[%s]: (case %d) wp successfully\n", __func__,case_id++);
-
-#endif
-	// partiton test case
-	msdc_pr_info("[%s]: (partition case: 1) preloader->lk\n", __func__);
-	err = partition_write_prot_set("preloader", "lk", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 1) preloader->lk, err=%d\n", __func__, err);
-
-	msdc_pr_info("[%s]: (partition case: 2) boot->recovery\n", __func__);
-	err = partition_write_prot_set("boot", "recovery", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 2) boot->recovery, err=%d\n", __func__, err);
-
-	msdc_pr_info("[%s]: (partition case: 3) keystore->oemkeystore\n", __func__);
-	err = partition_write_prot_set("keystore", "oemkeystore", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 3) keystore->oemkeystore, err=%d\n", __func__, err);
-
-	msdc_pr_info("[%s]: (partition case: 4) oemkeystore->secro\n", __func__);
-	err = partition_write_prot_set("oemkeystore", "secro", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 4) oemkeystore->secro, err=%d\n", __func__, err);
-
-	msdc_pr_info("[%s]: (partition case: 5) test_start->keystore\n", __func__);
-	err = partition_write_prot_set("test_starte", "keystor", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 5) test_start->keystore, err=%d\n", __func__, err);
-
-	msdc_pr_info("[%s]: (partition case: 6) oemkeystore->test_end\n", __func__);
-	err = partition_write_prot_set("oemkeystore", "test_end", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 6) oemkeystore->test_end, err=%d\n", __func__, err);
-
-	msdc_pr_info("[%s]: (partition case: 7) keystore->keystore\n", __func__);
-	err = partition_write_prot_set("keystore", "keystore", WP_POWER_ON);
-	msdc_pr_info("[%s]: (partition case: 7) keystore->keystore, err=%d\n", __func__, err);
-
-	return err;
-}
-#endif
 
 #if defined(MMC_MSDC_DRV_LK) && defined(MTK_EMMC_SUPPORT_OTP)
 unsigned char w_buf[512];

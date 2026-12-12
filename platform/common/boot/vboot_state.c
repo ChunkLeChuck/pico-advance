@@ -33,11 +33,7 @@
 #include <sys/types.h>
 #include <stdint.h>
 #include <video.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/mt_typedefs.h>
 #include <platform/boot_mode.h>
 #include <platform/mt_reg_base.h>
@@ -216,9 +212,6 @@ int set_boot_state_to_cmdline()
 {
 	int ret = 0;
 
-#ifndef MTK_SECURITY_SW_SUPPORT
-	cmdline_append("androidboot.verifiedbootstate=orange");
-#else
 	switch (g_boot_state) {
 	case BOOT_STATE_ORANGE:
 		cmdline_append("androidboot.verifiedbootstate=orange");
@@ -235,7 +228,6 @@ int set_boot_state_to_cmdline()
 	default:
 		break;
 	}
-#endif
 
 	return ret;
 }

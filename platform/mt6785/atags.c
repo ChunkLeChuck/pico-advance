@@ -242,13 +242,11 @@ unsigned *target_atag_devinfo_data(unsigned *ptr)
 
 unsigned *target_atag_masp_data(unsigned *ptr)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	/*tag size*/
 	*ptr++ = tag_size(tag_masp_data);
 	/*tag name*/
 	*ptr++ = ATAG_MASP_DATA;
 	ptr = fill_atag_masp_data(ptr);
-#endif
 
 	return ptr;
 }
@@ -258,12 +256,6 @@ unsigned *target_atag_mem(unsigned *ptr)
 	int i;
 
 	for (i = 0; i < g_nr_bank; i++) {
-#ifndef MTK_LM_MODE
-		*ptr++ = 4; //tag size
-		*ptr++ = ATAG_MEM; //tag name
-		*ptr++ = bi_dram[i].size;
-		*ptr++ = bi_dram[i].start;
-#else
 		*ptr++ = 6; //tag size
 		*ptr++ = ATAG_MEM64; //tag name
 		//*((unsigned long long*)ptr)++ = bi_dram[i].size;
@@ -272,7 +264,6 @@ unsigned *target_atag_mem(unsigned *ptr)
 		*ptr64++ = bi_dram[i].size;
 		*ptr64++ = bi_dram[i].start;
 		ptr = (unsigned int *)ptr64;
-#endif
 	}
 	return ptr;
 }
@@ -477,7 +468,6 @@ void *target_get_scratch_address(void)
 }
 
 
-#ifdef DEVICE_TREE_SUPPORT
 #include <libfdt.h>
 
 #define NUM_CLUSTERS  3
@@ -783,12 +773,10 @@ int target_fdt_firmware(void *fdt, char *serialno)
 		case ADVMETA_BOOT:
 			value = "meta";
 			break;
-#if defined (MTK_KERNEL_POWER_OFF_CHARGING)
 		case KERNEL_POWER_OFF_CHARGING_BOOT:
 		case LOW_POWER_OFF_CHARGING_BOOT:
 			value = "charger";
 			break;
-#endif
 		case FACTORY_BOOT:
 		case ATE_FACTORY_BOOT:
 			value = "factory";
@@ -819,10 +807,8 @@ int platform_atag_append(void *fdt)
 	platform_fdt_sspm(fdt);
 #endif
 
-#ifdef SPM_FW_USE_PARTITION
 	extern int platform_fdt_spm(void *fdt)__attribute__((weak));
 	platform_fdt_spm(fdt);
-#endif
 
 	extern void get_atf_ramdump_memory(void *fdt)__attribute__((weak));
 	if (get_atf_ramdump_memory) {
@@ -839,4 +825,3 @@ int platform_atag_append(void *fdt)
 	return 0;
 }
 
-#endif //DEVICE_TREE_SUPPORT

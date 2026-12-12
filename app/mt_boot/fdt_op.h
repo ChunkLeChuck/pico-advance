@@ -53,16 +53,12 @@ int32_t load_dtbo_buffer(void **dtbo_ptr, uint32_t *dtbo_size);
 void setup_kernel_fdt(void *fdt);
 void *get_kernel_fdt(void);
 int32_t prepare_kernel_dtb(void);
-#ifdef LK_MAIN_DTB_BUILT_IN
 int32_t dtb_overlay(void *main_dtb_addr, uint32_t main_dtb_size,
 					void *dtbo_addr, uint32_t dtbo_size,
 					void **merged_dtb, uint32_t merged_max_size);
 int32_t parse_dtbo_tbl(struct dt_table_header *dt_tbl_hdr_buffer,
 		uint32_t hw_board_idx, uint32_t *dtbo_entry_idx_out,
 		uint32_t *dtbo_size, uint32_t *dtbo_offset);
-#else
-extern bool dtb_overlay(void *fdt, int size, uint64_t recovery_dtbo_offset);
-#endif
 
 bool dtb_dconfig_overlay(void *target_fdt);
 

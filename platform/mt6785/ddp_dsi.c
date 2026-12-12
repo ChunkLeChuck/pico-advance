@@ -50,7 +50,6 @@
  * PLL PCW from this kHz value (see the DSI_*PHY_clk_setting PCW blocks) tunes it in ~0.0002%
  * steps. 0 = use the stock integer data_Rate. 532000 reproduces the stock 59.751 Hz.
  * CRON-TUNED by measurement (oem diag hz1000). */
-#if defined(KONKR_KPA)
 /* Konkr (ST7123 640x960 portrait, PLL 177 MHz = 354 Mbps, htotal 724). Measured at the stock
  * integer rate with GPT4 at 13 MHz: 60.611 Hz at 1279 lines (hz1000 60624, pace dt 16495 us).
  * The nearest whole line count for the GBA's 59.7275 Hz is 1298 (59.7240 Hz), so the data rate
@@ -68,9 +67,6 @@
  * moves it to this rate when GammaOS starts (ayaneo_dsi_retime), 1739 lines at 59.7275 Hz from the
  * line constant. */
 #define AYANEO_GBA_DR_KHZ 477600u
-#elif defined(AYANEO_GBA)
-#define AYANEO_GBA_DR_KHZ 526512u
-#endif
 #if defined(AYANEO_GBA_DR_KHZ) && !defined(AYANEO_DSI_REF_DR_KHZ)
 #define AYANEO_DSI_REF_DR_KHZ AYANEO_GBA_DR_KHZ
 #endif
@@ -89,7 +85,6 @@
  * so read and write agree. This is NOT cosmetic for PAL: under 59667000 the PAL vfp targets are
  * 217 (SNES) / 224 (Genesis); under 59684000 they are 218 / 225 (a one-line, ~0.03 Hz shift).
  * NTSC (20/17) and GBA (23) are identical under both constants. */
-#if defined(KONKR_KPA)
 /* Nominal, from the stock panel timing: 354 Mbps per lane x 4 lanes / 24 bpp = 59.0 MHz pixel
  * clock, htotal 4+40+40+640 = 724 -> 81.49 kHz lines. The non-vfp lines are vsa 4 + vbp 40 +
  * vact 960 = 1004; stock vfp 280 gives 1284 lines = 63.5 Hz. The GBA's 59.7275 Hz lands at
@@ -131,15 +126,6 @@
 /* The PAL 2x mode (about 100 Hz from the PLL) ran at vfp 4 with sync 4 + back porch 40: it keeps
  * the same 1014 total lines and blanking, so the same data rate is asked of the link. */
 #define AYANEO_DSI_VFP_2X      44u
-#elif defined(AYANEO_GBA) && AYANEO_GBA_DR_KHZ
-#define AYANEO_DSI_LINE_CONST  59667000u
-#define AYANEO_DSI_FIXED_LINES 976u
-#define AYANEO_DSI_VFP_MAX     256u
-#else
-#define AYANEO_DSI_LINE_CONST  59684000u
-#define AYANEO_DSI_FIXED_LINES 976u
-#define AYANEO_DSI_VFP_MAX     256u
-#endif
 
 #ifndef AYANEO_DSI_VFP_2X
 #define AYANEO_DSI_VFP_2X      4u
@@ -1674,19 +1660,6 @@ void DSI_CPHY_clk_setting(DISP_MODULE_ENUM module, void* cmdq, LCM_DSI_PARAMS *d
 			tmp = ((pcw & 0xFF) << 24) | (((256 * (data_Rate * pcw_ratio % 26) / 26) & 0xFF) << 16) |
 				(((256 * (256 * (data_Rate * pcw_ratio % 26) % 26) / 26) & 0xFF) << 8) |
 				((256 * (256 * (256 * (data_Rate * pcw_ratio % 26) % 26) % 26) / 26) & 0xFF);
-#if defined(AYANEO_GBA) && AYANEO_GBA_DR_KHZ && !defined(KONKR_KPA)   /* Konkr: stock at boot, see AYANEO_GBA_DR_KHZ */
-			{	/* fractional data rate: same Q7.24 PCW with /26000 (kHz) instead of /26 (MHz) */
-				unsigned int num = (unsigned int)AYANEO_GBA_DR_KHZ * pcw_ratio;
-				unsigned int r0 = num % 26000u;
-				unsigned int r1 = (256u * r0) % 26000u;
-				unsigned int r2 = (256u * r1) % 26000u;
-				pcw = num / 26000u;
-				tmp = ((pcw & 0xFF) << 24)
-				    | (((256u * r0 / 26000u) & 0xFF) << 16)
-				    | (((256u * r1 / 26000u) & 0xFF) << 8)
-				    | ((256u * r2 / 26000u) & 0xFF);
-			}
-#endif
 			MIPITX_OUTREG32(DSI_PHY_REG[i]+MIPITX_PLL_CON0, tmp);
 
 			MIPITX_OUTREGBIT(DSI_PHY_REG[i]+MIPITX_PLL_CON1, FLD_RG_DSI_PLL_POSDIV, posdiv);
@@ -1941,19 +1914,6 @@ void DSI_DPHY_clk_setting(DISP_MODULE_ENUM module, void* cmdq, LCM_DSI_PARAMS *d
 			tmp = ((pcw & 0xFF) << 24) | (((256 * (data_Rate * pcw_ratio % 26) / 26) & 0xFF) << 16) |
 				(((256 * (256 * (data_Rate * pcw_ratio % 26) % 26) / 26) & 0xFF) << 8) |
 				((256 * (256 * (256 * (data_Rate * pcw_ratio % 26) % 26) % 26) / 26) & 0xFF);
-#if defined(AYANEO_GBA) && AYANEO_GBA_DR_KHZ && !defined(KONKR_KPA)   /* Konkr: stock at boot, see AYANEO_GBA_DR_KHZ */
-			{	/* fractional data rate: same Q7.24 PCW with /26000 (kHz) instead of /26 (MHz) */
-				unsigned int num = (unsigned int)AYANEO_GBA_DR_KHZ * pcw_ratio;
-				unsigned int r0 = num % 26000u;
-				unsigned int r1 = (256u * r0) % 26000u;
-				unsigned int r2 = (256u * r1) % 26000u;
-				pcw = num / 26000u;
-				tmp = ((pcw & 0xFF) << 24)
-				    | (((256u * r0 / 26000u) & 0xFF) << 16)
-				    | (((256u * r1 / 26000u) & 0xFF) << 8)
-				    | ((256u * r2 / 26000u) & 0xFF);
-			}
-#endif
 			MIPITX_OUTREG32(DSI_PHY_REG[i]+MIPITX_PLL_CON0, tmp);
 
 			MIPITX_OUTREGBIT(DSI_PHY_REG[i]+MIPITX_PLL_CON1, FLD_RG_DSI_PLL_POSDIV, posdiv);
@@ -2659,17 +2619,6 @@ void DSI_set_cmdq_V2(DISP_MODULE_ENUM module, void* cmdq, unsigned cmd, unsigned
 				}
 			}
 		} else {
-#ifdef ENABLE_DSI_ERROR_REPORT
-			if ((para_list[0] & 1)) {
-				memset(_dsi_cmd_queue, 0, sizeof(_dsi_cmd_queue));
-				memcpy(_dsi_cmd_queue, para_list, count);
-				_dsi_cmd_queue[(count+3)/4*4] = 0x4;
-				count = (count+3)/4*4 + 4;
-				para_list = (unsigned char*) _dsi_cmd_queue;
-			} else {
-				para_list[0] |= 4;
-			}
-#endif
 			DSI_WaitForNotBusy(module, cmdq);
 
 			if (cmd < 0xB0) {
@@ -2922,15 +2871,6 @@ void DSI_set_cmdq(DISP_MODULE_ENUM module, void* cmdq, unsigned int *pdata, unsi
 		} else {
 			ASSERT(queue_size<=32);
 			DSI_WaitForNotBusy(module, cmdq);
-#ifdef ENABLE_DSI_ERROR_REPORT
-			if ((pdata[0] & 1)) {
-				memcpy(_dsi_cmd_queue, pdata, queue_size*4);
-				_dsi_cmd_queue[queue_size++] = 0x4;
-				pdata = (unsigned int*) _dsi_cmd_queue;
-			} else {
-				pdata[0] |= 4;
-			}
-#endif
 
 			for (j=0; j<queue_size; j++) {
 				DSI_OUTREG32(cmdq, &DSI_CMDQ_REG[i]->data[j], AS_UINT32((pdata+j)));

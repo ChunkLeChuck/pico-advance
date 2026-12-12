@@ -37,13 +37,6 @@
 #ifndef __TCPC_SUBPMIC_H
 #define __TCPC_SUBPMIC_H
 
-#if defined(TYPEC_MT6360) || defined(TYPEC_MT6370)
 extern int pd_reset_adapter(void);
-#else
-int pd_reset_adapter(void)
-{
-	return 0;
-}
-#endif /* defined(TYPEC_MT6360) | defined(TYPEC_MT6370) */
 
 #endif /* __TCPC_SUBPMIC_H */

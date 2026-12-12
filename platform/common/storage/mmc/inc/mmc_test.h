@@ -41,22 +41,13 @@ extern "C" {
 #endif
 
 #define MMC_TST_BUF_ADDR     (0x01000000)
-#ifdef MMC_PROFILING
-#define MMC_TST_SIZE         (4 * 1024 * 1024)  /* 4MB */
-#define MMC_TST_CHUNK_BLKS   (128)              /* 64KB */
-#else
-#if defined(MSDC_INTSRAM)
-#define MMC_TST_SIZE         (16 * 1024)        /* 16KB */
-#else
 #ifndef FPGA_PLATFORM
 #define MMC_TST_SIZE         (8 * 1024 * 1024)  /* 8MB for test bit 23 of GPD/BD buffer size */
 #else
 #define MMC_TST_SIZE         (1 * 1024 * 1024)  /* 1MB for test bit 23 of GPD/BD buffer size */
 #endif
-#endif
 #define MMC_TST_CHUNK_BLKS   (128)              /* 8KB */
 //#define MMC_TST_CHUNK_BLKS   (32 * 1024 - 1)     /* 65535 blocks*/
-#endif
 #define MMC_TST_START_ADDR   (128 * 1024 * 1024) /* 128MB */
 #define MMC_TST_START_BLK    (MMC_TST_START_ADDR / MMC_BLOCK_SIZE)
 #define MMC_TST_BLK_NR(x)    (MMC_TST_START_BLK+(x)*(MMC_TST_SIZE/MMC_BLOCK_SIZE))
@@ -147,16 +138,6 @@ typedef struct {
 
 typedef void (*mmc_prof_callback)(void *data, ulong id, ulong counts);
 
-#ifdef MMC_PROFILING
-extern struct mmc_op_perf *mmc_prof_handle(int id);
-extern void mmc_prof_init(int id, struct mmc_host *host, struct mmc_card *card);
-extern void mmc_prof_start(void);
-extern void mmc_prof_stop(void);
-extern unsigned int mmc_prof_count(void);
-extern void mmc_prof_update(mmc_prof_callback cb, ulong id, void *data);
-extern void mmc_prof_report(struct mmc_op_report *rpt);
-extern int mmc_prof_dump(int dev_id);
-#else
 #define mmc_prof_handle(i)      NULL
 #define mmc_prof_init(i,h,c)    do{}while(0)
 #define mmc_prof_count()        0
@@ -165,21 +146,16 @@ extern int mmc_prof_dump(int dev_id);
 #define mmc_prof_update(c,i,d)  do{}while(0)
 #define mmc_prof_report(rpt)    do{}while(0)
 #define mmc_prof_dump(id)       do{}while(0)
-#endif
 
 #ifdef MMC_TEST
 extern int msdc_reg_test(struct mmc_host *host, int id, int clock_gate_test);
 extern int mmc_test(int argc, char *argv[]);
-#ifdef MTK_EMMC_SUPPORT_OTP
 int mmc_otp_test();
-#endif
 #else
 #define mmc_test(c,v)           0
 #endif
 
-#if defined(MTK_POWER_ON_WP) || defined(FEATURE_MMC_POWER_ON_WP)
 extern int mmc_wp_test();
-#endif
 
 #ifdef __cplusplus
 }

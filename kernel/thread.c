@@ -72,18 +72,9 @@ thread_t *idle_thread;
 static void thread_resched(void);
 static void idle_thread_routine(void) __NO_RETURN;
 
-#ifdef ENABLE_IO_THREAD
 	static const int quantum = 1;
 	static const time_t tmo_ms = 1;   // Timeout in ms.
-#else
-	static const int quantum = 5;
-	static const time_t tmo_ms = 10;  // Timeout in ms.
-#endif  // ENABLE_IO_THREAD
 
-#if PLATFORM_HAS_DYNAMIC_TIMER
-/* preemption timer */
-static timer_t preempt_timer;
-#endif
 
 /* run queue manipulation */
 static void insert_in_run_queue_head(thread_t *t)
@@ -384,16 +375,6 @@ void thread_resched(void)
 	ASSERT(newthread->saved_critical_section_count > 0);
 #endif
 
-#if PLATFORM_HAS_DYNAMIC_TIMER
-	/* if we're switching from idle to a real thread, set up a periodic
-	 * timer to run our preemption tick.
-	 */
-	if (oldthread == idle_thread) {
-		timer_set_periodic(&preempt_timer, tmo_ms, (timer_callback)thread_timer_tick, NULL);
-	} else if (newthread == idle_thread) {
-		timer_cancel(&preempt_timer);
-	}
-#endif
 
 	/* do the switch */
 	oldthread->saved_critical_section_count = critical_section_count;
@@ -589,9 +570,6 @@ void thread_init_early(void)
  */
 void thread_init(void)
 {
-#if PLATFORM_HAS_DYNAMIC_TIMER
-	timer_initialize(&preempt_timer);
-#endif
 }
 
 /**

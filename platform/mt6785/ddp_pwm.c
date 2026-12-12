@@ -77,13 +77,11 @@ extern int ddp_enable_module_clock(DISP_MODULE_ENUM module);
 static int g_pwm_inited = 0;
 static disp_pwm_id_t g_pwm_main_id = DISP_PWM0;
 
-#if defined(KONKR_KPA)
 /* Konkr: one PWM period per panel frame at 26 MHz: 26 MHz / (424 + 1) / 1024 = 59.74 Hz */
 #define PICO_BFI_DIV()		424u
 /* the boost on the flex does not light pulses much under 3 ms: keep the pulse at least 192/1024
  * of the frame (3.1 ms) whatever the brightness setting */
 #define PICO_BFI_MIN_PULSE	192
-#endif
 #include "../common/pico/pico_pwm_strobe.inc"
 
 void disp_pwm_clkmux_update(void)

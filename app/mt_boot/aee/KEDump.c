@@ -33,11 +33,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <arch/arm/mmu.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/boot_mode.h>
 #include <platform/ram_console.h>
 #include <platform/mt_reg_base.h>
@@ -46,13 +42,9 @@
 #include "mrdump_elf.h"
 #include "KEHeader.h"
 #include <lib/zlib.h>
-#ifdef MTK_3LEVEL_PAGETABLE
 #include <err.h>
 #include <target.h>
-#endif
-#ifdef MTK_MRDUMP_SRAM_CB
 #include <platform/mtk_mrdump.h>
-#endif
 #include <platform/mtk_wdt.h>
 #include <part_interface.h>
 #include "mrdump_private.h"
@@ -95,9 +87,7 @@ enum {
 	//new added before this line please
 	AEE_LKDUMP_ZAEE_LOG,
 	AEE_LKDUMP_HEADER,
-#ifdef MTK_PICACHU_SUPPORT
 	AEE_LKDUMP_PICACHU_LOG,
-#endif
 	AEE_LKDUMP_UNKNOWN
 };
 
@@ -129,15 +119,7 @@ static struct aee_db_file_info adfi[AEE_PLAT_DEBUG_NUM] = {
 #ifdef MTK_AUDIODSP_SUPPORT
 	[AEE_PLAT_ADSP_COREDUMP] = { "SYS_ADSP_COREDUMP", 0x11000, AEE_LKDUMP_ADSP_COREDUMP}, /* 68KB */
 #endif
-#ifdef MTK_TINYSYS_MCUPM_SUPPORT
-	[AEE_PLAT_MCUPM_COREDUMP] = { "SYS_MCUPM_COREDUMP", 0x40080, AEE_LKDUMP_MCUPM_COREDUMP}, /* 256KB + 128Byte */
-	[AEE_PLAT_MCUPM_DATA] = { "SYS_MCUPM_DATA", 0x400, AEE_LKDUMP_MCUPM_DATA}, /* 1KB */
-	[AEE_PLAT_MCUPM_XFILE] = { "SYS_MCUPM_XFILE", 0xA0000, AEE_LKDUMP_MCUPM_XFILE}, /* 640KB */
-	[AEE_PLAT_MCUPM_LAST_LOG] = { "SYS_MCUPM_LAST_LOG", 0x400, AEE_LKDUMP_MCUPM_LAST_LOG}, /* 1KB */
-#endif
-#ifdef MTK_PICACHU_SUPPORT
 	[AEE_PLAT_PICACHU_LOG] = { "SYS_PICACHU_LOG", 0x80000, AEE_LKDUMP_PICACHU_LOG}, /*  512 KB */
-#endif
 };
 
 struct aee_db_file_info* get_file_info(void)
@@ -203,9 +185,7 @@ extern BOOT_ARGUMENT *g_boot_arg;
 static char logbuf[SZLOG];
 
 extern bool ram_console_should_restore(unsigned char *tmp_ram_console);
-#ifdef MTK_PMIC_FULL_RESET
 extern bool ram_console_reboot_by_cold_reset(void);
-#endif
 
 int check_ram_console_is_abnormal_boot(void)
 {
@@ -370,9 +350,7 @@ static int kedump_dev_open(void)
 		LOG("kedump: no %s partition[%d]\n", AEE_IPANIC_PLABLE, index);
 		return -1;
 	}
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 	dev.part_id = partition_get_region(index);
-#endif
 	dev.ptn = partition_get_offset(index);
 	dev.part_size = partition_get_size(index);
 	if (dev.part_size < EXPDB_RESERVED_OTHER) {
@@ -411,7 +389,6 @@ static unsigned long long kedump_dev_write (unsigned long long offset, uint64_t 
 		return 0;
 	}
 	LOG("kedump: offset:0x%llx, data:0x%llx, size:0x%lx\n", offset, data, sz);
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		/*int ret;*/
 		uint64_t start = ROUNDDOWN((uint64_t)data, (uint64_t)PAGE_SIZE);
@@ -428,7 +405,6 @@ static unsigned long long kedump_dev_write (unsigned long long offset, uint64_t 
 		}
 		/*LOG("kedump: start:0x%llx, vaddr:0x%x, secsize:0x%x, memsrc:0x%x\n", start, vaddr, secsize, memsrc);*/
 	}
-#endif
 	if (offset >= dev.part_size || sz > dev.part_size - offset) {
 		if (trunk != NULL)
 			free(trunk);
@@ -445,15 +421,7 @@ static unsigned long long kedump_dev_write (unsigned long long offset, uint64_t 
 		}
 		memcpy(trunk, (void *)(memsrc + (sz - rest)), write_sz);
 
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_EMMC_SUPPORT))
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 	size_wrote += dev.dev->write(dev.dev, trunk, dev.ptn + offset, write_sz, dev.part_id);
-#else
-	size_wrote += dev.dev->write(dev.dev, trunk, dev.ptn + offset, write_sz);
-#endif
-#elif defined(MTK_NAND_SUPPORT)
-	size_wrote += dev.dev->write(dev.dev, trunk, (unsigned long)dev.ptn + offset, write_sz);
-#endif
 
 #if defined(MTK_MLC_NAND_SUPPORT) || defined(MTK_TLC_NAND_SUPPORT)
 	size_wrote += mem_expdb_write(trunk, offset, write_sz);
@@ -466,7 +434,6 @@ static unsigned long long kedump_dev_write (unsigned long long offset, uint64_t 
 		size_wrote = 0;
 	}
 	free(trunk);
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		/* restore vaddr */
 		uint64_t start = ROUNDDOWN((uint64_t)data, (uint64_t)PAGE_SIZE);
@@ -479,7 +446,6 @@ static unsigned long long kedump_dev_write (unsigned long long offset, uint64_t 
 			}
 		}
 	}
-#endif
 	return size_wrote;
 }
 
@@ -503,7 +469,6 @@ uint64_t kedump_mem_read(uint64_t data, unsigned long sz, void *buf)
 		return 0;
 	}
 	/* LOG("kedump: read data:0x%llx, size:0x%lx\n", data, sz); */
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		/*int ret;*/
 		uint64_t start = ROUNDDOWN((uint64_t)data, (uint64_t)PAGE_SIZE);
@@ -525,7 +490,6 @@ uint64_t kedump_mem_read(uint64_t data, unsigned long sz, void *buf)
 		}
 		/*LOG("kedump: start:0x%llx, vaddr:0x%x, secsize:0x%x, memsrc:0x%x\n", start, vaddr, secsize, memsrc);*/
 	}
-#endif
 	while (rest > 0) {
 		unsigned long read_sz;
 		memset(trunk, 0x0, TRUNK);
@@ -543,7 +507,6 @@ uint64_t kedump_mem_read(uint64_t data, unsigned long sz, void *buf)
 	}
 
 	free(trunk);
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		/* restore vaddr */
 		uint64_t start = ROUNDDOWN((uint64_t)data, (uint64_t)PAGE_SIZE);
@@ -556,7 +519,6 @@ uint64_t kedump_mem_read(uint64_t data, unsigned long sz, void *buf)
 			}
 		}
 	}
-#endif
 	return size_read;
 }
 
@@ -658,14 +620,12 @@ static unsigned int kedump_mini_rdump(struct elfhdr *ehdr, unsigned long long of
 	unsigned int total = 0;
 	unsigned long elfoff = kedump_mrdump_header_size(ehdr);
 	unsigned long sz_header = elfoff;
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		uint32_t start = KE_RESERVED_MEM_ADDR;
 		/* KEDump need to use header in DRAZM, we must allocate it first */
 		arch_mmu_map(ROUNDDOWN((uint64_t)start, PAGE_SIZE), ROUNDDOWN((uint32_t)start, PAGE_SIZE),
 		             MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, ROUNDUP(sz_header, PAGE_SIZE));
 	}
-#endif
 	for (i = 0; i < ehdr->e_phnum; i++) {
 		phdr = PHDR_INDEX(ehdr, i);
 		if (PHDR_SIZE(ehdr, phdr) != 0 || PHDR_TYPE(ehdr, phdr) != 0)
@@ -675,17 +635,10 @@ static unsigned int kedump_mini_rdump(struct elfhdr *ehdr, unsigned long long of
 		addr = PHDR_ADDR(ehdr, phdr);
 		vaddr = PHDR_VADDR(ehdr, phdr);
 
-#ifdef MTK_MRDUMP_SRAM_CB
 		if ((addr < DRAM_PHY_ADDR) && ((addr < MRDUMP_CB_ADDR) || (addr > (MRDUMP_CB_ADDR + MRDUMP_CB_SIZE)))) {
 			LOG("kedump: skip dump non-allow PA:%llx, VA:%llx\n", addr, PHDR_VADDR(ehdr, phdr));
 			continue;
 		}
-#else
-		if (addr < DRAM_PHY_ADDR) {
-			LOG("kedump: skip dump non-dram PA:%llx, VA:%llx\n", addr, PHDR_VADDR(ehdr, phdr));
-			continue;
-		}
-#endif
 		size = PHDR_SIZE(ehdr, phdr);
 		if (size == 0 || elfoff == 0)
 			LOG("kedump: dump addr 0x%llx, size 0x%lx\n", addr, size);
@@ -880,7 +833,6 @@ static int kedump_ram_console(unsigned long long *offset)
 		kedump_add2hdr(*offset, sz_misc, datasize, "SYS_RAMCONSOLE_RAW");
 		*offset += datasize;
 	}
-#ifdef MTK_PMIC_FULL_RESET
 	/* pstore raw log*/
 	ram_console_set_dump_step(AEE_LKDUMP_PSTORE_RAW);
 	addr_misc = 0;
@@ -889,7 +841,6 @@ static int kedump_ram_console(unsigned long long *offset)
 
 	if (addr_misc && sz_misc) {
 		datasize = kedump_misc(addr_misc, 0, sz_misc, *offset);
-#ifdef MTK_3LEVEL_PAGETABLE
 		{
 			/*int ret;*/
 			uint32_t start = ROUNDDOWN((uint32_t)addr_misc, PAGE_SIZE);
@@ -900,12 +851,10 @@ static int kedump_ram_console(unsigned long long *offset)
 						MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, secsize);
 			}
 		}
-#endif
 		kc.pstore_crc = calculate_crc32((void *)addr_misc, sz_misc);
 		kedump_add2hdr(*offset, sz_misc, datasize, "SYS_PSTORE_RAW");
 		*offset += datasize;
 	}
-#endif
 	/* save crc data*/
 	ram_console_set_dump_step(AEE_LKDUMP_KEDUMP_CRC);
 	datasize = kedump_dev_write(*offset, (uint64_t)((uint32_t)(&kc)), sizeof(struct kedump_crc));
@@ -1003,9 +952,7 @@ static int kedump_restore_mem(void)
 	unsigned int sz_misc = 0, addr_misc = 0;
 	unsigned int sz_misc_pstore = 0, addr_misc_pstore = 0;
 	unsigned char *temp_ram_console = NULL;
-#ifdef MTK_PMIC_FULL_RESET
 	unsigned char *temp_pstore = NULL;
-#endif
 	if (kedump_dev_open() != 0)
 		return -1;
 
@@ -1039,13 +986,11 @@ static int kedump_restore_mem(void)
 					LOG("kedump: ram_console not init\n");
 				}
 			}
-#ifdef MTK_PMIC_FULL_RESET
 			else if (strncmp((const char *)iheader.data_hdr[i].name, "SYS_PSTORE_RAW", sizeof("SYS_PSTORE_RAW") - 1) == 0) {
 				pstore_addr_size(&addr_misc_pstore, &sz_misc_pstore);
 				if (!addr_misc_pstore || !sz_misc_pstore)
 					continue;
 
-#ifdef MTK_3LEVEL_PAGETABLE
 				{
 					/*int ret;*/
 					uint32_t start = ROUNDDOWN((uint32_t)addr_misc_pstore, PAGE_SIZE);
@@ -1056,7 +1001,6 @@ static int kedump_restore_mem(void)
 								MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, secsize);
 					}
 				}
-#endif
 				temp_pstore = malloc(sz_misc_pstore);
 				if (!temp_pstore) {
 					LOG("kedump: temp pstore alloc fail\n");
@@ -1073,26 +1017,21 @@ static int kedump_restore_mem(void)
 					}
 				}
 			}
-#endif
 		}
 
 		if (ram_console_should_restore(temp_ram_console)) {
 			LOG("kedump: ram_console_should_restore\n");
 			memcpy((uchar *)addr_misc, temp_ram_console, sz_misc);
-#ifdef MTK_PMIC_FULL_RESET
 			if (temp_pstore)
 				memcpy((uchar *)addr_misc_pstore, temp_pstore, sz_misc_pstore);
-#endif
 			ram_console_set_dump_step(AEE_LKDUMP_CLEAR);
 			ram_console_is_abnormal_boot();
 		}
 
 		if (temp_ram_console)
 			free(temp_ram_console);
-#ifdef MTK_PMIC_FULL_RESET
 		if (temp_pstore)
 			free(temp_pstore);
-#endif
 	}
 	return 0;
 }
@@ -1110,7 +1049,6 @@ static int kedump_skip(void)
 			return 0;
 	}
 
-#ifdef MTK_PMIC_FULL_RESET
 	//if this reboot is full pmic reset, then restore the memory of ram_console and pstore
 	if (ram_console_reboot_by_cold_reset()) {
 		LOG("kedump: last is full pmic reset!\n");
@@ -1119,7 +1057,6 @@ static int kedump_skip(void)
 	} else {
 		LOG("kedump: last is not full pmic reset!\n");
 	}
-#endif
 
 	// for power lost or reboot before KE DB collected scenario
 	kedump_restore_mem();
@@ -1129,7 +1066,6 @@ static int kedump_skip(void)
 
 static int kedump_avail(void)
 {
-#ifdef MTK_3LEVEL_PAGETABLE
 	vaddr_t vaddr = (vaddr_t)target_get_scratch_address();
 	LOG("kedump: address:0x%lx, page size:0x%x\n", vaddr, PAGE_SIZE);
 	{
@@ -1138,7 +1074,6 @@ static int kedump_avail(void)
 		arch_mmu_map(ROUNDDOWN((uint64_t)start, PAGE_SIZE), ROUNDDOWN((uint32_t)start, PAGE_SIZE),
 		             MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, ROUNDUP(sizeof(struct elfhdr), PAGE_SIZE));
 	}
-#endif
 	void *flag = (void *)(KE_RESERVED_MEM_ADDR);
 
 	if (((char *)flag)[0] == 0x81 && ((char *)flag)[1] == 'E' && ((char *)flag)[2] == 'L' && ((char *)flag)[3] == 'F') {

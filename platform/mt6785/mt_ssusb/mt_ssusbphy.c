@@ -35,7 +35,7 @@
 #include <mt_usbphy_d60802.h>
 #elif defined(CONFIG_E60802_SUPPORT)
 #include <mt_usbphy_e60802.h>
-#elif defined(CONFIG_A60810_SUPPORT)
+#else
 #include <mt_usbphy_a60810.h>
 #endif
 
@@ -556,7 +556,7 @@ int mu3d_hal_phy_scan(struct u3phy_info *u3phy, int latch_val)
 	phy_change_pipe_phase_d60802(u3phy, 0, 0);
 #elif defined(CONFIG_E60802_SUPPORT)
 	phy_change_pipe_phase_e60802(u3phy, 0, 0);
-#elif defined(CONFIG_A60810_SUPPORT)
+#else
 	phy_change_pipe_phase_a60810(u3phy, 0, 0);
 #endif
 
@@ -567,7 +567,7 @@ int mu3d_hal_phy_scan(struct u3phy_info *u3phy, int latch_val)
 	phy_change_pipe_phase_d60802(u3phy, driving, driving);
 #elif defined(CONFIG_E60802_SUPPORT)
 	phy_change_pipe_phase_e60802(u3phy, driving, driving);
-#elif defined(CONFIG_A60810_SUPPORT)
+#else
 	phy_change_pipe_phase_a60810(u3phy, driving, driving);
 #endif
 	phase_val = 0;
@@ -582,7 +582,7 @@ int mu3d_hal_phy_scan(struct u3phy_info *u3phy, int latch_val)
 			phy_change_pipe_phase_d60802(u3phy, driving, phase_val);
 #elif defined(CONFIG_E60802_SUPPORT)
 			phy_change_pipe_phase_e60802(u3phy, driving, phase_val);
-#elif defined(CONFIG_A60810_SUPPORT)
+#else
 			phy_change_pipe_phase_a60810(u3phy, driving, phase_val);
 #endif
 			mu3d_hal_rst_dev();
@@ -690,7 +690,7 @@ void mt_usb_phy_poweron(void)
 	info.sifslv_fm_regs_e = (struct sifslv_fm_feg_e *)0xf00000;
 
 	phy_init_e60802(&info);
-#elif defined(CONFIG_A60810_SUPPORT)
+#else
 	info.u2phy_regs_a = (struct u2phy_reg_a *)0x0;
 	info.u3phyd_regs_a = (struct u3phyd_reg_a *)0x100000;
 	info.u3phyd_bank2_regs_a = (struct u3phyd_bank2_reg_a *)0x200000;
@@ -708,7 +708,7 @@ void mt_usb_phy_poweron(void)
 	//u2_slew_rate_calibration_d60802(&info);
 #elif defined(CONFIG_E60802_SUPPORT)
 	//u2_slew_rate_calibration_e60802(&info);
-#elif defined(CONFIG_A60810_SUPPORT)
+#else
 	//u2_slew_rate_calibration_a60810(&info);
 #endif
 

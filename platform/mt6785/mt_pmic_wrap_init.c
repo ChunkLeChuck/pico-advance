@@ -178,14 +178,7 @@ signed int pwrap_wacs2_read(unsigned int  adr, unsigned int *rdata)
 /* Provide PMIC write API */
 signed int pwrap_wacs2_write(unsigned int  adr, unsigned int  wdata)
 {
-#ifdef CONFIG_MTK_TINYSYS_SSPM_SUPPORT
-	unsigned int flag;
-
-	flag = WRITE_CMD | (1 << WRITE_PMIC);
-	pwrap_wacs2_ipi(adr, wdata, flag);
-#else
 	pwrap_wacs2(1, adr, wdata, 0);
-#endif
 	return 0;
 }
 
@@ -639,41 +632,21 @@ static void __pwrap_spi_clk_set(void)
 static void _pwrap_InitStaUpd(void)
 {
 
-#ifndef DUAL_PMICS
 	WRAP_WR32(PMIC_WRAP_STAUPD_GRPEN, 0xd5);
-#else
-	WRAP_WR32(PMIC_WRAP_STAUPD_GRPEN, 0xdc);
-#endif
 
 #ifdef PMIC_WRAP_CRC_SUPPORT
 	/* CRC */
-#ifndef DUAL_PMICS
 	pwrap_write_nochk(PMIC_DEW_CRC_EN_ADDR, 0x1);
 	WRAP_WR32(PMIC_WRAP_CRC_EN, 0x1);
 	WRAP_WR32(PMIC_WRAP_SIG_ADR, PMIC_DEW_CRC_VAL_ADDR);
 #else
-	pwrap_write_nochk(PMIC_DEW_CRC_EN_ADDR, 0x1);
-	pwrap_write_nochk(EXT_DEW_CRC_EN, 0x1);
-	WRAP_WR32(PMIC_WRAP_CRC_EN, 0x1);
-	WRAP_WR32(PMIC_WRAP_SIG_ADR, (PMIC_EXT_DEW_CRC_VAL_ADDR << 16 | PMIC_DEW_CRC_VAL_ADDR));
-#endif
-#else
 	/* Signature */
-#ifndef DUAL_PMICS
 	WRAP_WR32(PMIC_WRAP_SIG_MODE, 0x1);
 	WRAP_WR32(PMIC_WRAP_SIG_ADR, PMIC_DEW_CRC_VAL_ADDR);
 	WRAP_WR32(PMIC_WRAP_SIG_VALUE, 0x83);
-#else
-	WRAP_WR32(PMIC_WRAP_SIG_MODE, 0x3);
-	WRAP_WR32(PMIC_WRAP_SIG_ADR, (PMIC_EXT_DEW_CRC_VAL_ADDR << 16 | PMIC_DEW_CRC_VAL_ADDR));
-	WRAP_WR32(PMIC_WRAP_SIG_VALUE, (0x83 << 16) | 0x83);
-#endif
 #endif /* end of crc */
 
 	WRAP_WR32(PMIC_WRAP_EINT_STA0_ADR, PMIC_CPU_INT_STA_ADDR);
-#ifdef DUAL_PMICS
-	WRAP_WR32(PMIC_WRAP_EINT_STA1_ADR, EXT_INT_STA);
-#endif
 
 	/* MD ADC Interface */
 	PWRAPLOG("write MODEM_TEMP_SHARE_CTRL start\n");
@@ -818,10 +791,6 @@ static void pwrap_ut(unsigned int ut_test)
 			pwrap_read_test();
 			break;
 		case 3:
-#ifdef CONFIG_MTK_TINYSYS_SSPM_SUPPORT
-			pwrap_wacs2_ipi(0x10010000 + 0xD8, 0xffffffff, (WRITE_CMD | WRITE_PMIC_WRAP));
-			break;
-#endif
 		case 4:
 			sub_return = pwrap_write_nochk(PMIC_DEW_WRITE_TEST_ADDR, 0x1234);
 			sub_return = pwrap_write_nochk(PMIC_DEW_WRITE_TEST_ADDR, 0x4321);
@@ -939,11 +908,7 @@ static signed int _pwrap_init_dio_reset(unsigned int dio_en)
 		rdata = WRAP_RD32(PMIC_WRAP_WACS2_RDATA);
 	} while ((GET_WACS2_FSM(rdata) != WACS_FSM_IDLE) || (GET_SYNC_IDLE2(rdata) != WACS_SYNC_IDLE));
 
-#ifndef DUAL_PMICS
 	WRAP_WR32(PMIC_WRAP_DIO_EN, dio_en);
-#else
-	WRAP_WR32(PMIC_WRAP_DIO_EN, 0x2 | dio_en);
-#endif
 
 	return 0;
 }

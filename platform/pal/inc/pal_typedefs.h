@@ -52,9 +52,7 @@
 #define NULL    0
 #endif
 
-#ifndef BOOL
 typedef unsigned char BOOL;
-#endif
 
 typedef signed char        int8_t;
 typedef signed short       int16_t;

@@ -45,10 +45,6 @@
 #include <arch/ops.h> /* arch_clean_invalidate_cache_range() is defined in bootable/bootloader/include/arch/ops.h */
 #endif
 
-#if CFG_RPMB_KEY_RETRY_IN_PL
-#include <hmac.h>
-extern char g_rpmb_key[];
-#endif
 
 #if defined(MTK_UFS_DRV_DA)
 #include "malloc.h"
@@ -493,21 +489,6 @@ static int ufshcd_authensss_wcnt_read_rsp_check(u32 host_id,
 	}
 #endif
 
-#if CFG_RPMB_KEY_RETRY_IN_PL
-	/* copy rpmb_frame contents for hmac one by one to avoid coverity issue */
-	rpmb_req_copy_data_for_hmac(rpmb_hmac_data, rpmb_frame);
-
-	ret = hmac_sha256(g_rpmb_key, 32, rpmb_hmac_data, HMAC_TEXT_LEN, rpmb_hmac_derived);
-	if (ret) {
-		UFS_DBG_LOGE("%s, rpmb_hmac error.\n", __func__);
-		return -1;
-	}
-
-	if (memcmp(rpmb_frame->key_MAC, rpmb_hmac_derived, RPMB_FRM_KEY_MAC_LEN)) {
-		UFS_DBG_LOGE("%s, compare hmac error!!\n", __func__);
-		return -1;
-	}
-#endif //CFG_RPMB_KEY_RETRY_IN_PL
 
 #if defined(MTK_UFS_DRV_DA)
 	rpmb_req_copy_data_for_hmac(rpmb_hmac_data, rpmb_frame);
@@ -612,12 +593,6 @@ int ufs_rpmb_authen_key_program(const char *authen_key, int *rpmb_result)
 	}
 
 
-#if CFG_RPMB_KEY_PROGRAMED_IN_KERNEL
-	if (rpmb_result != NULL)
-		*rpmb_result = 7; /* Key not program */
-
-	print("UFS rpmb key will be programmed in kernel, skip now!\n" );
-#else
 
 	ret = rpmb_authen_key_program(host_id, authen_key, RPMB_FRM_KEY_MAC_LEN);
 	if (ret)
@@ -625,15 +600,12 @@ int ufs_rpmb_authen_key_program(const char *authen_key, int *rpmb_result)
 	else
 		UFS_DBG_LOGI("[%s]: RPMB [PASS]Authentication Key Program Success\n", __func__);
 
-#endif
 	free(nonce_buf);
 	return ret;
 }
 #if defined(MTK_UFS_DRV_LK) || defined(MTK_UFS_DRV_DA)
 
-#ifdef MTK_UFS_OTP
 int otp_found = 0;
-#endif
 
 static void dump_swpcb(struct secure_wp_config_block *swpcb)
 {
@@ -679,7 +651,6 @@ static int  ufshcd_swp_conf_block_write_prepare(u32 host_id, struct ufs_aio_scsi
 		return -1;
 	}
 
-#ifdef MTK_UFS_OTP
 	if (type == WP_PERMANENT && otp_found) {
 		/*
 		 * Do not add new entry if we want to add an OTP entry but
@@ -690,7 +661,6 @@ static int  ufshcd_swp_conf_block_write_prepare(u32 host_id, struct ufs_aio_scsi
 		 */
 		skip_new_entry = 1;
 	}
-#endif
 
 	memset(pfrm, 0, sizeof(struct rpmb_data_frame) * blk_num);
 
@@ -1105,9 +1075,7 @@ exit:
 static int rpmb_authen_secure_write_protect_conf_block_check(u8 *data_buf, u8 *wp_entry , unsigned long blknr, u32 blkcnt, ufs_logical_unit partition, STORAGE_WP_TYPE type)
 {
 	static int round = 0;
-#ifdef MTK_UFS_OTP
 	u8 i = 0;
-#endif
 	struct secure_wp_config_block *swpcb = (void *)data_buf;
 
 	if (data_buf == NULL) {
@@ -1132,7 +1100,6 @@ static int rpmb_authen_secure_write_protect_conf_block_check(u8 *data_buf, u8 *w
 	/* For USER partition */
 	/* For OTP: Each Boot, we re-write secure write protect Entries. Only keep OTP entry. */
 	/* Because protect start & size may change, SW have no idea how they change. */
-#ifdef MTK_UFS_OTP
 	/* First enter write protect secure write protect entries, need to keep OTP entery if any */
 	if (round == 0) {
 
@@ -1196,25 +1163,6 @@ static int rpmb_authen_secure_write_protect_conf_block_check(u8 *data_buf, u8 *w
 		UFS_DBG_LOGD("[%s]: OTP already locked previously! Skipped.\n", __func__);
 		return UFS_OTP_ALREADY_LOCKED;
 	}
-#else
-	/*
-	 * For non OTP project, always clean wp entries at first time.
-	 *
-	 * Note: OTP protected region will be clear and reset by this job!
-	 */
-	if (round == 0) {
-		memset(&(swpcb->wp_entry[0]), 0x00, WP_ENTRY_SIZE * SWPWP_ENTRY_NUM);
-		*wp_entry = 0;
-	} else {
-		if (swpcb->data_length == WP_MAX_ENTRY_SIZE) {
-			UFS_DBG_LOGE("[%s]: RPMB exceed WP entries size!!! \n", __func__);
-			return UFS_POWER_ON_WP_ENTRY_FULL;
-		}
-		*wp_entry = swpcb->data_length/WP_ENTRY_SIZE;
-	}
-
-	round++;
-#endif
 	return 0;
 
 }

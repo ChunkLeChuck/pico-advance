@@ -1,15 +1,11 @@
 #ifndef __CUST_KEY_H__
 #define __CUST_KEY_H__
 
-#ifndef USE_DTB_NO_DWS
-#include <cust_kpd.h>
-#else
 extern struct keypad_dts_data kpd_dts_data;
 #define MT65XX_FACTORY_KEY    (kpd_dts_data.kpd_hw_factory_key)
 #define MT65XX_RECOVERY_KEY   (kpd_dts_data.kpd_hw_recovery_key)
 #define MTK_PMIC_PWR_KEY      (kpd_dts_data.kpd_hw_pwrkey)
 #define MTK_PMIC_RST_KEY      (kpd_dts_data.kpd_hw_rstkey)
-#endif
 
 #define MT65XX_META_KEY		42	/* KEY_2 */
 /* MTK_PMIC_RST_KEY is defined in cust_kpd.h */

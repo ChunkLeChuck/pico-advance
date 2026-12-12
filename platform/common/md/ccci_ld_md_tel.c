@@ -53,11 +53,7 @@
 **   Telephony operation parsing and prepare part
 ***************************************************************************************************/
 /* For the following option setting, please check config.h after build, or $project.mk */
-#ifdef MTK_C2K_LTE_MODE
 #define C2K_LTE_MODE    (MTK_C2K_LTE_MODE)
-#else
-#define C2K_LTE_MODE    (0)
-#endif
 
 #ifdef MTK_PROTOCOL1_RAT_CONFIG
 #define PS1_RAT_DEFAULT MTK_PROTOCOL1_RAT_CONFIG
@@ -668,33 +664,6 @@ int dynamic_setting_calc(struct opt_cfg *d_opt_list, unsigned int *cap_bit_map)
 /***********************************************************************************************/
 int update_md_opt_to_fdt_firmware(void *fdt)
 {
-#ifdef LK_OPT_TO_KERNEL_CCCI
-	int nodeoffset;
-	char *name, *value;
-	int name_len, val_len;
-	int i = 0;
-
-	if (s_g_curr_opt_buf_offset == 0) {
-		ALWAYS_LOG("no need update md_opt_cfg\n");
-		return 0;
-	}
-
-	nodeoffset = fdt_path_offset(fdt, "/firmware/android");
-	if (nodeoffset < 0) {
-		ALWAYS_LOG("/firmware/android not found\n");
-		return -1;
-	}
-
-	while (i < s_g_curr_opt_buf_offset) {
-		name_len = strlen(&s_g_local_cmd_line_buf[i]) + 1;
-		name = &s_g_local_cmd_line_buf[i];
-		i += name_len;
-		val_len = strlen(&s_g_local_cmd_line_buf[i]) + 1;
-		value = &s_g_local_cmd_line_buf[i];
-		i += val_len;
-		fdt_setprop_string(fdt, nodeoffset, name, value);
-	}
-#endif
 
 	return 0;
 }
@@ -702,7 +671,6 @@ int update_md_opt_to_fdt_firmware(void *fdt)
 
 int prepare_tel_fo_setting(void)
 {
-#ifndef LK_NO_SUPPORT_MD_CCCI
 	unsigned int i;
 	char val_str[8];
 	char *new_value = NULL;
@@ -791,17 +759,9 @@ int prepare_tel_fo_setting(void)
 		add_opt_setting_to_buf("product.hardware.sku", new_value);
 
 	/* Notify Kernel using LK setting */
-#ifdef LK_OPT_TO_KERNEL_CCCI
-	value = 1;
-	ret = insert_ccci_tag_inf("opt_using_lk_val",
-			(char*)&value, sizeof(int)); /* Notify Kernel using kernel setting */
-	if(ret < 0)
-		ALWAYS_LOG("insert opt_using_lk_val fail\n");
-#endif
 
 	if (new_opt_list)
 		free(new_opt_list);
-#endif
 
 	return 0;
 }

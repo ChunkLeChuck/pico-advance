@@ -49,11 +49,7 @@
 #include <platform/mtk_wdt.h>
 #include <platform/mt_rtc.h>
 #include <bootimg.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/mt_gpt.h>
 #include <platform/disp_drv_platform.h>
 #include <platform/mt_disp_drv.h>
@@ -61,11 +57,7 @@
 #include "sys_commands.h"
 #include <mt_scp_if.h>
 #include <log_store_lk.h>
-#ifdef MTK_PARTITION_COMMON
 #include <env.h>
-#else
-#include <platform/env.h>
-#endif
 #include <boot_info.h>
 
 /*** FIXME!!! #include <disp_drv.h>           // for DISP_IsLcmFound(), DISP_GetVRamSize() ***/
@@ -81,15 +73,11 @@ extern void boot_linux(void *kernel, unsigned *tags, char *cmdline,
 		       unsigned machtype, void *ramdisk, unsigned ramdisk_sz);
 extern unsigned int memory_size();
 extern void custom_port_in_kernel(BOOTMODE boot_mode, char *command);
-#ifdef MTK_OFF_MODE_CHARGE_SUPPORT
 extern void set_off_mode_charge_status(int enable);
 extern bool get_off_mode_charge_status(void);
-#endif
 
-#ifdef MTK_AB_OTA_UPDATER
 #include "bootctrl.h"
 extern int set_active_slot(const char *suffix);
-#endif
 
 #define MODULE_NAME "FASTBOOT"
 #define MAX_RSP_SIZE 64
@@ -101,10 +89,6 @@ extern unsigned int _heap_end;
 
 
 int has_set_p2u = 0; //0-unset; 1-on; 2-off
-#ifdef MTK_TC7_COMMON_DEVICE_INTERFACE
-static unsigned char *head_of_adb_cmdline;
-static unsigned char adb_cmdline_appended;
-#endif
 
 #ifdef MTK_MRDUMP_SUPPORT
 int after_usb_dump = 0;
@@ -258,56 +242,6 @@ void cmd_oem_mrdump_chkimg(const char *arg, void *data, unsigned int sz)
 }
 #endif
 
-#ifdef MTK_TC7_COMMON_DEVICE_INTERFACE
-void cmd_oem_ADB_Auto_Enable(const char *arg, void *data, unsigned sz)
-{
-	char *str_enable = " enable";
-	char *str_disable = " disable";
-	char *str_help = " help";
-	if (adb_cmdline_appended) {
-		if (memcmp(arg, str_enable, strlen(str_enable)) == 0) {
-			*head_of_adb_cmdline = '1';
-			dprintf(INFO, "[FASTBOOT] New command line:%s\n", cmdline_get());
-			fastboot_okay("");
-			return;
-		} else if (memcmp(arg, str_disable, strlen(str_disable)) == 0) {
-			*head_of_adb_cmdline = '0';
-			dprintf(INFO, "[FASTBOOT] New command line:%s\n", cmdline_get());
-			fastboot_okay("");
-			return;
-		} else if (memcmp(arg, str_help, strlen(str_help)) == 0) {
-			fastboot_info("fastboot oem auto-ADB enable    Enable Auto ADB");
-			fastboot_info("fastboot oem auto-ADB disable   Disable Auto ADB");
-			fastboot_okay("");
-			return;
-		} else
-			fastboot_fail("Please enter correct cmd");
-	} else {
-		if (memcmp(arg, str_enable, strlen(str_enable)) == 0) {
-			cmd_oem_append_cmdline(" AdbAutoEnable=1", data, sz);
-			head_of_adb_cmdline = strchr(cmdline_get(), '\0') - 0x1;
-			dprintf(INFO, "Head of auto-adb cmd %p,%s\n", head_of_adb_cmdline,
-				head_of_adb_cmdline);
-			adb_cmdline_appended = 1;
-			return;
-		} else if (memcmp(arg, str_disable, strlen(str_disable)) == 0) {
-			cmd_oem_append_cmdline(" AdbAutoEnable=0", data, sz);
-			head_of_adb_cmdline = strchr(cmdline_get(), '\0') - 0x1;
-			dprintf(INFO, "Head of auto-adb cmd %p,%s\n", head_of_adb_cmdline,
-				head_of_adb_cmdline);
-			adb_cmdline_appended = 1;
-			return;
-		} else if (memcmp(arg, str_help, strlen(str_help)) == 0) {
-			fastboot_info("fastboot oem auto-ADB enable:  enable Auto ADB");
-			fastboot_info("fastboot oem auto-ADB disable: disable Auto ADB");
-			fastboot_okay("");
-			return;
-		} else
-			fastboot_fail("Please enter correct cmd");
-	}
-	return;
-}
-#endif
 
 void set_p2u(int mode)
 {
@@ -345,7 +279,6 @@ void cmd_continue(const char *arg, void *data, unsigned sz)
 	boot_linux_from_storage();
 }
 
-#ifdef FASTBOOT_DUMP_LOG
 #define LK_LOG_DUMP_SIZE (21)
 void cmd_oem_dump_log(const char *arg, void *data, unsigned int sz)
 {
@@ -363,7 +296,6 @@ void cmd_oem_dump_log(const char *arg, void *data, unsigned int sz)
 	fastboot_okay("");
 	log_store_enable = true;
 }
-#endif
 
 void cmd_printk_ratelimit(const char *arg, void *data, unsigned sz)
 {
@@ -389,16 +321,12 @@ void cmd_oem_p2u(const char *arg, void *data, unsigned sz)
 {
 	if (!strncmp(arg, " on", strlen(" on"))){
 		has_set_p2u = 1;
-#ifdef LOG_STORE_SUPPORT
 		g_boot_arg->log_dynamic_switch = 1;
 		set_uart_log_flag(true);
-#endif
 	} else if (!strncmp(arg, " off", strlen(" off"))) {
 		has_set_p2u = 2;
-#ifdef LOG_STORE_SUPPORT
 		g_boot_arg->log_dynamic_switch = 0;
 		set_uart_log_flag(false);
-#endif
 	} else {
 		has_set_p2u = 0;
 		fastboot_info("unknown argument");
@@ -428,7 +356,6 @@ void cmd_reboot_fastboot(const char *arg, void *data, unsigned sz)
         }
 }
 
-#ifdef MTK_OFF_MODE_CHARGE_SUPPORT
 void set_off_mode_charge(int mode)
 {
 	struct fastboot_var *var;
@@ -451,30 +378,6 @@ void cmd_oem_off_mode_charge(const char *arg, void *data, unsigned sz)
 		fastboot_info("unknown argument");
 	fastboot_okay("");
 }
-#endif
-#ifdef MTK_JTAG_SWITCH_SUPPORT
-extern unsigned int set_ap_jtag(unsigned int);
-extern unsigned int get_ap_jtag(void);
-void cmd_oem_ap_jtag(const char *arg, void *data, unsigned sz)
-{
-	char response[MAX_RSP_SIZE];
-
-	if (!strncmp(arg, " 1", strlen(" 1"))) {
-		//turn ap jtag on
-		fastboot_info("Enable AP JTAG");
-		set_ap_jtag(1);
-	} else if (!strncmp(arg, " 0", strlen(" 0"))) {
-		//turn ap jtag off
-		fastboot_info("Disable AP JTAG");
-		set_ap_jtag(0);
-	} else {
-		snprintf(response, MAX_RSP_SIZE, "\tCurrent AP JTAG setting:%s",
-			 get_ap_jtag() ? "Enable" : "Disable");
-		fastboot_info(response);
-	}
-	fastboot_okay("");
-}
-#endif
 
 
 #ifdef MTK_TINYSYS_SCP_SUPPORT
@@ -527,7 +430,6 @@ void cmd_oem_scp_log_thru_ap_uart(const char *arg, void *data, unsigned sz)
 #endif  // MTK_TINYSYS_SCP_SUPPORT
 
 
-#ifdef MTK_USB2JTAG_SUPPORT
 extern unsigned int set_usb2jtag(unsigned int);
 extern unsigned int get_usb2jtag(void);
 void cmd_oem_usb2jtag(const char *arg, void *data, unsigned sz)
@@ -551,7 +453,6 @@ void cmd_oem_usb2jtag(const char *arg, void *data, unsigned sz)
 	fastboot_okay("");
 	mtk_arch_reset(1);
 }
-#endif
 void cmd_getvar(const char *arg, void *data, unsigned sz)
 {
 	struct fastboot_var *var;
@@ -722,12 +623,10 @@ void cmd_boot(const char *arg, void *data, unsigned sz)
 	/* do nothing, since boot image has been loaded in scratch address */
 	//memmove((void *)SCRATCH_ADDR, ptr, boot_hdr->kernel_sz);
 
-#ifdef MTK_3LEVEL_PAGETABLE
 	/* rootfs addr */
 	arch_mmu_map((uint64_t)boot_hdr->ramdisk_addr, (uint32_t)boot_hdr->ramdisk_addr,
 		     MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
 		     ROUNDUP(boot_hdr->ramdisk_sz, PAGE_SIZE));
-#endif
 	memmove((void *) boot_hdr->ramdisk_addr,
 		(ptr + boot_hdr->page_sz + kernel_actual), boot_hdr->ramdisk_sz);
 
@@ -744,13 +643,6 @@ void cmd_boot(const char *arg, void *data, unsigned sz)
 	cmdline_append(cmdline_tmpbuf);
 #endif
 
-#ifdef SELINUX_STATUS
-#if SELINUX_STATUS == 1
-	cmdline_append("androidboot.selinux=disabled");
-#elif SELINUX_STATUS == 2
-	cmdline_append("androidboot.selinux=permissive");
-#endif
-#endif
 
 	fastboot_okay("");
 	udc_stop();
@@ -775,7 +667,6 @@ _cmd_boot_exit:
 }
 
 
-#ifdef MTK_AB_OTA_UPDATER
 void cmd_set_active(const char *arg, void *data, unsigned sz)
 {
 	if (!strcmp(arg, "a")) {
@@ -791,4 +682,3 @@ void cmd_set_active(const char *arg, void *data, unsigned sz)
 	} else
 		fastboot_fail("command parameter is not allowed!\n");
 }
-#endif

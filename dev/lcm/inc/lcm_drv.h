@@ -672,9 +672,7 @@ typedef struct {
 	unsigned int physical_height;
 	unsigned int od_table_size;
 	void *od_table;
-#ifdef MTK_ROUND_CORNER_SUPPORT
 	LCM_ROUND_CORNER round_corner_params;
-#endif
 } LCM_PARAMS;
 
 

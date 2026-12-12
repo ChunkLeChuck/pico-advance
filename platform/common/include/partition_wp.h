@@ -43,16 +43,8 @@ typedef enum {
 	WP_DISABLE,
 } STORAGE_WP_TYPE;
 
-#if defined(MTK_POWER_ON_WP) || defined(MTK_UFS_OTP)
 extern int partition_write_prot_set(const char *start_part_name,
                                     const char *end_part_name, STORAGE_WP_TYPE type);
-#else
-static inline int partition_write_prot_set(const char *start_part_name,
-        const char *end_part_name, STORAGE_WP_TYPE type)
-{
-	return -EINVAL;
-}
-#endif
 
 
 #endif

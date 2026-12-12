@@ -318,44 +318,11 @@ typedef struct msdc_reg_control {
 	int (*restore_func)(int restore);
 } MSDC_REG_CONTROL_T;
 
-#ifdef MMC_PROFILING
-static inline void msdc_timer_init(void)
-{
-	/* clear. CLR[1]=1, EN[0]=0 */
-	MSDC_WRITE32(GPT_BASE + 0x30, 0x0);
-	MSDC_WRITE32(GPT_BASE + 0x30, 0x2);
-
-	MSDC_WRITE32(GPT_BASE + 0x38, 0);
-	MSDC_WRITE32(GPT_BASE + 0x3C, 32768);
-
-	/* 32678HZ RTC free run */
-	MSDC_WRITE32(GPT_BASE + 0x34, 0x30);
-	MSDC_WRITE32(GPT_BASE + 0x30, 0x32);
-}
-static inline void msdc_timer_start(void)
-{
-	*(volatile unsigned int*)(GPT_BASE + 0x30) |= (1 << 0);
-}
-static inline void msdc_timer_stop(void)
-{
-	*(volatile unsigned int*)(GPT_BASE + 0x30) &= ~(1 << 0);
-}
-static inline void msdc_timer_stop_clear(void)
-{
-	*(volatile unsigned int*)(GPT_BASE + 0x30) &= ~(1 << 0); /* stop  */
-	*(volatile unsigned int*)(GPT_BASE + 0x30) |= (1 << 1);  /* clear */
-}
-static inline unsigned int msdc_timer_get_count(void)
-{
-	return MSDC_READ32(GPT_BASE + 0x38);
-}
-#else
 #define msdc_timer_init()       do{}while(0)
 #define msdc_timer_start()      do{}while(0)
 #define msdc_timer_stop()       do{}while(0)
 #define msdc_timer_stop_clear() do{}while(0)
 #define msdc_timer_get_count()  0
-#endif
 
 #define MSDC_RELIABLE_WRITE     (0x1 << 0)
 #define MSDC_PACKED             (0x1 << 1)

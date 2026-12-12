@@ -92,15 +92,6 @@ static void usb_recover_start(void)
 #define USB_GINTR
 
 /* DEBUG INFO Sections */
-#ifdef USB_DEBUG
-#define DBG_USB_DUMP_DESC 0
-#define DBG_USB_DUMP_DATA 0
-#define DBG_USB_DUMP_SETUP 1
-#define DBG_USB_FIFO 0
-#define DBG_USB_GENERAL 1
-#define DBG_USB_IRQ 0
-#define DBG_PHY_CALIBRATION 0
-#endif
 
 #define DBG_C(x...) dprintf(CRITICAL, "[USB] " x)
 #define DBG_I(x...) dprintf(INFO, "[USB] " x)
@@ -247,47 +238,6 @@ static void dump_setup_packet(char *str, struct setup_packet *sp)
 static void dump_setup_packet(char *str, struct setup_packet *sp) {}
 #endif
 
-#if defined(DBG_USB_EP0CSR)
-void explain_csr0(u32 csr0)
-{
-	if (csr0 & EP0_EP_RESET) {
-		DBG_I("EP0_EP_RESET is set");
-	}
-	if (csr0 & EP0_AUTOCLEAR) {
-		DBG_I("EP0_AUTOCLEAR is set");
-	}
-	if (csr0 & EP0_AUTOSET) {
-		DBG_I("EP0_AUTOSET is set");
-	}
-	if (csr0 & EP0_DMAREQEN) {
-		DBG_I("EP0_DMAREQEN is set");
-	}
-	if (csr0 & EP0_SENDSTALL) {
-		DBG_I("EP0_SENDSTALL is set");
-	}
-	if (csr0 & EP0_FIFOFULL) {
-		DBG_I("EP0_FIFOFULL is set");
-	}
-	if (csr0 & EP0_SENTSTALL) {
-		DBG_I("EP0_SENTSTALL is set");
-	}
-	if (csr0 & EP0_DPHTX) {
-		DBG_I("EP0_DPHTX is set");
-	}
-	if (csr0 & EP0_DATAEND) {
-		DBG_I("EP0_DATAEND is set");
-	}
-	if (csr0 & EP0_TXPKTRDY) {
-		DBG_I("EP0_TXPKTRDY is set");
-	}
-	if (csr0 & EP0_SETUPPKTRDY) {
-		DBG_I("EP0_SETUPPKTRDY is set");
-	}
-	if (csr0 & EP0_RXPKTRDY) {
-		DBG_I("EP0_RXPKTRDY is set");
-	}
-}
-#endif
 
 static void copy_desc(struct urb *urb, void *data, int length)
 {
@@ -1484,9 +1434,6 @@ static void mt_udc_ep0_setup(void) {
 	u32 csr0;
 	struct setup_packet *request;
 
-#ifdef USB_DEBUG
-	u16 count;
-#endif
 
 	/* Read control status register for endpiont 0 */
 	csr0 = readl(U3D_EP0CSR);
@@ -1498,15 +1445,7 @@ static void mt_udc_ep0_setup(void) {
 	/* unload fifo */
 	ep0_urb->actual_length = 0;
 
-#ifndef USB_DEBUG
 	mt_read_fifo(endpoint);
-#else
-	count = mt_read_fifo(endpoint);
-
-#if DBG_USB_FIFO
-	DBG_I("%s: mt_read_fifo count = %d\n", __func__, count);
-#endif
-#endif
 	/* decode command */
 	request = &ep0_urb->device_request;
 	memcpy(request, ep0_urb->buf, sizeof(struct setup_packet));
@@ -1797,57 +1736,6 @@ static void mt_udc_epx_handler(u8 ep_num, u8 dir) {
 	}
 }
 
-#if defined(DBG_USB_LTSSM)
-void report_ltssm_type(u32 ltssm) {
-	if (ltssm & RXDET_SUCCESS_INTR) {
-		DBG_I("RXDET_SUCCESS_INTR\n");
-	}
-
-	if (ltssm & HOT_RST_INTR) {
-		DBG_I("HOT_RST_INTR\n");
-	}
-
-	if (ltssm & WARM_RST_INTR) {
-		DBG_I("WARM_RST_INTR\n");
-	}
-
-	if (ltssm & ENTER_U0_INTR) {
-		DBG_I("ENTER_U0_INTR\n");
-	}
-
-	if (ltssm & VBUS_RISE_INTR) {
-		DBG_I("VBUS_RISE_INTR\n");
-	}
-
-	if (ltssm & VBUS_FALL_INTR) {
-		DBG_I("VBUS_FALL_INTR\n");
-	}
-
-	if (ltssm & ENTER_U1_INTR) {
-		DBG_I("ENTER_U1_INTR\n");
-	}
-
-	if (ltssm & ENTER_U2_INTR) {
-		DBG_I("ENTER_U2_INTR\n");
-	}
-
-	if (ltssm & ENTER_U3_INTR) {
-		DBG_I("ENTER_U3_INTR\n");
-	}
-
-	if (ltssm & EXIT_U1_INTR) {
-		DBG_I("EXIT_U1_INTR\n");
-	}
-
-	if (ltssm & EXIT_U2_INTR) {
-		DBG_I("EXIT_U2_INTR\n");
-	}
-
-	if (ltssm & EXIT_U3_INTR) {
-		DBG_I("EXIT_U3_INTR\n");
-	}
-}
-#endif
 
 /*
  * get_seg_size()
@@ -2169,21 +2057,6 @@ void mt_udc_irq(u32 ltssm, u32 intrusb, u32 dmaintr, u16 intrtx, u16 intrrx,
 	DBG_I("intrqmu : %x\n", intrqmu);
 	DBG_I("intrqmudone : %x\n", intrqmudone);
 	DBG_I("linkint : %x\n", linkint);
-#ifdef DBG_EP0ISR
-	DBG_I("U3D_EP0CSR : %x\n", readl(U3D_EP0CSR));
-	DBG_I("USB_EPIER : %x\n", readl(U3D_EPIER));
-	DBG_I("USB_EPISR :%x\n", readl(U3D_EPISR));
-	DBG_I("U3D_DEVICE_CONF: %x\n", readl(U3D_DEVICE_CONF));
-	DBG_I("U3D_DEVICE_MONITOR: %x\n", readl(U3D_DEVICE_MONITOR));
-#endif
-#ifdef SBG_EP1ISR
-	DBG_I("[CSR] U3D_RX1CSR0: %p: val: %x\n", (void *)U3D_RX1CSR0, USB_READCSR32(U3D_RX1CSR0, 1));
-	DBG_I("[CSR] U3D_RX1CSR1: %p: val: %x\n", (void *)U3D_RX1CSR1, USB_READCSR32(U3D_RX1CSR1, 1));
-	DBG_I("[CSR] U3D_RX1CSR2: %p: val: %x\n", (void *)U3D_RX1CSR2, USB_READCSR32(U3D_RX1CSR2, 1));
-	DBG_I("[CSR] U3D_TX1CSR0: %p: val: %x\n", (void *)U3D_TX1CSR0, USB_READCSR32(U3D_TX1CSR0, 1));
-	DBG_I("[CSR] U3D_TX1CSR1: %p: val: %x\n", (void *)U3D_TX1CSR1, USB_READCSR32(U3D_TX1CSR1, 1));
-	DBG_I("[CSR] U3D_TX1CSR2: %p: val: %x\n", (void *)U3D_TX1CSR2, USB_READCSR32(U3D_TX1CSR2, 1));
-#endif
 #ifdef DBG_USB_QMU
 	DBG_I("U3D_RXQCSR1: %p, val: %x\n", (void *)U3D_RXQCSR(1), readl(U3D_RXQCSR(1)));
 	DBG_I("U3D_RXQSAR1: %p, val: %x\n", (void *)U3D_RXQSAR(1), readl(U3D_RXQSAR(1)));
@@ -2243,9 +2116,6 @@ void mt_udc_irq(u32 ltssm, u32 intrusb, u32 dmaintr, u16 intrtx, u16 intrrx,
 			ltssm = 0;
 		}
 
-#if defined(DBG_USB_LTSSM)
-		report_ltssm_type(ltssm);
-#endif
 
 		if (ltssm & ENTER_U0_INTR) {
 #if DBG_USB_IRQ
@@ -2516,9 +2386,6 @@ void mt_usb_disconnect_internal(void) {
 int udc_init(struct udc_device *dev) {
 	struct udc_descriptor *desc = NULL;
 #ifdef USB_GINTR
-#ifdef USB_HSDMA_ISR
-	u32 usb_dmaintr;
-#endif
 #endif
 
 	DBG_I("%s:\n", __func__);
@@ -2564,11 +2431,6 @@ int udc_init(struct udc_device *dev) {
 	mu3d_hal_alloc_qmu_mem();
 #endif
 
-#ifdef USB_HSDMA_ISR
-	/* setting HSDMA interrupt register */
-	usb_dmaintr = (0xff | 0xff << USB_DMA_INTR_UNMASK_SET_OFFSET);
-	writel(usb_dmaintr, USB_DMA_INTR);
-#endif
 
 	the_device = dev;
 	return 0;

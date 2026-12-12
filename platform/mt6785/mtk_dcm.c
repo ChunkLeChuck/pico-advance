@@ -45,10 +45,8 @@
 #include <mtk_dcm_autogen.h>
 #include "mtk_secure_api.h"
 
-#ifdef DEVICE_TREE_SUPPORT
 #include <libfdt.h>
 #include <lk_builtin_dtb.h>
-#endif
 
 #define late_initcall(a)
 
@@ -101,8 +99,6 @@ static unsigned int all_dcm_type = (ARMCORE_DCM_TYPE | MCUSYS_DCM_TYPE
 static unsigned int init_dcm_type = (ARMCORE_DCM_TYPE | MCUSYS_DCM_TYPE
 				     | STALL_DCM_TYPE |  INFRA_DCM_TYPE);
 
-#ifdef DEVICE_TREE_SUPPORT
-#endif
 
 /*****************************************
  * following is implementation per DCM module.
@@ -190,11 +186,9 @@ int dcm_stall_preset(int on)
 
 int dcm_stall(ENUM_STALL_DCM on)
 {
-#if !defined(MTK_DISABLE_STALL_DCM)
 	dcm_mp_cpusys_top_core_stall_dcm(on);
 	dcm_mp_cpusys_top_fcm_stall_dcm(on);
 /*	dcm_cpccfg_reg_mp_stall_dcm(on); */
-#endif
 
 	return 0;
 }
@@ -639,7 +633,6 @@ static int mt_dcm_dts_map(void)
 	return 0;
 }
 
-#ifdef DEVICE_TREE_SUPPORT
 static unsigned int disabled_by_dts(char *prop)
 {
 	int nodeoffset;
@@ -664,7 +657,6 @@ static unsigned int disabled_by_dts(char *prop)
 
 	return fdt32_to_cpu(*(unsigned int *)data);
 }
-#endif
 
 
 int mt_dcm_init(void)
@@ -688,7 +680,6 @@ int mt_dcm_init(void)
 	}
 
 #ifndef DCM_DEFAULT_ALL_OFF
-#ifdef DEVICE_TREE_SUPPORT
 	/* for DOE(debug 2.0) support */
 	mcu_disabled = disabled_by_dts("mcu_disable");	/* get dts node from DTS */
 	infra_disabled = disabled_by_dts("infra_disable");
@@ -704,7 +695,6 @@ int mt_dcm_init(void)
 		dcm_warn("[DCM] Infra DCM is disabled by DTS\n");
 		dcm_set_state(INFRA_DCM_TYPE, DCM_OFF);
 	}
-#endif
 	dcm_set_default(init_dcm_type);		/** enable init dcm **/
 
 #else /* DCM_DEFAULT_ALL_OFF */

@@ -77,70 +77,6 @@ static u32 unstuff_bits(u32 *resp, u32 start, u32 size)
 	return __res & __mask;
 }
 
-#ifdef MMC_PROFILING
-static void mmc_prof_card_init(void *data, ulong id, ulong counts)
-{
-	int err = (int)data;
-	if (!err) {
-		msdc_pr_info("[SD%d] Init Card, %d counts, %d us\n",
-		       id, counts, counts * 30 + counts * 16960 / 32768);
-	}
-}
-
-static void mmc_prof_read(void *data, ulong id, ulong counts)
-{
-	struct mmc_op_perf *perf = (struct mmc_op_perf *)data;
-	struct mmc_op_report *rpt;
-	u32 blksz = perf->host->blklen;
-	u32 blkcnt = (u32)id;
-
-	if (blkcnt > 1)
-		rpt = &perf->multi_blks_read;
-	else
-		rpt = &perf->single_blk_read;
-
-	rpt->count++;
-	rpt->total_size += blkcnt * blksz;
-	rpt->total_time += counts;
-	if ((counts < rpt->min_time) || (rpt->min_time == 0))
-		rpt->min_time = counts;
-	if ((counts > rpt->max_time) || (rpt->max_time == 0))
-		rpt->max_time = counts;
-
-	msdc_pr_info("[SD%d] Read %d bytes, %d counts, %d us, %d KB/s, Avg: %d KB/s\n",
-	       perf->host->id, blkcnt * blksz, counts,
-	       counts * 30 + counts * 16960 / 32768,
-	       blkcnt * blksz * 32 / (counts ? counts : 1),
-	       ((rpt->total_size / 1024) * 32768) / rpt->total_time);
-}
-
-static void mmc_prof_write(void *data, ulong id, ulong counts)
-{
-	struct mmc_op_perf *perf = (struct mmc_op_perf *)data;
-	struct mmc_op_report *rpt;
-	u32 blksz = perf->host->blklen;
-	u32 blkcnt = (u32)id;
-
-	if (blkcnt > 1)
-		rpt = &perf->multi_blks_write;
-	else
-		rpt = &perf->single_blk_write;
-
-	rpt->count++;
-	rpt->total_size += blkcnt * blksz;
-	rpt->total_time += counts;
-	if ((counts < rpt->min_time) || (rpt->min_time == 0))
-		rpt->min_time = counts;
-	if ((counts > rpt->max_time) || (rpt->max_time == 0))
-		rpt->max_time = counts;
-
-	msdc_pr_info("[SD%d] Write %d bytes, %d counts, %d us, %d KB/s, Avg: %d KB/s\n",
-	       perf->host->id, blkcnt * blksz, counts,
-	       counts * 30 + counts * 16960 / 32768,
-	       blkcnt * blksz * 32 / (counts ? counts : 1),
-	       ((rpt->total_size / 1024) * 32768) / rpt->total_time);
-}
-#endif
 
 #if MMC_DEBUG
 void mmc_dump_card_status(u32 card_status)
@@ -2494,7 +2430,6 @@ out:
 #endif
 #endif
 
-#if defined(FEATURE_MMC_POWER_ON_WP) || defined(MTK_EMMC_SUPPORT_OTP)
 #define MMC_CCC_WRITE_PROT  (1<<6)
 static int mmc_send_write_prot_type(struct mmc_card *card, u32 wp_addr, u32 *wp_type)
 {
@@ -2780,10 +2715,6 @@ static int mmc_set_user_wp(struct mmc_card *card, STORAGE_WP_TYPE type, unsigned
 			goto out;
 		}
 
-#ifdef MTK_EMMC_SUPPORT_OTP_FOR_CUSTOMER /* WARNING: ONLY CAN ENABLE THIS OPTION ON CUSTOMER SIDE AFTER UT */
-		err = mmc_switch(card->host, card, EXT_CSD_CMD_SET_NORMAL,
-				EXT_CSD_USR_WP, US_PERM_WP_EN, MMC_SWITCH_MODE_SET_BITS);
-#endif
 		if (err) {
 			msdc_pr_err("[%s]: mmc_switch err %d\n", __func__, err);
 			goto out;
@@ -2921,9 +2852,7 @@ out:
 	return err;
 }
 
-#endif
 
-#if defined(MTK_EMMC_SUPPORT_OTP)
 uint32 mmc_otp_start(int dev_num, unsigned long otpStart)
 {
 	struct mmc_card *card;
@@ -3007,11 +2936,7 @@ int mmc_otp_status(int dev_num, unsigned long blknr, ulong blkcnt, unsigned int 
 		goto out;
 	}
 
-#ifndef MTK_EMMC_SUPPORT_OTP_FOR_CUSTOMER
 	if (wp_status == WP_TEMPORARY)
-#else
-	if (wp_status == WP_PERMANENT)
-#endif
 	{
 		*status = EMMC_OTP_LOCKED;
 		msdc_pr_err("[OTP]Status: EMMC_OTP_LOCKED\n");
@@ -3027,7 +2952,6 @@ int mmc_otp_status(int dev_num, unsigned long blknr, ulong blkcnt, unsigned int 
 out:
 	return err;
 }
-#endif
 
 int mmc_dev_bread(struct mmc_card *card, unsigned long blknr, u32 blkcnt, u8 *dst)
 {
@@ -3129,7 +3053,6 @@ static int mmc_dev_bwrite(struct mmc_card *card, unsigned long blknr, u32 blkcnt
 			}
 		}
 		if (err == MMC_ERR_NONE) {
-#if defined(AYANEO_GBA_SD)
 			/* NEVER-HANG: on the removable microSD (host 1) a failed/incomplete
 			 * write can leave the card answering CMD13 with "busy" (PRG state)
 			 * forever, hanging this poll (it does no data transfer, so it never
@@ -3149,7 +3072,6 @@ static int mmc_dev_bwrite(struct mmc_card *card, unsigned long blknr, u32 blkcnt
 						break;
 				} while (--busy_tmo);
 			} else
-#endif
 			do {
 				err = mmc_send_status(host, card, &status);
 				if (err) {
@@ -3868,10 +3790,6 @@ int mmc_init(int id, u32 trans_mode)
 	//mmc_wp_test();
 #endif
 
-#ifdef MTK_MSDC_PL_TEST
-	msdc_pr_info("[%s]: start r/w compare test \n", __func__);
-	emmc_r_w_compare_test();
-#endif
 
 	return err;
 }

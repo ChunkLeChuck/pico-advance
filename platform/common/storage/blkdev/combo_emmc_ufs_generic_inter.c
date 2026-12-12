@@ -32,11 +32,7 @@
 #include <printf.h>
 #include <malloc.h>
 #include <string.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <part_interface.h>
 #include <platform/errno.h>
 #include <debug.h>

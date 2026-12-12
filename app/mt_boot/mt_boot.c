@@ -50,22 +50,12 @@
 #include <boot_opt.h>
 #include <bootimg.h>
 #include <boot_info.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/mt_disp_drv.h>
-#ifdef MTK_PARTITION_COMMON
 #include <env.h>
-#else
-#include <platform/env.h>
-#endif
 #include <target/cust_usb.h>
 #include <platform/mt_gpt.h>
-#if defined(MTK_SECURITY_SW_SUPPORT)
 #include "oemkey.h"
-#endif
 #include <video.h>              // for video_printf()
 #include <platform/mtk_wdt.h>   // for mtk_wdt_disable()
 #include <mt_boot.h>
@@ -102,13 +92,9 @@
 //#define MTK_DEBUG_SHELL
 
 
-#ifdef MBLOCK_LIB_SUPPORT
 #include <mblock.h>
-#endif
 
-#ifdef MTK_AB_OTA_UPDATER
 #include "bootctrl.h"
-#endif
 
 #include <dev/uart.h>
 #include <sec_hrid.h>
@@ -151,10 +137,8 @@ extern int fastboot_init(void *base, unsigned size);
 extern int sec_boot_check(int try_lock);
 extern int seclib_set_oemkey(u8 *key, u32 key_size);
 extern BI_DRAM bi_dram[MAX_NR_BANK];
-#ifdef DEVICE_TREE_SUPPORT
 #include <libfdt.h>
 extern unsigned int *device_tree, device_tree_size;
-#endif
 extern unsigned int g_boot_state;
 extern int platform_skip_hibernation(void) __attribute__((weak));
 extern int is_meta_log_disable(void)__attribute__((weak));
@@ -162,9 +146,7 @@ extern int is_meta_log_disable(void)__attribute__((weak));
 extern int g_is_64bit_kernel;
 u32 g_64bit_dtb_size = 0;
 
-#if defined(MBLOCK_LIB_SUPPORT) && defined(MTK_3LEVEL_PAGETABLE)
 #define ALLOCATE_FROM_MBLOCK
-#endif
 
 #ifdef ALLOCATE_FROM_MBLOCK
 /* Occupy dtb/kernel/randisk from mblock */
@@ -182,9 +164,7 @@ u32 scratch_addr_mb = 0;
  */
 struct bootimg_hdr *g_boot_hdr = NULL;
 
-#if defined(MTK_SECURITY_SW_SUPPORT)
 u8 g_oemkey[OEM_PUBK_SZ] = {OEM_PUBK};
-#endif
 
 /* battery driver related */
 signed int fg_swocv_v;
@@ -193,10 +173,8 @@ int shutdown_time;
 int boot_voltage;
 int two_sec_reboot;
 
-#ifdef MTK_AB_OTA_UPDATER
 char *p_AB_suffix;
 static uint8_t AB_retry_count;
-#endif /* MTK_AB_OTA_UPDATER */
 
 /* Please define SN_BUF_LEN in cust_usb.h */
 #ifndef SN_BUF_LEN
@@ -216,13 +194,8 @@ static uint8_t AB_retry_count;
 #define VIDEOLFB_PRE_HEADER_LENGTH  (5)
 
 /* define meta init.rc path */
-#if defined (MTK_RC_TO_VENDOR)
 #define META_INIT_RC        "/vendor/etc/init/hw/meta_init.rc"
 #define FACTORY_INIT_RC     "/vendor/etc/init/hw/factory_init.rc"
-#else
-#define META_INIT_RC        "/meta_init.rc"
-#define FACTORY_INIT_RC     "/factory_init.rc"
-#endif
 
 /*
  * Support read barcode from /dev/pro_info to be serial number.
@@ -231,13 +204,8 @@ static uint8_t AB_retry_count;
 /* The following option should be defined in project make file. */
 /* #define SERIAL_NUM_FROM_BARCODE */
 
-#if defined(CONFIG_MTK_USB_UNIQUE_SERIAL) || (defined(MTK_SECURITY_SW_SUPPORT) && defined(MTK_SEC_FASTBOOT_UNLOCK_SUPPORT))
 #define SERIALNO_LEN    38  /* from preloader */
 char sn_buf[SN_BUF_LEN + 1] = ""; /* will read from EFUSE_CTR_BASE */
-#else
-#define SERIALNO_LEN    38
-char sn_buf[SN_BUF_LEN + 1] = FASTBOOT_DEVNAME;
-#endif
 
 static struct udc_device surf_udc_device = {
 	.vendor_id  = USB_VENDORID,
@@ -260,10 +228,6 @@ typedef enum BUILD_TYPE {
 ****************************************************************************/
 #ifdef USERDEBUG_BUILD
 static BUILD_TYPE_T eBuildType = BUILD_TYPE_USERDEBUG;
-#elif defined(USER_BUILD)
-static BUILD_TYPE_T eBuildType = BUILD_TYPE_USER;
-#elif defined(ENG_BUILD)
-static BUILD_TYPE_T eBuildType = BUILD_TYPE_ENG;
 #else
 static BUILD_TYPE_T eBuildType = BUILD_TYPE_USER;
 #endif
@@ -417,11 +381,7 @@ void mboot_allocate_bootimg_from_mblock(struct bootimg_hdr *p_boot_hdr)
 	(dtb_kernel_addr_mb == p_boot_hdr->tags_addr))
 		return;
 
-	#ifdef KERNEL_DECOMPRESS_SIZE
 		kernel_sz_mb = KERNEL_DECOMPRESS_SIZE;
-	#else
-		kernel_sz_mb = 0x03200000;
-	#endif
 	ramdisk_sz_mb = ROUNDUP(LK_RAMDISK_MAX_SIZE, PAGE_SIZE);
 	if (ramdisk_sz_mb == 0)
 		skip_ramdisk_check = 1;
@@ -459,7 +419,6 @@ void mboot_allocate_bootimg_from_mblock(struct bootimg_hdr *p_boot_hdr)
 		}
 	}
 
-#ifndef DUMMY_MEMORY_LAYOUT
 	/* Use memory_layout.h to check if overlap */
 	if ((dtb_kernel_addr_mb!=LK_DT_BASE)) {
 		pal_log_err("Warning! compare memory_layout.h with bootimg about DT\n");
@@ -472,7 +431,6 @@ void mboot_allocate_bootimg_from_mblock(struct bootimg_hdr *p_boot_hdr)
 			assert(0);
 		}
 	}
-#endif
 
 #endif
 }
@@ -489,10 +447,8 @@ static void check_hibernation()
 	case RECOVERY_BOOT:
 	case FACTORY_BOOT:
 	case ALARM_BOOT:
-#if defined(MTK_KERNEL_POWER_OFF_CHARGING) || defined(MTK_CHARGER_NEW_ARCH)
 	case KERNEL_POWER_OFF_CHARGING_BOOT:
 	case LOW_POWER_OFF_CHARGING_BOOT:
-#endif
 		goto SKIP_HIB_BOOT;
 
 	default:
@@ -536,19 +492,13 @@ static void update_mblock_info_to_gz(void)
 	pal_log_info("SMC mblock info addr=%p, size=0x%x\n",
 		(void*)&g_boot_arg->mblock_info, sizeof(mblock_info_t));
 
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_MEM_INFO_SET_AARCH32, &g_boot_arg->mblock_info,
 		sizeof(mblock_info_t), 0, 0);
-#else
-	mt_secure_call(MTK_SIP_LK_MEM_INFO_SET_AARCH32, &g_boot_arg->mblock_info,
-		sizeof(mblock_info_t), 0);
-#endif
 }
 #endif
 
 
 
-#ifdef DEVICE_TREE_SUPPORT
 
 void lk_jump64(u32 addr, u32 arg1, u32 arg2, u32 arg3)
 {
@@ -721,7 +671,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	char tmpbuf[TMPBUF_SIZE];
 	dt_dram_info mem_reg_property[128];
 
-#ifdef AYANEO_RAINBOW_BOOT
 	/*
 	 * Stop the boot-logo rainbow animation thread before we start building the
 	 * kernel device tree / videolfb handoff, so the framebuffer it leaves is
@@ -729,9 +678,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	 */
 	extern void video_rainbow_boot_stop(void);
 	video_rainbow_boot_stop();
-#endif
 
-#if defined(AYANEO_GBA_SD)
 	/*
 	 * GBA-from-SD flow: the emulator gate now runs at the TOP of
 	 * boot_linux_from_storage(), BEFORE the Android boot image is loaded/verified,
@@ -741,21 +688,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	 * stays (as a no-op) only so the AYANEO_GBA #elif below does not fire for the SD
 	 * build, which also defines AYANEO_GBA.
 	 */
-#elif defined(AYANEO_GBC) || defined(AYANEO_GBA)
-	/*
-	 * Experiment: instead of booting the kernel, hand the panel to the GBC/GBA
-	 * emulator and run it forever. The boot animation has already played and
-	 * been stopped above.
-	 */
-	{
-		/* Run the emulator instead of the kernel. (Charger-insert offline
-		 * charging is handled at platform init in kernel_charging_boot.) */
-		extern void ayaneo_gbc_start(void);
-		ayaneo_gbc_start();
-		for (;;)
-			thread_sleep(1000);
-	}
-#endif
 
 	int i;
 	void (*entry)(unsigned, unsigned, unsigned *) = kernel;
@@ -767,11 +699,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	char spare[FDT_SPARE_SIZE],	/* SPARE_SIZE = BUFF_SIZE + CHCKER_SIZE */
 	     *buf 	= spare,
 		*checker 	= (spare + FDT_BUFF_SIZE);
-#ifdef KERNEL_DECOMPRESS_SIZE
 	int decompress_outbuf_size = KERNEL_DECOMPRESS_SIZE;
-#else
-#error KERNEL_DECOMPRESS_SIZE must be defined!
-#endif
 	unsigned int zimage_size = 0;
 	u32 seed[2];
 	const void *seedp;
@@ -857,19 +785,11 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		for (i = 0; i < g_nr_bank; ++i) {
 			unsigned int fb_size = (i == g_nr_bank - 1) ? g_fb_size : 0;
 
-#ifndef MTK_LM_MODE
-			mem_reg_property[i].start_hi = cpu_to_fdt32(0);
-			mem_reg_property[i].start_lo = cpu_to_fdt32(bi_dram[i].start);
-			mem_reg_property[i].size_hi = cpu_to_fdt32(0);
-			mem_reg_property[i].size_lo = cpu_to_fdt32(bi_dram[i].size - fb_size);
-
-#else
 			mem_reg_property[i].start_hi = cpu_to_fdt32(bi_dram[i].start >> 32);
 			mem_reg_property[i].start_lo = cpu_to_fdt32(bi_dram[i].start);
 			mem_reg_property[i].size_hi = cpu_to_fdt32((bi_dram[i].size - fb_size) >> 32);
 			mem_reg_property[i].size_lo = cpu_to_fdt32(bi_dram[i].size - fb_size);
 
-#endif
 			pal_log_info(" mem_reg_property[%d].start_hi = 0x%08X\n", i,
 				mem_reg_property[i].start_hi);
 			pal_log_info(" mem_reg_property[%d].start_lo = 0x%08X\n", i,
@@ -906,7 +826,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	 * if there is no memory node exist
 	 * we will create a new one
 	 */
-#if defined(MBLOCK_LIB_SUPPORT) || defined(NEW_MEMORY_RESERVED_MODEL)
 	{
 		int nodeoffset;
 		offset = fdt_path_offset(fdt, "/memory");
@@ -929,11 +848,9 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	if (offset < 0) {
 		panic("ERROR: /memory node not exist, while(1)\n");
 	}
-#endif
 
 	extern int get_mblock_num(void) __attribute__((weak));
 
-#if defined(MBLOCK_LIB_SUPPORT)
 #if	defined(MBLOCK_LIB_SUPPORT) && (MBLOCK_EXPAND(MBLOCK_LIB_SUPPORT) == MBLOCK_EXPAND(2))
 	pal_log_err("PASS memory DTS node\n");
 	ret = fdt_setprop(fdt, offset, "reg", mem_reg_property, sizeof(dt_dram_info));
@@ -941,13 +858,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	pal_log_err("PASS memory DTS node\n");
 	ret = fdt_setprop(fdt, offset, "reg", mem_reg_property,
 			  ((int)get_mblock_num ? get_mblock_num() : g_nr_bank) * sizeof(dt_dram_info));
-#endif
-#else
-#if defined(NEW_MEMORY_RESERVED_MODEL)
-	pal_log_err("PASS memory DTS node\n");
-	ret = fdt_setprop(fdt, offset, "reg", mem_reg_property,
-			  ((int)get_mblock_num ? get_mblock_num() : g_nr_bank) * sizeof(dt_dram_info));
-#endif
 #endif
 	if (ret) {
 		assert(0);
@@ -961,13 +871,11 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			return FALSE;
 		}
 	}
-#ifdef MBLOCK_LIB_SUPPORT
 	ret = fdt_memory_append(fdt);
 	if (ret) {
 		assert(0);
 		return FALSE;
 	}
-#endif
 
 #if defined(MTK_GOOGLE_TRUSTY_SUPPORT)
 	ret = trusty_dts_append(fdt);
@@ -1007,12 +915,8 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			assert(0);
 			return FALSE;
 		}
-#ifdef MTK_SECURITY_SW_SUPPORT
 		get_rnd(&seed[0]);
 		get_rnd(&seed[1]);
-#else
-		seed[0] = seed[1] = 0;
-#endif
 		ret = fdt_setprop(fdt, offset, "kaslr-seed", seed, seed_len);
 		if (ret) {
 			assert(0);
@@ -1020,14 +924,12 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		}
 	}
 
-#if defined(MTK_DLPT_SUPPORT)
 	ptr = (char *)target_atag_imix_r((unsigned *)buf);
 	ret = fdt_setprop(fdt, offset, "atag,imix_r", buf, ptr - buf);
 	if (ret) {
 		assert(0);
 		return FALSE;
 	}
-#endif
 	snprintf(buf, FDT_BUFF_SIZE, "%d", fg_swocv_v);
 	ptr = buf + strlen(buf);
 	ret = fdt_setprop(fdt, offset, "atag,fg_swocv_v", buf, ptr - buf);
@@ -1077,18 +979,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 			}
 		}
 	}
-#if !(defined(MTK_UFS_SUPPORT) || defined(MTK_EMMC_SUPPORT))
-	if (target_atag_nand_data) {
-		ptr = (char *)target_atag_nand_data((unsigned *)buf);
-		if (ptr != buf) {
-			ret = fdt_setprop(fdt, offset, "atag,mem", buf, ptr - buf);
-			if (ret) {
-				assert(0);
-				return FALSE;
-			}
-		}
-	}
-#endif
 	extern unsigned int *target_atag_vcore_dvfs(unsigned * ptr)__attribute__((
 				weak));
 	if (target_atag_vcore_dvfs) {
@@ -1168,7 +1058,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		return FALSE;
 	}
 
-#ifndef MACH_FPGA_NO_DISPLAY
 	ptr = (char *)target_atag_videolfb((unsigned *)buf, FDT_BUFF_SIZE);
 	ret = fdt_setprop(fdt, offset, "atag,videolfb", buf, ptr - buf);
 	if (ret) {
@@ -1176,21 +1065,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		return FALSE;
 	}
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-	ptr = (char *)target_atag_ext_videolfb((unsigned *)buf);
-	ret = fdt_setprop(fdt, offset, "atag,ext_videolfb", buf, ptr - buf);
-	if (ret) {
-		assert(0);
-		return FALSE;
-	}
-#endif
-#else
-
-	extern int mt_disp_config_frame_buffer(void *fdt)__attribute__((weak));
-	if (mt_disp_config_frame_buffer)
-		ret = mt_disp_config_frame_buffer(fdt);
-
-#endif
 
 	extern int lastpc_decode(void *fdt)__attribute__((weak));
 	if (lastpc_decode) {
@@ -1325,17 +1199,9 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 
 		case BUILD_TYPE_USERDEBUG:
 			if ((g_boot_mode == META_BOOT) && is_meta_log_disable &&
-#ifdef LOG_STORE_SUPPORT
 			    (is_meta_log_disable() == 1) && (g_boot_arg->log_dynamic_switch == 0))
-#else
-			    (is_meta_log_disable() == 1))
-#endif
 				cmdline_append("printk.disable_uart=1 slub_debug=O");
-#ifdef LOG_STORE_SUPPORT
 			else if (boot_ftrace && g_boot_arg->log_dynamic_switch == 0)
-#else
-			else if (boot_ftrace)
-#endif
 				cmdline_append("printk.disable_uart=1 slub_debug=-");
 			else
 				cmdline_append("printk.disable_uart=0");
@@ -1372,12 +1238,10 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		PROFILING_PRINTF("boot_time takes %d ms", lk_t);
 	}
 	/*Append pre-loader boot reason to kernel command line*/
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	if (g_boot_reason_change)
 		boot_reason = BR_WDT_BY_PASS_PWK;
 
 	else
-#endif
 	{
 		boot_reason = g_boot_arg->boot_reason;
 	}
@@ -1458,7 +1322,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	mt_free_logo_from_mblock();
 	mrdump_reserve_memory();
 
-#if defined(MBLOCK_LIB_SUPPORT)
 #if	defined(MBLOCK_LIB_SUPPORT) && (MBLOCK_EXPAND(MBLOCK_LIB_SUPPORT) == MBLOCK_EXPAND(2))
 	/* this should be proper place for mblock memory santiy check*/
 	ret = mblock_sanity_check(fdt, &g_boot_arg->mblock_info,
@@ -1473,7 +1336,6 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 		assert(0);
 		return FALSE;
 	}
-#endif
 #endif
 
 	ccci_create_MD_attr_dt_node(fdt);
@@ -1499,11 +1361,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 				"[%s] Unplugged Usb/Charger in Kernel Charging Mode Before Jumping to Kernel, Power Off\n",
 				__func__);
 #ifndef NO_POWER_OFF
-#ifdef MTK_PMIC_POWER_OFF
 			mt_power_off();
-#else
-			mt6575_power_off();
-#endif
 #endif
 		}
 		if (kernel_charging_boot() == 1) {
@@ -1535,18 +1393,11 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 #endif
 	pal_log_err("DRAM Rank :%d\n", g_nr_bank);
 	for (i = 0; i < g_nr_bank; i++) {
-#ifndef MTK_LM_MODE
-		pal_log_err("DRAM Rank[%d] Start = 0x%x, Size = 0x%x\n", i,
-			(unsigned int)bi_dram[i].start, (unsigned int)bi_dram[i].size);
-#else
 		pal_log_err("DRAM Rank[%d] Start = 0x%llx, Size = 0x%llx\n", i,
 			bi_dram[i].start, bi_dram[i].size);
-#endif
 	}
 
-#ifdef MBLOCK_LIB_SUPPORT
 	mblock_show_info();
-#endif
 
 	cmdline_print();
 	pal_log_err("lk boot time = %d ms\n", lk_t);
@@ -1585,11 +1436,7 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 	if (g_is_64bit_kernel) {
 		lk_jump64((u32)entry, (u32)tags, 0, KERNEL_64BITS);
 	} else {
-#ifdef MTK_SMC_K32_SUPPORT
 		lk_jump64((u32)entry, (u32)machtype, (u32)tags, KERNEL_32BITS);
-#else
-		entry(0, machtype, tags);
-#endif
 	}
 	panic("%s Fail to enter EL1\n", __func__);
 	return 0;
@@ -1597,21 +1444,17 @@ int boot_linux_fdt(void *kernel, unsigned *tags,
 
 
 
-#endif // DEVICE_TREE_SUPPORT
 
 void boot_linux(void *kernel, unsigned *tags,
 		unsigned machtype,
 		void *ramdisk, unsigned ramdisk_sz)
 {
-#ifdef DEVICE_TREE_SUPPORT
 	boot_linux_fdt((void *)kernel, (unsigned *)tags,
 		       machtype,
 		       (void *)ramdisk, ramdisk_sz);
 	panic("%s Fail to enter EL1\n", __func__);
-#endif
 }
 
-#ifdef MTK_AB_OTA_UPDATER
 void get_AB_OTA_param(void)
 {
 	p_AB_suffix = get_suffix();
@@ -1626,7 +1469,6 @@ void get_AB_OTA_name(char *part_name, int size)
 		get_AB_OTA_param();
 	snprintf(part_name, size, "%s%s", part_name, p_AB_suffix);
 }
-#endif /* MTK_AB_OTA_UPDATER */
 
 int boot_linux_from_storage(void)
 {
@@ -1642,7 +1484,6 @@ int boot_linux_from_storage(void)
 	char cmdline_tmpbuf[CMDLINE_TMP_CONCAT_SIZE];
 #endif
 
-#if defined(AYANEO_GBA_SD)
 	/*
 	 * EARLY GBA-from-SD gate. Run BEFORE load_vfy_boot() reads and verifies the
 	 * Android boot image from eMMC (~1s the emulator never needs), so the GBA BIOS
@@ -1655,7 +1496,6 @@ int boot_linux_from_storage(void)
 	 */
 	{
 		extern int ayaneo_gba_sd_boot(void);
-#if defined(KONKR_KPA)
 		/* The Konkr has no volume keys, so the stock "Volume Up at power-on" bootloader menu
 		 * is unreachable. Buttons held while LK starts (active low, pulled up by the stock DT
 		 * defaults): SELECT + START (GPIO91 + GPIO90) boots ANDROID normally (stock logo from
@@ -1686,9 +1526,6 @@ int boot_linux_from_storage(void)
 			}
 		}
 		if (g_boot_mode != FASTBOOT && !kpa_skip_emu && ayaneo_gba_sd_boot() >= 0)
-#else
-		if (ayaneo_gba_sd_boot() >= 0)
-#endif
 		{
 			extern void ayaneo_emu_boot_started(void);
 			ayaneo_emu_boot_started();   /* deferred battery steps on a thread (platform.c) */
@@ -1700,7 +1537,6 @@ int boot_linux_from_storage(void)
 			ayaneo_emu_boot_abandoned();
 		}
 	}
-#endif
 
 	switch (g_boot_mode) {
 	case NORMAL_BOOT:
@@ -1708,10 +1544,8 @@ int boot_linux_from_storage(void)
 	case ADVMETA_BOOT:
 	case SW_REBOOT:
 	case ALARM_BOOT:
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	case KERNEL_POWER_OFF_CHARGING_BOOT:
 	case LOW_POWER_OFF_CHARGING_BOOT:
-#endif
 		PROFILING_START("load boot image");
 #if defined(CFG_NAND_BOOT)
 		snprintf(cmdline_tmpbuf, CMDLINE_TMP_CONCAT_SIZE, "%s%x%s%x",
@@ -1770,13 +1604,11 @@ int boot_linux_from_storage(void)
 	PAL_ASSERT(ramdisk_real_sz != 0);
 #endif
 
-#ifdef MTK_3LEVEL_PAGETABLE
 	/* rootfs addr */
 	arch_mmu_map((uint64_t)ramdisk_target_addr,
 		(uint32_t)ramdisk_target_addr,
 		MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
 		ROUNDUP(LK_RAMDISK_MAX_SIZE, PAGE_SIZE));
-#endif
 #ifdef MTK_RECOVERY_RAMDISK_SPLIT
 	if (g_boot_mode == RECOVERY_BOOT) {
 		uint32_t ramdisk_compressed_sz;
@@ -1800,13 +1632,6 @@ int boot_linux_from_storage(void)
 	/* append cmdline from bootimg hdr */
 	cmdline_append(get_cmdline());
 
-#ifdef SELINUX_STATUS
-#if SELINUX_STATUS == 1
-	cmdline_append("androidboot.selinux=disabled");
-#elif SELINUX_STATUS == 2
-	cmdline_append("androidboot.selinux=permissive");
-#endif
-#endif
 
 	/* This is patch for Android Test Mode(ATM). */
 	/* 1. Sets kernel cmdline for ATM only in normal mode
@@ -1861,7 +1686,6 @@ int boot_linux_from_storage(void)
 	return 0;
 }
 
-#if defined(CONFIG_MTK_USB_UNIQUE_SERIAL) || (defined(MTK_SECURITY_SW_SUPPORT) && defined(MTK_SEC_FASTBOOT_UNLOCK_SUPPORT))
 static char udc_chr[32] = {"ABCDEFGHIJKLMNOPQRSTUVWXYZ456789"};
 
 int get_serial(u64 hwkey, u32 chipid, char ser[SERIALNO_LEN])
@@ -1901,7 +1725,6 @@ int get_serial(u64 hwkey, u32 chipid, char ser[SERIALNO_LEN])
 	ser[ser_idx] = 0x00;
 	return 0;
 }
-#endif /* CONFIG_MTK_USB_UNIQUE_SERIAL */
 
 #ifdef SERIAL_NUM_FROM_BARCODE
 static inline int read_product_info(char *buf)
@@ -1923,7 +1746,6 @@ static inline int read_product_info(char *buf)
 }
 #endif
 
-#ifdef CONFIG_MTK_USB_UNIQUE_SERIAL
 static inline int read_product_usbid(char *serialno)
 {
 	u64 key;
@@ -1965,7 +1787,6 @@ static inline int read_product_usbid(char *serialno)
 
 	return errcode;
 }
-#endif
 
 /******************************************************************************
 ******************************************************************************/
@@ -1991,14 +1812,12 @@ static void set_serial_num(void)
 		goto set_serialno;
 	}
 
-#ifdef CONFIG_MTK_USB_UNIQUE_SERIAL
 	int errcode = read_product_usbid(sn_buf);
 	if (errcode)
 		pal_log_err("Set serial # from efuse. error: %d\n", errcode);
 	len = strlen(sn_buf);
 	len = (len < SN_BUF_LEN) ? len : SN_BUF_LEN;
 	sn_buf[len] = '\0';
-#endif  // CONFIG_MTK_USB_UNIQUE_SERIAL
 
 	if (strncmp(sn_buf, DEFAULT_SERIAL_NUM, SN_BUF_LEN) != 0) {
 		goto set_serialno;
@@ -2024,9 +1843,7 @@ void mt_boot_init(const struct app_descriptor *app)
 {
 	unsigned usb_init = 0;
 	unsigned sz = 0;
-#ifdef MTK_AB_OTA_UPDATER
 	int ret;
-#endif
 
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(10); }   /* oem boottime: mt_boot app */
 	set_serial_num();
@@ -2039,17 +1856,8 @@ void mt_boot_init(const struct app_descriptor *app)
 	if (g_boot_mode == FASTBOOT)
 		goto fastboot;
 
-#ifdef MTK_SECURITY_SW_SUPPORT
-#if MTK_FORCE_VERIFIED_BOOT_SIG_VFY
-	/* verify oem image with android verified boot signature instead of mediatek proprietary signature */
-	/* verification is postponed to boot image loading stage */
-	/* note in this case, boot/recovery image will be verified even when secure boot is disabled */
-	g_boot_state = BOOT_STATE_RED;
-#else
 	if (0 != sec_boot_check(0))
 		g_boot_state = BOOT_STATE_RED;
-#endif
-#endif
 
 	/* Will not return */
 	boot_linux_from_storage();
@@ -2072,7 +1880,6 @@ lk_debug:
 
 }
 
-#if defined(AYANEO_GBA_SD)
 /* Bring up the USB fastboot stack WHILE the emulator/menu runs, so the on-device
  * debug channel (oem screenshot / oem diag / ...) is reachable over USB without
  * rebooting into fastboot mode. Mirrors the fastboot: path in mt_boot_init but
@@ -2092,7 +1899,6 @@ void ayaneo_fastboot_usb_start(void)
 	fastboot_init(target_get_scratch_address(), sz);
 	udc_start();
 }
-#endif
 
 APP_START(mt_boot)
 .init = mt_boot_init,

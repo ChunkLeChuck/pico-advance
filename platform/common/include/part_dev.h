@@ -40,15 +40,9 @@ struct part_dev {
 	int id;
 	block_dev_desc_t *blkdev;
 	int (*init_dev) (int id);
-#if defined(PART_DEV_API_V2)
 	int (*read)  (part_dev_t *dev, u64 src, uchar *dst, int size, unsigned int part_id);
 	int (*write) (part_dev_t *dev, uchar *src, u64 dst, int size, unsigned int part_id);
 	int (*erase) (int dev_num, u64 start_addr, u64 len, u32 part_id);
-#elif defined PART_DEV_API_V1
-	int (*read)  (part_dev_t *dev, ulong src, uchar *dst, int size);
-	int (*write) (part_dev_t *dev, uchar *src, ulong dst, int size);
-	int (*erase) (int dev_num, u64 start_addr, u64 len);
-#endif
 	u64 (*get_part_size) (part_dev_t *dev, u32 part_id);
 };
 

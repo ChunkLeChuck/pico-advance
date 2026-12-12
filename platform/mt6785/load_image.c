@@ -103,16 +103,13 @@ int verified_boot_init(char *part_name, char *img_name)
 {
 	int ret = 0;
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	uint32_t policy_entry_idx = 0;
 	uint32_t img_auth_required = 0;
 	uint32_t img_vfy_time = 0;
 	uint32_t bypass_ver_check = 0;
-#endif
 
 	g_boot_state = BOOT_STATE_GREEN;
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	/* please refer to the following website for verified boot flow */
 	/* http://source.android.com/devices/tech/security/verifiedboot/verified-boot.html */
 
@@ -159,7 +156,6 @@ int verified_boot_init(char *part_name, char *img_name)
 		}
 	} else
 		pal_log_info("[SBC] (%s, %s) cert vfy disabled\n", part_name, img_name);
-#endif
 
 end:
 	ret = print_boot_state();
@@ -179,12 +175,10 @@ end:
 int verified_boot_flow(char *img_name, uint32_t img_addr, uint32_t img_sz)
 {
 	int ret = 0;
-#ifdef MTK_SECURITY_SW_SUPPORT
 	uint32_t policy_entry_idx = 0;
 	uint32_t img_auth_required = 0;
 	uint32_t img_vfy_time = 0;
 	int lock_state = 0;
-#endif
 
 	if (g_boot_state == BOOT_STATE_RED)
 		goto end;
@@ -200,7 +194,6 @@ int verified_boot_flow(char *img_name, uint32_t img_addr, uint32_t img_sz)
 
 	/* if MTK_SECURITY_SW_SUPPORT is not defined, boot state is always green */
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	/* please refer to the following website for verified boot flow */
 	/* http://source.android.com/devices/tech/security/verifiedboot/verified-boot.html */
 	ret = sec_query_device_lock(&lock_state);
@@ -248,7 +241,6 @@ int verified_boot_flow(char *img_name, uint32_t img_addr, uint32_t img_sz)
 		g_boot_state = BOOT_STATE_ORANGE;
 	else  /* unknown lock state*/
 		g_boot_state = BOOT_STATE_RED;
-#endif //MTK_SECURITY_SW_SUPPORT
 
 end:
 	ret = print_boot_state();
@@ -409,16 +401,7 @@ exit:
 int mboot_common_load_logo(uint32_t logo_addr, char *filename)
 {
 	int ret;
-#if (CONFIG_COMMANDS & CFG_CMD_FAT)
-	long len;
-#endif
 
-#if (CONFIG_COMMANDS & CFG_CMD_FAT)
-	len = file_fat_read(filename, (uint8_t *)logo_addr, 0);
-
-	if (len > 0)
-		return (int)len;
-#endif
 
 	ret = mboot_common_load_part("logo", "logo", logo_addr);
 

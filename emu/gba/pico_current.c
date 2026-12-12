@@ -32,19 +32,11 @@
 #include "sd_fat.h"                 /* gba_rom_entry, GBA_CONSOLE_* */
 #include "pico_drive.h"             /* the USB drive */
 #include "pico_labels.h"            /* new games' labels after it */
-#if defined(KONKR_KPA)
 #define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
 #include "pico_net_ui.h"            /* and Wi-Fi: the Network tab */
 #include "../../platform/common/pico/pico_bta.h"   /* Bluetooth headphones: the Settings row's word */
-#else
-#define PICO_LINK 0
-#endif
-#if PICO_LINK && !defined(PICO_ADVANCE)
-#define HOME_LINK 1                 /* the home menu's Link and Network tabs and its X shortcuts to them */
-#else
 #define HOME_LINK 0                 /* Pico Advance: the cart shelf and Settings (the menu key) */
-#endif
 #include "fat_ro.h"
 #include "fat_wr.h"
 #include "pico_i18n.h"          /* tr(): the menus' languages */
@@ -53,17 +45,13 @@
 #include "pico_libmem.h"        /* the library's tables: thousands of games */
 #include "rom_archive.h"        /* why a game did not start */
 #include "pico_version.h"       /* the About row */
-#if defined(KONKR_KPA)
 #include "pico_ra.h"            /* RetroAchievements: the cards, the Achievements page's detail */
 #include "pico_cheats.h"        /* the Cheats page */
-#endif
 #include "pico_input.h"         /* the Controls page */
 #include "pico_settings.h"      /* the settings every theme offers */
 #include <kernel/thread.h>       /* thread_sleep: a pack read tried again */
-#if defined(PICO_ADVANCE)
 #include "pa_shelf.h"            /* the cart shelf's layout and motion */
 #include "menu/snes_audio.h"     /* its two cart sounds */
-#endif
 
 extern unsigned int gpt4_get_current_tick(void);
 extern unsigned int *ayaneo_canvas_back(unsigned int *pitch, unsigned int *W, unsigned int *H);
@@ -666,7 +654,6 @@ enum { SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_BIOS, SET_RES
        SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, SET_RESUME_BOOT, SET_RESUME_OPEN,
        SET_LANGUAGE, SET_CLOCK, SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12,
        SET_ABOUT, SET_N };
-#if defined(PICO_ADVANCE)
 enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK, SPAGE_POWER, SPAGE_N };
 /* Pico Advance's own rows: Wi-Fi and RetroAchievements open a page of pico_net_ui, Controls its page
  * of the rumble's strength, rewind, fast forward and turbo, Link its page of the switch and the
@@ -675,39 +662,24 @@ enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
        SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
-#else
-enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_N };
-#endif
 /* the rows are the shared settings' (pico_settings.h), in its order */
 typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BOOT_OS && SET_LANGUAGE == PS_LANGUAGE &&
 				 SET_CLOCK12 == PS_CLOCK12 && SET_ABOUT == PS_ABOUT) ? 1 : -1];
 #define SET_ROWS 12                   /* rows in a settings list, at most, with its end */
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
-#if defined(PICO_ADVANCE)
 	/* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About; the rest
 	 * keep their defaults. No Android row: the boot's key combination stays the way there */
 	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_POWER, SET_ABOUT, -1 },
-#else
-	{ SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_LANGUAGE, SET_CLOCK, SET_BIOS, SET_RESUME,
-	  SET_BOOT_OS, SET_ABOUT, -1 },
-#endif
 	{ SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, -1 },
 	{ SET_RESUME_BOOT, SET_RESUME_OPEN, -1 },
 	{ SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12, -1 },
-#if defined(PICO_ADVANCE)
 	{ SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO, -1 },
 	{ SET_PA_LINK, SET_PA_LOPEN, -1 },
 	{ SET_PA_CARE, SET_PA_SLEEP, -1 },
-#endif
 };
 /* the row of the main list that opens a page, and the page a row opens (or -1) */
-#if defined(PICO_ADVANCE)
 static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link", "Power" };
 static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL, SET_PA_LINKS, SET_PA_POWER };
-#else
-static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time" };
-static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK };
-#endif
 static int page_of_row(int item)
 {
 	int p;
@@ -1668,7 +1640,6 @@ static void library(void)
 	game_list(LIB(s), S.syscount[s], S.lib_sel[s], S.lib_top[s], 0, 0);
 }
 
-#if defined(PICO_ADVANCE)
 /* ---- Pico Advance: the cart shelf (documentation/pico-advance-shelf.md) -------------------------
  * The home: the GBA games as carts on slot's table. Left and Right roll them, A drops the focused
  * one into the slot and the game starts; back from a game the cart comes up out of the slot. The
@@ -2017,10 +1988,6 @@ static int pa_tick(float dt)
 	pa_pump();
 	return -1;
 }
-#else
-#define shelf_on() 0
-#define shelf_shown() 0
-#endif
 
 /* ---- search -------------------------------------------------------------------------------------
  * For libraries of thousands: Y in a library looks through its system, Y on the Games page through
@@ -2216,10 +2183,8 @@ static void ui_clear(void)
 		s_ux0[y] = s_ux1[y] = 0;
 	}
 }
-#if defined(PICO_ADVANCE)
 static void pa_settings_paint(void);
 static int pg_blink(void);
-#endif
 static void ui_compose(void)
 {
 	static const char *hc_games[3] = { "A", "Y", "LR" }, *hl_games[3] = { "Open library", "Search", "Section" };
@@ -2251,44 +2216,12 @@ static void ui_compose(void)
 		else if (S.syscount[S.sys] > 3 * LIB_ROWS) hints(hc_lib3, hl_lib3, 4);
 		else hints(hc_lib, hl_lib, 3);
 	}
-#if defined(PICO_ADVANCE)
 	else if (shelf_on()) {
 		/* the shelf is drawn whole every frame (shelf_draw): the layer holds the note only */
 	} else {	/* Settings, opened by the menu key: the cart label over the shelf */
 		(void)hc_sub; (void)hl_sub;
 		pa_settings_paint();
 	}
-#else
-	else {
-		rail();
-		if (S.tab == TAB_GAMES) home_games(); else if (S.tab == TAB_RESUME) home_resume();
-#if PICO_LINK
-		else if (S.tab == TAB_LINK) home_link();
-		else if (S.tab == TAB_NET) home_net();
-#endif
-		else home_settings();
-		header(S.tab == TAB_SETTINGS ? "Settings" : S.tab == TAB_LINK ? "Link" : S.tab == TAB_NET ? "Network" : "Home");
-#if PICO_LINK
-		if (S.tab == TAB_LINK) {
-			struct lui_view v;
-			lui_view(&v);
-			hints(v.hint_code, v.hint_label, v.nhints);
-		} else if (S.tab == TAB_NET) {
-			struct nui_view v;
-			nui_view(&v);
-			hints(v.hint_code, v.hint_label, v.nhints);
-		} else
-#endif
-		if (S.tab == TAB_GAMES) hints(hc_games, hl_games, 3);
-		else if (S.tab == TAB_RESUME) {
-			if (S.nrec && HOME_LINK) hints(hc_resx, hl_resx, 3);   /* X: play it together, send it */
-			else if (S.nrec) hints(hc_res, hl_res, 2);
-			else hints(hc_res + 1, hl_res + 1, 1);
-		}
-		else if (S.set_page) hints(hc_sub, hl_sub, 2);
-		else hints(hc_set, hl_set, 2);
-	}
-#endif
 	note_draw();
 	g_track = 0;
 }
@@ -2304,9 +2237,7 @@ static void frame_render(void)
 	const uint32_t *ui = (const uint32_t *)CUR_UI_PA;
 	int i, y;
 	g_fb = frame_target();   /* the canvas itself when it is laid out like the frame */
-#if defined(PICO_ADVANCE)
 	if (shelf_shown()) shelf_draw(); else
-#endif
 	backdrop(S.lib || S.search || S.tab != TAB_GAMES);
 	if (!shelf_on() && !S.lib && !S.search && S.tab == TAB_GAMES && S.sys_t < 1) stage_draw();   /* the consoles crossfading */
 	if (S.reveal >= 1 && S.leave <= 0) {
@@ -2379,9 +2310,7 @@ static void backdrop_into(uint32_t *dst, unsigned int pitch)
 {
 	unsigned int y;
 	g_fb = (uint32_t *)CUR_FRAME_PA;
-#if defined(PICO_ADVANCE)
 	if (shelf_on()) shelf_draw(); else   /* the opening and the closing: the cart in the slot */
-#endif
 	backdrop(S.lib || S.search || S.tab != TAB_GAMES);
 	for (y = 0; y < (unsigned)g_H; y++) memcpy(dst + y * pitch, g_fb + y * (unsigned)g_W, (size_t)g_W * 4);
 }
@@ -2579,9 +2508,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	s_uw = (float)W / g_s;
 	s_p = s_uw * .048f > 38 ? s_uw * .048f : 38;
 	art_load();
-#if defined(PICO_ADVANCE)
 	pa_art();
-#endif
 	CUR_MARK(7);
 	colour_set(g_dbg_colour >= 0 ? g_dbg_colour : ayaneo_get_menu_colour());   /* oem showcolour */
 	s_roms = roms; s_nrom = nrom > PICO_GAMES_MAX ? PICO_GAMES_MAX : nrom;
@@ -2614,7 +2541,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		note_show(failed);
 		if (S.nrec && S.rec[0] == start_sel) recent_drop_first();
 	}
-#if defined(PICO_ADVANCE)
 	/* the shelf: on the last game played the first time; back from a game, its cart comes out of
 	 * the slot (the closing lands on it seated); nothing moving otherwise */
 	if (!P.ready) { P.ready = 1; P.goal = 0; P.pos = 0; if (S.nrec) pa_focus(S.rec[0]); }
@@ -2628,7 +2554,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	}
 	P.pos = (float)P.goal;
 	gba_menu_boxart_budget(3);   /* the seated cart's label for the closing (its neighbours are drawn first) */
-#endif
 	CUR_MARK(10);
 	if (S.res_sel >= S.nrec) S.res_sel = 0;
 	S.batt = gba_battery_pct(&S.chg);
@@ -2646,10 +2571,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	lui_set_painter(link_paint);   /* the start of a session, drawn in this theme's look */
 	nui_set_roms(gba_sd_menu_vol(), s_roms, s_nrom);   /* the Network tab: the card, its games */
 #endif
-#if defined(PICO_ADVANCE)
 	s_pa_link = 0; S.pick = 0;   /* the menu opens on the shelf: no Link screen left open behind it */
 	if (lui_open()) lui_close();
-#endif
 
 	if (do_reverse) {	/* back from a game: it crossfades into the backdrop, the menu zooming in */
 		S.dip = 0;
@@ -2694,7 +2617,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 			if (S.tab == TAB_NET && !S.lib && ++net_frame % 6 == 0) dirty = 1;
 		}
 #endif
-#if defined(PICO_ADVANCE)
 		/* a computer on the cable: the card to it, then the card listed again (two counters read
 		 * a frame; nothing else until a computer gives the console an address) */
 		if (shelf_on() && !s_pa_link && !S.pick && pico_drive_want()) {
@@ -2707,19 +2629,16 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		}
 		/* new games' labels after the USB drive (held under a Link screen) */
 		if (pico_labels_tick(gba_sd_menu_vol(), roms, nrom, !s_pa_link)) dirty = 1;
-#endif
 		{	/* the clock in the header turns over: the menu is drawn again */
 			static long long shown_min = -1;
 			long long m = pico_clock_local() / 60;
 			if (m != shown_min) { shown_min = m; dirty = 1; }
 		}
-#if defined(PICO_ADVANCE)
 		if (S.tab == TAB_SETTINGS) {	/* the label's cursor blinks, as the in-game menu's */
 			static int shown_blink = -1;
 			int b = pg_blink();
 			if (b != shown_blink) { shown_blink = b; dirty = 1; }
 		}
-#endif
 
 		memset(&in, 0, sizeof in);
 		gba_menu_read_input(&in);
@@ -2805,7 +2724,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 #else
 				int link_busy = 0;
 #endif
-#if defined(PICO_ADVANCE)
 				(void)link_busy;
 				int etop = pa_top_edge(), emenu = pa_menu_edge();   /* every frame, whatever the tab */
 				if (S.tab == TAB_GAMES) {
@@ -2846,10 +2764,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					}
 					dirty = 1;	/* what it shows moves on by itself (waiting, the consoles heard) */
 				} else
-#else
-				if (lb && S.tab > 0 && !link_busy) { S.tab--; S.dip = .45f; }
-				if (rb && S.tab < NTABS - 1 && !link_busy) { S.tab++; S.dip = .45f; }
-#endif
 				if (S.tab == TAB_GAMES) {
 					int to = S.sys;
 					if (lf && S.sys > 0) to = S.sys - 1;
@@ -2942,7 +2856,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						S.dip = .45f;
 					}
 					if (it == SET_BOOT_OS && ea) pico_set_change(it, 0, 1);   /* never returns */
-#if defined(PICO_ADVANCE)
 					if ((it == SET_PA_WIFI || it == SET_PA_BTA || it == SET_PA_RA) && (ea || rt)) {	/* as a page row: A or Right */
 						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : it == SET_PA_BTA ? NUI_BTA : NUI_RA);
 						s_pa_net = 1; S.dip = .45f;
@@ -2976,11 +2889,9 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 							s_pa_link = 1; S.dip = .45f;
 						}
 					}
-#endif
 				}
 			}
 		}
-#if defined(PICO_ADVANCE)
 		{	/* the shelf rolls, a cart goes in or comes out; in: its game starts */
 			int r = pa_tick(dt);
 			if (r >= 0 && S.pick) {	/* the guest's game for the Link screen: it launches it, armed */
@@ -2991,7 +2902,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 			}
 			if (r >= 0 && rom < 0) rom = r;
 		}
-#endif
 		if (S.sys_t < 1) { S.sys_t += dt / .46f; if (S.sys_t >= 1) { S.sys_t = 1; S.sys_from = S.sys; dirty = 1; } }
 		if (S.dip > 0) { S.dip -= dt / .28f; if (S.dip <= 0) { S.dip = 0; dirty = 1; } }
 		if (S.note_t > 0) { S.note_t -= dt; if (S.note_t <= 0) { S.note_t = 0; dirty = 1; } }
@@ -3008,11 +2918,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		if (S.badge_t > 0) { S.badge_t -= dt; if (S.badge_t <= 0) { S.badge_t = 0; dirty = 1; } }
 		/* a box art read a frame, none while a held key runs fast through a list (the art of the
 		 * games it passes would hold every frame up): it comes as the list slows */
-#if defined(PICO_ADVANCE)
 		gba_menu_boxart_budget(P.rep_dir && P.rep_n > 2 ? 0 : 1);   /* the shelf rolling fast: names */
-#else
-		gba_menu_boxart_budget(K.held[0] > 1.2f || K.held[1] > 1.2f ? 0 : 1);
-#endif
 
 		/* the current drifts (0.9 rad/s, the design's pace) and takes up a system move's push */
 		{
@@ -3088,13 +2994,6 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
  * enough for its sound to stutter); on the pairmini that memory is the opening's, so each game
  * reads it at its first opening. */
 #include "pico_igm.h"
-#if defined(KONKR_KPA) && !defined(PICO_ADVANCE)
-/* the Classic themes have an in-game menu of their own on these consoles: the calls below hand
- * over to it while one is in use (pico_classic_igm.c) */
-#include "pico_classic_igm.h"
-static int s_igm_classic;
-#define CLASSIC_IGM s_igm_classic
-#else
 #define CLASSIC_IGM 0
 #define pico_classic_igm_on() 0
 #define pico_classic_igm_open(c) ((void)(c))
@@ -3107,25 +3006,14 @@ static int s_igm_classic;
 #define pico_classic_ra_asc(f, sc) 0
 #define pico_classic_ra_text_w(f, sc, s) ((void)(s), 0)
 #define pico_classic_ra_text(f, sc, x, y, s, rgb, a) ((void)(s))
-#endif
-#if defined(PICO_ADVANCE)
 /* the render profiler's counters (oem diag), defined in snes_menu.c, which Pico Advance does not build */
 unsigned g_perf[8];
 unsigned g_perf_xf[2];
-#endif
-#if defined(KONKR_KPA)
 #define IGM_PACK_PA  0x54258000u      /* between the opening's snapshot and its menu layer copy */
 #define IGM_PACK_MAX 0x000A8000u      /* 0.6 MB at 960 x 640 */
 #define IGM_BG_PA    0x54300000u      /* the panel's background, drawn at each opening */
 #define IGM_BG_MAX   0x00140000u      /* up to the live layer's second buffer (0x54440000) */
 #define IGM_KEEP     1
-#else
-#define IGM_PACK_PA  0x54000000u
-#define IGM_PACK_MAX 0x00180000u      /* 1 MB at 1280 x 960 */
-#define IGM_BG_PA    0x54180000u
-#define IGM_BG_MAX   0x00280000u      /* up to the live layer's second buffer (0x54400000) */
-#define IGM_KEEP     0
-#endif
 #define IGM_ROWS 96                   /* rows in a page, at most (a core's own options: armNES has 91) */
 #define IGM_FIG  32                   /* rows whose figures are cached (battery, refresh): the usual
                                        * pages only; 96 bytes each in the static data, where the KPA's
@@ -3202,7 +3090,6 @@ static struct {
 	int fig_page;
 } G;
 static int s_igm_pause;		/* the menu up is Auto sleep's pause (pico_igm_open_pause): "Paused", B plays on */
-#if defined(PICO_ADVANCE)
 /* a top page line is one of the core's picture rows (igm_row's pic) */
 static int igm_line_pic(const igm_line *l)
 {
@@ -3212,7 +3099,6 @@ static int igm_line_pic(const igm_line *l)
 		if (G.c->rows[i].page == IGM_TOP && G.c->rows[i].item == l->item) return G.c->rows[i].pic;
 	return 0;
 }
-#endif
 
 /* a hash of each row of the last picture: only the rows that came out different are handed on */
 static uint32_t s_igm_rowh[1024];
@@ -3283,16 +3169,8 @@ int pico_igm_on(void)
 {
 	unsigned int W, H;
 	if (gba_menu_theme() != snes_hash("current")) {
-#if defined(KONKR_KPA) && !defined(PICO_ADVANCE)
-		s_igm_classic = pico_classic_igm_on();
-		return s_igm_classic;
-#else
 		return 0;
-#endif
 	}
-#if defined(KONKR_KPA) && !defined(PICO_ADVANCE)
-	s_igm_classic = 0;
-#endif
 	if (!igm_valid() && (G.failed || igm_read() != 0)) return 0;
 	ayaneo_canvas_dims(&W, &H);
 	pico_lang_load(W, H);   /* a game started straight from power on: the menu never read it */
@@ -3350,28 +3228,6 @@ static int igm_lines(int page, igm_line *out)
 		return n;
 	}
 	if (page == IGM_TOP) { out[0].kind = IGM_ACTION; out[0].item = -1; out[0].icon = IC_PLAY; out[0].label = tr("Resume"); n = 1; }
-#if !defined(PICO_ADVANCE)   /* Pico Advance: the top page is Resume and the core's own rows only */
-	if (page == IGM_TOP && igm_ra_on()) {	/* RetroAchievements: the game's set, under Resume */
-		out[n].kind = IGM_LINK; out[n].item = IGM_ACH; out[n].icon = k_igm_page_ic[IGM_ACH];
-		out[n].label = k_igm_page[IGM_ACH];
-		n++;
-	}
-	if (page == IGM_TOP && pico_cheats_page()) {	/* the game's cheats, under it */
-		out[n].kind = IGM_LINK; out[n].item = IGM_CHT; out[n].icon = k_igm_page_ic[IGM_CHT];
-		out[n].label = tr(k_igm_page[IGM_CHT]);
-		n++;
-	}
-	if (page == IGM_TOP && pico_input_page()) {	/* the buttons, under them */
-		out[n].kind = IGM_LINK; out[n].item = IGM_CTL; out[n].icon = k_igm_page_ic[IGM_CTL];
-		out[n].label = tr(k_igm_page[IGM_CTL]);
-		n++;
-	}
-	if (page == IGM_TOP && lui_game_page()) {	/* a link cable game: playing together from here */
-		out[n].kind = IGM_LINK; out[n].item = IGM_NET; out[n].icon = k_igm_page_ic[IGM_NET];
-		out[n].label = tr(k_igm_page[IGM_NET]);
-		n++;
-	}
-#endif
 	for (i = 0; i < c->nrows && n < IGM_ROWS; i++) {
 		const struct igm_row *r = &c->rows[i];
 		igm_line *l = &out[n];
@@ -3402,11 +3258,6 @@ static unsigned s_dt_tick;
 static int igm_detail_w(int ext, int W);
 static void igm_detail_paint(void);
 static int igm_detail_keys(int up, int dn, int a, int b);
-#if !defined(KONKR_KPA)
-static int igm_detail_w(int ext, int W) { (void)W; return ext; }
-static void igm_detail_paint(void) {}
-static int igm_detail_keys(int up, int dn, int a, int b) { (void)up; (void)dn; (void)a; (void)b; return 0; }
-#endif
 static igm_line s_igm_ln[IGM_ROWS];   /* the page being drawn (igm_rows), for the figure cache */
 /* what a row shows on its right, or 0 */
 static const char *igm_value(int page, const igm_line *l, char *buf)
@@ -3586,14 +3437,12 @@ int pico_igm_frame(unsigned int keys)
 			G.sel[G.page] = (G.sel[G.page] + 1) % n;
 	}
 	sel = G.sel[G.page];
-#if defined(PICO_ADVANCE)
 	if (!G.closing) {	/* on a picture row the label folds away in a quarter second, back off it (closing: as it is) */
 		int pic = G.page == IGM_TOP && !s_igm_pause && n && igm_line_pic(&ln[sel]);
 		if (G.fold < 0) G.fold = (float)pic;	/* the opening */
 		G.fold += pic ? dt / .24f : -dt / .24f;
 		G.fold = G.fold < 0 ? 0 : G.fold > 1 ? 1 : G.fold;
 	}
-#endif
 	{	/* the list follows the focus; the wash glides to it (both settle in about a tenth of a second) */
 		/* the list's goal is a whole row: taken from where it is now rounded, so a press while it
 		 * still glides cannot leave it stopped between rows (with the focus out of sight) */
@@ -3654,10 +3503,8 @@ int pico_igm_frame(unsigned int keys)
 		const struct igm_core *c = G.c;
 		int dir = lt ? -1 : rt ? 1 : 0;
 		if (G.page == IGM_ACH) {	/* the settings' switches flip; an achievement opens its detail */
-#if defined(KONKR_KPA)
 			struct pico_ra_detail dd;
 			if (a && pico_ra_detail(l->item, &dd) == 0) { s_dt_on = 1; s_dt_row = l->item; s_dt_tick = gpt4_get_current_tick(); G.dirty = 1; return -1; }
-#endif
 			if ((dir || a) && pico_ra_row_change && pico_ra_row_change(l->item)) {
 				G.nudge_row = sel; G.nudge_dir = dir ? dir : 1; G.nudge_t = 0; G.dirty = 1;
 			}
@@ -4012,7 +3859,6 @@ static int igm_paint(unsigned int *buf, unsigned int pitch, unsigned int W, unsi
 	box[1] = y0; box[3] = y1;
 	return 1;
 }
-#if defined(PICO_ADVANCE)
 /* ---- Pico Advance's in-game menu: a cart label over the game, in the GBA's own look ----
  * Look A of the in-game menu mock-ups. Drawn on the GBA's
  * 240 x 160 grid, each of its pixels a block of the screen's (4 x 4 at 960 x 640), with a 5 x 7 pixel
@@ -4626,15 +4472,12 @@ void pico_current_no_games(void)
 		drive_frame(&a, &b);
 	}
 }
-#endif
 static int igm_paint_all(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H, int *box)
 {
 	unsigned int now = gpt4_get_current_tick();
 	float e = igm_ease(G.show);
-#if defined(PICO_ADVANCE)
 	(void)pitch; (void)now; (void)e;
 	return pa_igm_paint(buf, W, H, box);
-#endif
 	int op = e > 0 ? 256 : 0, ext = G.pw + G.sh, y, still;
 	still = G.show >= 1 && !G.closing && G.page_t >= 1 && G.nudge_t >= 1 && G.toast_t > 2.2f &&
 		G.show_time > .7f;
@@ -4818,10 +4661,8 @@ static int link_paint(const struct lui_progress *p)
 	int cancel = 0;
 	char t[160], a[24], b[24];
 	float x = s_p, top = 720 * .34f;
-#if defined(PICO_ADVANCE)
 	(void)pitch; (void)W; (void)H; (void)y; (void)fb; (void)prev_b; (void)cancel; (void)t; (void)a; (void)b; (void)x; (void)top; (void)in;
 	return pa_link_progress(p);	/* the cart label */
-#endif
 	memset(&in, 0, sizeof in);
 	gba_menu_read_input(&in);
 	if (in.b && !prev_b) cancel = 1;	/* B pressed now (not still held from before) */
@@ -4927,7 +4768,6 @@ static void igm_start_paint(int op)
 }
 #endif
 
-#if defined(KONKR_KPA)
 /* ---- RetroAchievements' cards over the game, in the theme's own look -------------------------------
  * While the in-game menu is shut, a card (an unlock, mastery, the game's start, a note) goes on the
  * menu's live layer, drawn by the theme in use: here the Current theme's dark rounded panel, its
@@ -5500,7 +5340,6 @@ static int igm_detail_keys(int up, int dn, int a, int b)
 	}
 	return 1;		/* (the panel holds the keys while open) */
 }
-#if defined(PICO_ADVANCE)
 /* ---- Pico Advance's cards: small cart labels on the GBA's grid (pg_*), the menu's look ----------
  * No ticker: a long title is cut (".."), so a card is drawn once per change and only fades after. */
 #define PA_GOLD  0xC8962Cu
@@ -5695,12 +5534,6 @@ static void pa_card_grid(void) { s_pg_s = PA_CARD_S; s_pg_ox = s_pg_oy = 0; }
 #define CARD_PILL           pa_pill
 #define CARD_TRACKER        pa_tracker
 #define CARD_CHALLENGE      pa_challenge
-#else
-#define CARD_CARD(c, r, t)  ra_card(c, r, t)
-#define CARD_PILL           ra_pill
-#define CARD_TRACKER        ra_tracker
-#define CARD_CHALLENGE      ra_challenge
-#endif
 
 static int s_cd_have;				/* a card is in hand (else only the trackers) */
 /* What the card's picture is made of (not its fade): drawn again when that changes */
@@ -5777,9 +5610,7 @@ static int card_paint(unsigned int *buf, unsigned int pitch, unsigned int W, uns
 	}
 	s_sig = sig; s_a = a;
 	if (s_rf_classic) pico_classic_ra_target(buf, pitch, W, H);
-#if defined(PICO_ADVANCE)
 	pa_card_grid();
-#endif
 	if (s_cd_fresh) {	/* the whole picture: the layer shows every column (the challenge badges at the left,
 				 * the cards at the right), and the menu's drawer may have been drawn there */
 		for (k = 0; k < (int)H; k++) memset(buf + k * pitch, 0, (size_t)W * 4);
@@ -5876,11 +5707,9 @@ int pico_igm_card_wanted(void)
 		return 0;
 	return pico_igm_on();
 }
-#endif
 
 void pico_igm_overlay(int open)
 {
-#if defined(KONKR_KPA)
 	if (open && s_cd_up) {		/* the menu comes over a card: the layer down first, then the menu's */
 		s_cd_up = 0;
 		g_ra_card_on_layer = 0;
@@ -5888,7 +5717,6 @@ void pico_igm_overlay(int open)
 		return;
 	}
 	if (card_frame(open)) return;
-#endif
 	if (open) s_layer_menu = 1;
 	else if (s_layer_menu && !ayaneo_overlay_live_up()) s_layer_menu = 0;	/* (down on its own: nothing to hand over) */
 	if (CLASSIC_IGM) { pico_classic_igm_overlay(open); return; }

@@ -7,7 +7,6 @@
 #include <kernel/timer.h>
 #include <kernel/thread.h>
 
-#ifdef KONKR_KPA
 
 /* Rotary volume wheel: dtbo volume-encoder, gpios = <&pio 15 ACTIVE_LOW>, <&pio 6 ACTIVE_LOW>,
  * rotary-encoder,encoding = "gray", steps = 24, half-period, relative-axis. */
@@ -128,35 +127,6 @@ void ayaneo_volume_inject(int steps)
 	exit_critical_section();
 }
 
-#else	/* AYANEO Pocket Air Mini: MTK keypad volume rocker */
-
-void ayaneo_volume_sample(void) { }
-
-void ayaneo_volume_input_init(void)
-{
-}
-
-int ayaneo_volume_dir(void)
-{
-	static int vu_prev, vd_prev;
-	/* a key the player gave a job on the Controls page (emu/gba/pico_input.c) is that job's alone */
-	extern int pico_input_key_taken(int code) __attribute__((weak));
-	int vu = mtk_detect_key(0x11);	/* VOL_UP */
-	int vd = mtk_detect_key(0x00);	/* VOL_DOWN */
-	int dir = 0;
-	if (pico_input_key_taken && pico_input_key_taken(0x11)) vu = 0;
-	if (pico_input_key_taken && pico_input_key_taken(0x00)) vd = 0;
-
-	if (vu && !vu_prev) dir = +1;
-	else if (vd && !vd_prev) dir = -1;
-	vu_prev = vu;
-	vd_prev = vd;
-	return dir;
-}
-
-void ayaneo_volume_inject(int steps) { (void)steps; }   /* the rocker has no queue to fill */
-
-#endif
 
 /* Give the rest of the system the CPU while a core waits for its next frame. LK schedules
  * strictly by priority, so while the emulator spins at HIGH_PRIORITY the helper threads

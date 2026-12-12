@@ -48,26 +48,17 @@
 #include <arch/ops.h>
 #include <libfdt.h>
 
-#ifdef MTK_AB_OTA_UPDATER
 #include <mt_boot.h>
-#endif
 
 #define SPM_MEM_SIZE   0x00010000  // 64K
 #define SPM_MEM_ALIGN  0x00010000  // 64K (minimal size for EMI MPU)
 #define SPM_MEM_LIMIT  0x78000000
 extern BOOT_ARGUMENT *g_boot_arg;
 static uint64_t spmfw_base_addr = 0;
-#ifdef MTK_SMC_ID_MGMT
 #include "mtk_secure_api.h"
-#else
-#define MTK_SIP_KERNEL_SPM_ARGS 0x8200022A
-extern unsigned long mt_secure_call(unsigned long, unsigned long, unsigned long, unsigned long);
-#endif
 #define SPM_ARGS_SPMFW_INIT 1
 extern int mboot_common_load_part(char *part_name, char *img_name, unsigned long addr);
 
-#ifdef SPM_FW_USE_PARTITION
-#ifdef DEVICE_TREE_SUPPORT
 #define PCM_FIRMWARE_VERSION_SIZE 128
 int platform_fdt_spm(void *fdt)
 {
@@ -101,11 +92,7 @@ int platform_fdt_spm(void *fdt)
 
 		offset += 2 + (firmware_size * 4);
 
-#ifdef SPM_FW_USE_MD32
 		offset += sizeof(struct pcm_desc) - offsetof(struct pcm_desc, pmem_words);
-#else
-		offset += sizeof(struct pcm_desc) - offsetof(struct pcm_desc, size);
-#endif
 
 		snprintf(version, PCM_FIRMWARE_VERSION_SIZE - 1,
 				"%s", ptr + offset);
@@ -120,7 +107,6 @@ int platform_fdt_spm(void *fdt)
 	}
 	return 0; /* return 0, if success */
 }
-#endif
 void get_spmfw_version(char *part_name, char *img_name, char *buf, int *wp)
 {
 	long len;
@@ -196,11 +182,7 @@ void get_spmfw_version(char *part_name, char *img_name, char *buf, int *wp)
 		offset += (sizeof(*header) + header->size);
 
 		size = DRV_Reg16(ptr + offset_ver % blksz + sizeof(*header)) * SPM_FW_UNIT;
-#ifdef SPM_FW_USE_MD32
 		arg_size = sizeof(struct pcm_desc) - offsetof(struct pcm_desc, pmem_words);
-#else
-		arg_size = sizeof(struct pcm_desc) - offsetof(struct pcm_desc, size);
-#endif
 		offset_ver += (sizeof(*header) + 2 + size + arg_size);
 
 		if (offset_ver + blksz * 2 > part_size) {
@@ -230,17 +212,13 @@ err:
 int load_spm(void)
 {
 	int ret, fw_size;
-#ifdef MTK_SECURITY_SW_SUPPORT
 	unsigned int img_auth_required = 0;
 	unsigned int policy_entry_idx = 0;
 	unsigned int img_vfy_time = 0;
 	u32 sec_ret = 0;
-#endif
 	char part_name[16] = "spmfw";
 
-#ifdef MTK_AB_OTA_UPDATER
 	get_AB_OTA_name((char *)&part_name, sizeof(part_name));
-#endif /* MTK_AB_OTA_UPDATER */
 
 	spmfw_base_addr = mblock_reserve_ext(&g_boot_arg->mblock_info, SPM_MEM_SIZE, SPM_MEM_ALIGN, SPM_MEM_LIMIT, 0, "SPM-reserved");
 
@@ -249,7 +227,6 @@ int load_spm(void)
 	if (spmfw_base_addr == 0)
 		goto error;
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	img_vfy_time = get_timer(0);
 	policy_entry_idx = get_policy_entry_idx("spmfw");
 	img_auth_required = get_vfy_policy(policy_entry_idx);
@@ -271,7 +248,6 @@ int load_spm(void)
 		}
 #endif
 	}
-#endif
 
 	ret = mboot_common_load_part(part_name, "spmfw", spmfw_base_addr);
 	if (ret < 0) {
@@ -284,7 +260,6 @@ int load_spm(void)
 	/* Sync cache to make sure all data flush to DRAM */
 	arch_sync_cache_range((addr_t)spmfw_base_addr, SPM_MEM_SIZE);
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	if (img_auth_required) {
 		mtk_wdt_restart();
 		img_vfy_time = get_timer(0);
@@ -296,14 +271,9 @@ int load_spm(void)
 		dprintf(INFO, "[SBC] img vfy(%d ms)\n", (unsigned int)get_timer(img_vfy_time));
 	} else
 		dprintf(CRITICAL, "[SBC] img vfy disabled\n");
-#endif
 
 	dprintf(INFO, "[spmfw] before smc call\n");
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_KERNEL_SPM_ARGS, SPM_ARGS_SPMFW_INIT, spmfw_base_addr, SPM_MEM_SIZE, 0);
-#else
-	mt_secure_call(MTK_SIP_KERNEL_SPM_ARGS, SPM_ARGS_SPMFW_INIT, spmfw_base_addr, SPM_MEM_SIZE);
-#endif
 	dprintf(INFO, "[spmfw] after smc call\n");
 
 	return 0;
@@ -312,5 +282,4 @@ error:
 	return -1;
 }
 
-#endif /* SPM_FW_USE_PARTITION */
 

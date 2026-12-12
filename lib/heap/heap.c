@@ -44,13 +44,6 @@
 
 #define HEAP_MAGIC 'HEAP'
 
-#if WITH_STATIC_HEAP
-
-#if !defined(HEAP_START) || !defined(HEAP_LEN)
-#error WITH_STATIC_HEAP set but no HEAP_START or HEAP_LEN defined
-#endif
-
-#else
 // end of the binary
 extern int _end;
 
@@ -59,7 +52,6 @@ extern int _heap_end;
 
 #define HEAP_START ((unsigned long)&_end)
 #define HEAP_LEN ((size_t)_heap_end - (size_t)&_end)
-#endif
 
 struct free_heap_chunk {
 	struct list_node node;
@@ -428,10 +420,8 @@ void heap_init(void)
 
 	// create an initial free chunk
 	heap_insert_free_chunk(heap_create_free_chunk(theheap.base, theheap.len));
-#ifdef MTK_3LEVEL_PAGETABLE
 	extern ld_tt_l2_info_t ld_tt_l2_info;
 	ld_tt_l2_info.heap_init_done = 1;
-#endif
 
 	// dump heap info
 //	heap_dump();
@@ -441,33 +431,5 @@ void heap_init(void)
 }
 
 #if DEBUGLEVEL > 1
-#if WITH_LIB_CONSOLE
-
-#include <lib/console.h>
-
-static int cmd_heap(int argc, const cmd_args *argv);
-
-STATIC_COMMAND_START
-STATIC_COMMAND("heap", "heap debug commands", &cmd_heap)
-STATIC_COMMAND_END(heap);
-
-static int cmd_heap(int argc, const cmd_args *argv)
-{
-	if (argc < 2) {
-		printf("not enough arguments\n");
-		return -1;
-	}
-
-	if (strcmp(argv[1].str, "info") == 0) {
-		heap_dump();
-	} else {
-		printf("unrecognized command\n");
-		return -1;
-	}
-
-	return 0;
-}
-
-#endif
 #endif
 

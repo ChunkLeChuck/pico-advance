@@ -41,10 +41,6 @@
 #include <libfdt.h>
 #include <arch/arm/mmu.h>
 
-#ifdef MBLOCK_LIB_SUPPORT
-#ifdef NEW_MEMORY_RESERVED_MODEL
-#error NEW_MEMORY_RESERVED_MODEL is deprecated , you should not define it and still enable MBLOCK_LIB_SUPPORT Plz choose either
-#endif
 
 /*please acquire mblock_lock before traverse the list*/
 #define for_each_mblock_reserved(Mmblock_info, pp_reserve) \
@@ -360,7 +356,6 @@ u64 mblock_reserve_ext(mblock_info_t *mblock_info, u64 reserved_size, u64 align,
 	dprintf(SPEW, "mblock_reserve: %llx - %llx from mblock %d\n",
 		reserved_addr, reserved_addr + reserved_size,
 		target);
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		u64 m_start = (u64)reserved_addr;
 		u32 m_size = (u32)reserved_size;
@@ -370,7 +365,6 @@ u64 mblock_reserve_ext(mblock_info_t *mblock_info, u64 reserved_size, u64 align,
 						 MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, ROUNDUP(m_size, PAGE_SIZE));
 		}
 	}
-#endif
 
 	/* print debug info */
 	for (i = 0; i < mblock_info->mblock_num; i++) {
@@ -1361,4 +1355,3 @@ int mblock_query_reserved_count(mblock_info_t *mblock_info, const char *name)
     return i;
 }
 
-#endif

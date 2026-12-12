@@ -40,19 +40,8 @@
 #include <platform/errno.h>
 //#include <platform/partition.h>
 
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <partition.h>
-#else
-#include <mt_partition.h>
-#endif
 
-#if !defined(MTK_EMMC_SUPPORT) && !defined(MTK_UFS_SUPPORT)
-#include "nand_device_list.h"
-
-#ifndef MTK_COMBO_NAND_SUPPORT
-extern flashdev_info devinfo;
-#endif
-#endif
 
 extern int mboot_recovery_load_misc(unsigned char *misc_addr, unsigned int size);
 
@@ -103,15 +92,7 @@ BOOL recovery_set_fastboot_cmd(void)
 {
 	struct misc_message misc_msg;
 	struct misc_message *pmisc_msg = &misc_msg;
-#if !defined(MTK_EMMC_SUPPORT) && !defined(MTK_UFS_SUPPORT)
-#ifndef MTK_COMBO_NAND_SUPPORT
-	const unsigned int size = (devinfo.pagesize) * MISC_PAGES;
-#else
-	const unsigned int size = mtk_nand_page_size() * MISC_PAGES;
-#endif
-#else
 	const unsigned int size = 2048 * MISC_PAGES;
-#endif
 	unsigned char *pdata;
 	int ret;
 
@@ -123,15 +104,7 @@ BOOL recovery_set_fastboot_cmd(void)
 	memset(misc_msg.command, '\0', strlen("boot-fastboot") + 1);
 	strncpy(misc_msg.command, "boot-fastboot", strlen("boot-fastboot"));
 
-#if !defined(MTK_EMMC_SUPPORT) && !defined(MTK_UFS_SUPPORT) // eMMC did not need 2048 byte offset
-#ifndef MTK_COMBO_NAND_SUPPORT
-	memcpy(&pdata[(devinfo.pagesize) * MISC_COMMAND_PAGE], pmisc_msg, sizeof(misc_msg));
-#else
-	memcpy(&pdata[(mtk_nand_page_size()) * MISC_COMMAND_PAGE], pmisc_msg, sizeof(misc_msg));
-#endif
-#else
 	memcpy(pdata, pmisc_msg, sizeof(misc_msg));
-#endif
 
 	ret = mboot_recovery_set_misc(pdata, size);
 	if (ret < 0) {
@@ -147,15 +120,7 @@ BOOL recovery_check_command_trigger(void)
 {
 	struct misc_message misc_msg;
 	struct misc_message *pmisc_msg = &misc_msg;
-#if !defined(MTK_EMMC_SUPPORT) && !defined(MTK_UFS_SUPPORT)
-#ifndef MTK_COMBO_NAND_SUPPORT
-	const unsigned int size = (devinfo.pagesize) * MISC_PAGES;
-#else
-    const unsigned int size = mtk_nand_page_size() * MISC_PAGES;
-#endif
-#else
 	const unsigned int size = 2048 * MISC_PAGES;
-#endif
 	unsigned char *pdata;
 	int ret;
 
@@ -177,15 +142,7 @@ BOOL recovery_check_command_trigger(void)
 	dprintf(INFO, "\n");
 #endif
 
-#if !defined(MTK_EMMC_SUPPORT) && !defined(MTK_UFS_SUPPORT) // eMMC did not need 2048 byte offset
-#ifndef MTK_COMBO_NAND_SUPPORT
-	memcpy(pmisc_msg, &pdata[(devinfo.pagesize) * MISC_COMMAND_PAGE], sizeof(misc_msg));
-#else
-    memcpy(pmisc_msg, &pdata[(mtk_nand_page_size()) * MISC_COMMAND_PAGE], sizeof(misc_msg));
-#endif
-#else
 	memcpy(pmisc_msg, pdata, sizeof(misc_msg));
-#endif
 
 #ifdef LOG_VERBOSE
 	dprintf(INFO, "Boot command: %.*s\n", sizeof(misc_msg.command), misc_msg.command);

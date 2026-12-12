@@ -39,11 +39,7 @@
 
 
 /* TODO: Replace with dts */
-#if defined(CUST_BATTERY_LOWVOL_THRESOLD)
-#define BATTERY_LOWVOL_THRESOLD CUST_BATTERY_LOWVOL_THRESOLD
-#else
 #define BATTERY_LOWVOL_THRESOLD             3450
-#endif
 
 
 #define UNIT_TRANS_10 10

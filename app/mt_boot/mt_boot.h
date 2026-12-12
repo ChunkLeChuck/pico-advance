@@ -38,7 +38,6 @@
 
 #define DTB_MAX_SIZE    (512*1024)
 
-#ifndef DUMMY_MEMORY_LAYOUT
 
 #if DTB_MAX_SIZE > LK_DT_MAX_SIZE
 #error DTB_MAX_SIZE > LK_DT_MAX_SIZE
@@ -56,14 +55,11 @@
 #error check SCRATCH_ADDR or SCRATCH_SIZE
 #endif
 
-#endif
 #define EXTRACT_UBYTE(x, n)     ((uint32_t)((uint8_t *)&x)[n])
 
 void Debug_log_EMI_MPU(void) __attribute__((weak));
 
-#ifdef MTK_AB_OTA_UPDATER
 void get_AB_OTA_name(char *part_name, int size);
-#endif /* MTK_AB_OTA_UPDATER */
 
 bool get_atm_enable_status(void);
 bool cmdline_append(const char *append_string);

@@ -37,22 +37,7 @@
 #define SSUSB_USB3_SYS_CSR_BASE         (USB3_BASE + 0x2400)
 #define SSUSB_USB2_CSR_BASE         	(USB3_BASE + 0x3400)
 
-#if defined(USB3_PHY_SIFV1)
-#define SSUSB_SIFSLV_IPPC_BASE			(USB3_SIF_BASE + 0x0700)
 
-/* APB Module ssusb_top_sif - USB3_SIF_BASE */
-#define SSUSB_SIFSLV_SPLLC_BASE			(USB3_SIF2_BASE + 0x000)
-#define SSUSB_SIFSLV_U2PHY_COM_BASE		(USB3_SIF2_BASE + 0x800)
-#define SSUSB_SIFSLV_U3PHYD_BASE		(USB3_SIF2_BASE + 0x900)
-
-/* APB Module ssusb_top_sif2 - USB3_SIF2_BASE */
-#define SSUSB_SIFSLV_U2PHY_COM_SIV_B_BASE	(USB3_SIF2_BASE + 0x800)
-#define SSUSB_USB30_PHYA_SIV_B2_BASE		(USB3_SIF2_BASE + 0xA00)
-#define SSUSB_USB30_PHYA_SIV_B_BASE		(USB3_SIF2_BASE + 0xB00)
-#define SSUSB_SIFSLV_U3PHYA_DA_BASE		(USB3_SIF2_BASE + 0xC00)
-#endif
-
-#if defined(USB3_PHY_SIFV2)
 #define SSUSB_SIFSLV_IPPC_BASE			(USB3_BASE + 0x3E00)
 
 /* APB Module ssusb_top_sif - USB3_SIF_BASE */
@@ -63,7 +48,6 @@
 #define SSUSB_USB30_PHYA_SIV_B2_BASE		(USB3_SIF_BASE + 0xA00)
 #define SSUSB_USB30_PHYA_SIV_B_BASE		(USB3_SIF_BASE + 0xB00)
 #define SSUSB_SIFSLV_U3PHYA_DA_BASE		(USB3_SIF_BASE + 0xC00)
-#endif
 
 /* USB3 support */
 /* please define in platform/rules.mk or in target settings */
@@ -651,19 +635,10 @@ void explain_csr0(u32 csr0);
 #define setbits(addr, mask) writel(readl(addr) | mask, addr)
 #define clrbits(addr, mask) writel(readl(addr) &~mask, addr)
 
-#if defined(DBG_USB_EP0CSR)
-#define ep0csr_setbits(mask) \
-    u32 _temp = readl(U3D_EP0CSR); \
-    explain_csr0(_temp); \
-    writel((_temp & EP0_W1C_BITS) | (mask), U3D_EP0CSR); \
-    explain_csr0(readl(U3D_EP0CSR));
-
-#else
 #define ep0csr_setbits(mask) \
     u32 _temp = readl(U3D_EP0CSR); \
     writel((_temp & EP0_W1C_BITS) | (mask), U3D_EP0CSR);
 
-#endif /* if defined(DBG_USB_EP0CSR) */
 #define USB_RESET_AFTER_SUSPEND 1
 
 #ifdef SUPPORT_U3

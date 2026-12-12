@@ -31,7 +31,6 @@
 #include "pico_artimport.h"         /* pico_artimport_run */
 #include "rom_archive.h"            /* why a game did not start */
 #include "pico_i18n.h"              /* the menus' languages */
-#if defined(KONKR_KPA)
 #define PICO_LINK 1                 /* the consoles with Bluetooth: X opens Link (pico_link_ui.h) */
 #include "pico_link_ui.h"
 #include "pico_classic_igm.h"       /* the in-game menu in this theme's look */
@@ -40,10 +39,6 @@
 #include "pico_state_shot.h"         /* the states' pictures and times, for the Suspend Point List */
 #include "pico_clock.h"             /* when a state was made, in local time */
 #include "pico_input.h"             /* Pico Advance: LC and RC, the brightness on the shelf */
-#else
-#define PICO_LINK 0
-#define link_busy_now() 0
-#endif
 #include <arch/arm/mmu.h>           /* arch_mmu_map: the box art slots (SNES_BOXART_PA) */
 #include <kernel/thread.h>          /* thread_sleep */
 #include <kernel/mutex.h>           /* the box art loader is shared with the listing thread */
@@ -190,18 +185,11 @@ extern int  mt_get_gpio_in(unsigned pin);
 #define K_RIGHT 80
 #define K_UP 89
 #define K_DOWN 79
-#if defined(KONKR_KPA)
 /* Konkr: the device tree labels match the shell (see gba_driver.c) */
 #define K_A 82
 #define K_B 83
 #define K_START 90
 #define K_SELECT 91
-#else
-#define K_A 83
-#define K_B 82
-#define K_START 91
-#define K_SELECT 90
-#endif
 #define K_LB 92    /* GBA L shoulder = page jump back */
 #define K_RB 81    /* GBA R shoulder = page jump forward */
 #define K_X  84    /* the cap the user reads as X: Link for the game in focus, as in the Current theme */
@@ -291,7 +279,6 @@ static void menu_av_poll(void)
 	int sel = PRESSED(K_SELECT);
 	int dir = ayaneo_volume_dir();
 
-#if defined(PICO_ADVANCE)
 	{	/* LC and RC (pico_input.c's hotkeys) step the brightness as in a game: after three frames
 		 * held, again after ~0.4 s, then every 5 frames */
 		static int held;
@@ -299,7 +286,6 @@ static void menu_av_poll(void)
 		held = b ? held + 1 : 0;
 		if (!dir && b && (held == 3 || (held >= 27 && (held - 27) % 5 == 0))) { dir = b; sel = 1; }
 	}
-#endif
 	if (dir) {
 		if (sel) {
 			s_av_kind = 2;
@@ -366,16 +352,11 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
  *   fct     0x55E00000 .. 0x55E70800  (after game-full)
  * Boxart tiles are on the SD card, never in lk_a.
  */
-#if defined(KONKR_KPA)
 /* Konkr: the virtual 1280x853 menu canvas + rotated-frame scratch take 0x54800000..0x54C2A400
  * (mt_disp_drv.c), so the card tile cache moves up and shrinks to stay below the reveal buffer:
  * 8 * 320*360*4 = 3.5MB, 0x54C40000..0x54FC4000. */
 #define SNES_CTILE2_PA   0x54C40000u
 #define SNES_CTILE2_CAP  8
-#else
-#define SNES_CTILE2_PA   0x54A80000u /* enlarged card-tile cache (12 * 320*360*4 = 5.4MB) */
-#define SNES_CTILE2_CAP  12
-#endif
 /* Per-ROM box art: 128 slots, a cache over the library (a card can hold thousands of games), each
  * game's art read into one when a menu shows it (gba_menu_boxart). The slots sit
  * right above the emulator scratch, in DRAM the preloader leaves free (0x56000000..0x7D000000, oem
@@ -385,15 +366,10 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
  * minutes of one game and wrote over the tiles. No core touches it, so the tiles survive a game and
  * are not read again on the way back. */
 #define SNES_BOXART_PA   0x56000000u
-#if defined(PICO_ADVANCE)
 /* Pico Advance: a cart's label on the shelf at the KPA's size (352 x 181, pa_shelf.h); the slots
  * still end inside the mapping with 1.3 MB left to stage a file in */
 #define SNES_BOXART_SLOT 0x2F000u    /* bytes per tile slot (>= 352*181*3) */
 #define SNES_BOXART_CAP  100         /* 100 * 0x2F000 = 0x125C000 */
-#else
-#define SNES_BOXART_SLOT 0x25000u    /* bytes per tile slot (>= 224*224*3) */
-#define SNES_BOXART_CAP  126         /* 126 * 0x25000 = 0x123C000 */
-#endif
 #define SNES_BOXART_MAP  0x01400000u /* the mapping: 20 MB, whole 2 MB sections */
 /* The Suspend Point List's four pictures (160 x 120 at most, RGB565 + alpha for the renderer, 57.6 KB
  * each) and the one being read after them: two slots' room past the art, theirs alone (the deflate
@@ -405,17 +381,12 @@ static void menu_av_draw(unsigned int *fb, unsigned int pitch, int W, int H)
  * slots, which nothing else uses, so the art can load while the BIOS intro runs a core */
 #define SNES_BOXART_STAGE     (SNES_POINTS_PA + SNES_POINTS_ROOM)
 #define SNES_BOXART_STAGE_MAX (SNES_BOXART_MAP - SNES_BOXART_CAP * SNES_BOXART_SLOT - SNES_POINTS_ROOM)
-#if defined(KONKR_KPA)
 /* Konkr: the active (blue) card tiles, one per console type (8 x 320*360*4 = 0x384000), sit
  * above the 3:2 warped wallpaper cache (1800 x 640 x 4 at the 0.75 native scale ends at
  * 0x54465000) and below the menu canvas at 0x54800000: 0x54470000..0x547F4000. A held scroll
  * across mixed console types then never re-renders a focused tile (2.7 ms each). */
 #define SNES_FCT_PA      0x54470000u
 #define SNES_FCT_CAP     8
-#else
-#define SNES_FCT_PA      0x55E00000u /* focused (blue) card-body tile (320*360*4 = 450KB) */
-#define SNES_FCT_CAP     1
-#endif
 /* the decompressed blob must stay strictly inside [BLOB_PA, HOME_PA); cap it 2MB
  * short of the 24MB region so it can never overrun the home node pool */
 #define SNES_RAW_MAX   ((SNES_HOME_PA - SNES_BLOB_PA) - 2u * 1024 * 1024)  /* 22MB */
@@ -594,13 +565,7 @@ int gba_launch_state(char *ext)
  * theme, the default; Classic is saved by its own name once picked. */
 unsigned int gba_menu_theme(void)
 {
-#if defined(PICO_ADVANCE)
 	return snes_hash("current");   /* one look: its in-game menu is the one-page Pico Advance menu */
-#else
-	extern unsigned int ayaneo_get_menu_theme(void);
-	unsigned int t = ayaneo_get_menu_theme();
-	return t ? t : snes_hash("current");
-#endif
 }
 static void theme_apply(void)
 {
@@ -800,9 +765,7 @@ void gba_menu_read_input(snes_input *in)
 	if (jd & 0x01u) raw |= DU;
 	if (jd & 0x02u) raw |= DD;
 	deb = ayaneo_menu_debounce(raw, mhist);
-#if defined(PICO_ADVANCE)
 	{ extern int pico_sleep_swallow(void); if (pico_sleep_swallow()) deb = 0; }   /* Auto sleep: the screen off, or the press that woke it */
-#endif
 	in->left = !!(deb & DL); in->right = !!(deb & DR);
 	in->up = !!(deb & DU); in->down = !!(deb & DD);
 	in->a = !!(deb & DA); in->b = !!(deb & DB);
@@ -830,9 +793,7 @@ void gba_menu_read_input(snes_input *in)
 		if (g_dbg_key >= 0 && g_dbg_key < 12) *b[g_dbg_key] = 1;
 		g_dbg_key_hold--;
 	}
-#if defined(PICO_ADVANCE)
 	{ extern int pico_sleep_swallow(void); if (pico_sleep_swallow()) memset(in, 0, sizeof *in); }   /* (an injected key too) */
-#endif
 }
 
 static void reverse_punch_shrink(void);
@@ -1181,10 +1142,8 @@ void gba_menu_present(void)
 	unsigned int *bb = ayaneo_canvas_back(&bp, &bw, &bh);
 	ayaneo_power_bar_draw(bb, bp, bw, bh);   /* power hold: the bar goes into this frame */
 	ayaneo_canvas_present();
-#if defined(KONKR_KPA)
 	{ extern void pico_ra_menu_tick(void); pico_ra_menu_tick(); }   /* RetroAchievements: its server calls, in any theme */
 	{ extern void netsvc_stall_watch(void); netsvc_stall_watch(); }
-#endif
 	g_dbg_present_cnt++;
 	mtk_wdt_restart();
 	{	/* LK runs the highest priority thread that is ready, and the menus draw every refresh
@@ -1203,7 +1162,6 @@ void gba_menu_present(void)
 		 * minutes. Back at once when nobody else is ready. */
 		thread_yield();
 	}
-#if defined(PICO_ADVANCE)
 	extern int pico_sleep_tick(int busy), lui_busy_screen(void);
 	extern int pico_labels_progress(int *done, int *total) __attribute__((weak));
 	int lab_d, lab_t;
@@ -1211,9 +1169,6 @@ void gba_menu_present(void)
 	 * being made) */
 	if (ayaneo_power_hold(0, 0) ||
 	    pico_sleep_tick(lui_busy_screen() || (pico_labels_progress && pico_labels_progress(&lab_d, &lab_t))) == 2) {
-#else
-	if (ayaneo_power_hold(0, 0)) {
-#endif
 		/* Powering off from the menu: the next boot lands on the menu, whatever record a game
 		 * left, and a volume or brightness change still waiting for its deferred write is
 		 * saved too; the write is waited for (the writer thread only runs while we sleep). */
@@ -1281,24 +1236,6 @@ static void reverse_prerender(void)
 	/* Pre-convert the FROZEN game to a full-screen BGRA buffer ONCE, so each shrink
 	 * frame is just memcpy (gba_punch_composite_pre) = ~5ms not ~50ms. FRAME-paced
 	 * over a fixed count so the shrink is a smooth, visible 60fps sequence. */
-#if !defined(PICO_ADVANCE)   /* Pico Advance: GBA games only */
-	if (g_reverse_is_gbc == 3) {
-		/* Genesis: render the frozen frame with the SAME aspect-mode geometry as the live display
-		 * (ayaneo_genesis_punch_prerender honours g_genesis_aspect + g_genesis_aspect_x1000), so the
-		 * reverse shrinks the exact last on-screen frame. */
-		extern void ayaneo_genesis_punch_prerender(const unsigned short *, unsigned, unsigned, unsigned);
-		int gw = g_reverse_gen_w, gh = g_reverse_gen_h;
-		ayaneo_genesis_punch_prerender((const unsigned short *)GBA_GAME_FREEZE_PA,
-					       (unsigned)gw, (unsigned)gh, (unsigned)gw);
-	} else if (g_reverse_is_gbc == 2) {
-		/* SNES: render the frozen frame with the SAME aspect-aware geometry as the live display
-		 * (ayaneo_snes_punch_prerender reads g_snes_aspect_x1000), so the reverse shrinks the exact
-		 * last on-screen frame instead of a centred integer-scaled box. */
-		int sw = g_reverse_snes_w, sh = g_reverse_snes_h;
-		ayaneo_snes_punch_prerender((const unsigned short *)GBA_GAME_FREEZE_PA,
-					    (unsigned)sw, (unsigned)sh, (unsigned)sw);
-	} else
-#endif
 	if (g_reverse_is_gbc == 1) {
 		/* GB/GBC: the display driver bakes the frame with the geometry the live path showed
 		 * (integer 6x centred on the pairmini; the logical-screen rect mapped onto the virtual
@@ -1827,14 +1764,12 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 	unsigned int saved_mhz;
 	int lang_start;		/* the Language page's selection as the menu opened */
 	s_pt_roms = roms;
-#if defined(KONKR_KPA)
 	{ extern void ayaneo_joypad_kpa_reset_toggles(void); ayaneo_joypad_kpa_reset_toggles(); }   /* L2/R2 toggles never carry across sessions */
 	{ extern void pico_ra_card(fat_vol *v); pico_ra_card(gba_sd_menu_vol()); }   /* RetroAchievements' account */
 	{	/* System > Network: the card, its games (box art) */
 		extern void nui_set_roms(fat_vol *vol, const gba_rom_entry *roms, int nrom);
 		nui_set_roms(gba_sd_menu_vol(), roms, nrom);
 	}
-#endif
 	int do_reverse = g_reverse_punch;	/* consume now so a failed re-entry (pack missing)
 						 * cannot leave a stale reverse armed for next time */
 	g_reverse_punch = 0;
@@ -1876,526 +1811,8 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 			if (r != -2) return r;
 		}
 	}
-#if defined(PICO_ADVANCE)
 	/* no Classic carousel in this build (snes_menu, snes_scene, snes_render are not built): the
 	 * Current pack missing falls back to the driver's plain list */
 	(void)cart; (void)saved_mhz; (void)lang_start;
 	return -2;
-#else
-#if PICO_LINK
-	lui_set_roms(roms, nrom);   /* a Link screen in the middle of something carries on over this listing */
-	/* this menu's fonts have the letters of its own eight languages (its Language page) only */
-	lui_set_english(0);   /* the language packs carry the letters the Classic fonts lack */
-	if (lui_open() && !lui_busy_screen())
-		lui_close();        /* the Current theme's Link Home, left open behind its tab, is its own */
-	lui_menu_enter();   /* Bluetooth off unless a Link screen still needs it (zero cost) */
-	lui_set_painter(classic_link_paint);   /* the start of a session, in this theme's look */
-	s_link_pick = -1;
-	s_link_prev = ~0u;   /* buttons held on entry are not presses */
-	s_link_swallow = 1;
-#endif
-	int fade_in = 18;   /* fade the menu in from WHITE on entry over 0.3s (the boot-logo
-			     * animation ends on a whiteout, so a white->menu fade is a seamless
-			     * handover; was black). matching
-			     * the SNES sys_fade IN_DURATION (reveal); the BIOS intro left the
-			     * panel black. The first frame is fully black, which also hides the
-			     * one-time wallpaper/chrome cache build hitch. */
-	if (do_reverse) fade_in = 0;   /* the reverse punch IS the transition - no white wash */
-	/* "BIOS Intro Background: Black": the intro ends on black, so the handover paints black and the
-	 * menu fades in from black instead */
-	unsigned int handover = ayaneo_get_intro_black() ? 0xFF000000u : 0xFFFFFFFFu;
-
-	if (nrom <= 0) return -1;
-	if (!tables_alloc()) return -2;
-	if (nrom > PICO_GAMES_MAX) nrom = PICO_GAMES_MAX;
-	{ int why = gba_rom_take_error(); if (why) note_show(why); }   /* the last game did not start */
-
-	/* Own the panel and paint it BEFORE the slow pack decompress + one-time wallpaper/
-	 * chrome cache build, so the boot-logo -> menu handover is not a couple of black
-	 * frames. Normal entry: whiteout (the menu then fades in from white = seamless).
-	 * Reverse entry (returning from a closed game): leave the frozen game frame on the
-	 * panel - the game already owns the canvas - so the reverse punch reveals the menu
-	 * with no black/white flash in between. */
-	saved_mhz = ayaneo_get_cpu_mhz();
-	/* Boost the software renderer + pack decompress above the 600 MHz emulation clock,
-	 * but cap at 1200 MHz. ayaneo_set_cpu_mhz only moves the PLL, not the core voltage
-	 * (LK has no DVFS), so 2000 MHz ran at the fixed boot voltage and was unstable at
-	 * idle; 1200 MHz (the Responsive gameplay tier) is a stable sustained point. The
-	 * per-frame guard below re-asserts it if a game-close restore drops it. */
-	ayaneo_set_cpu_mhz(1200);
-	ayaneo_present_skip_framedone = 0;
-	if (!do_reverse) {
-		unsigned int wp, ww, wh;
-		unsigned int *wfb;
-		/* Whiteout prepare: paints BOTH buffers white, including the one being
-		 * scanned right now, so the BIOS-intro -> menu handover has no black flash
-		 * (plain ayaneo_display_prepare blacks the live buffer = the reported black
-		 * frame). Then present a white back buffer too and hold it through the slow
-		 * pack load; the menu fades in from white = seamless. */
-		if (handover == 0xFFFFFFFFu) ayaneo_display_prepare_white(); else ayaneo_display_prepare();
-		wfb = ayaneo_canvas_back(&wp, &ww, &wh);
-		ayaneo_fill(wfb, wp, 0, 0, (int)ww, (int)wh, handover);
-		ayaneo_canvas_present();
-	}
-
-	if (load_pack() != 0) { ayaneo_set_cpu_mhz(saved_mhz); return -2; }
-	{	/* the language: the authored tables in it where the theme has them, and GammaOS's words */
-		unsigned int lp, lw, lh;
-		int lang = pico_lang();
-		ayaneo_canvas_back(&lp, &lw, &lh);
-		pico_lang_load(lw, lh);
-		if (lang >= 0 && lang < 8) snes_pack_set_locale(&s_pk, k_lang_locale[lang]);
-#if PICO_LINK
-		cui_lang_fonts();                        /* the language's letters the fonts lack */
-		snes_text_order = cui_order;             /* right-to-left letters in drawing order */
-		snes_text_hook = lang >= 8 ? classic_text : 0;   /* the pack has no table of it: its English, translated */
-#endif
-	}
-	theme_apply();   /* the saved theme's atlas, before the menu builds its caches from it */
-
-	if (snes_menu_init(&s_menu, &s_pk, (snes_rnode *)SNES_HOME_PA, HOME_CAP,
-			   (snes_rnode *)SNES_BG_PA, BG_CAP, (uint32_t *)SNES_WP_PA,
-			   (uint32_t *)SNES_CHROME_PA) != 0)
-		{ ayaneo_set_cpu_mhz(saved_mhz); return -2; }
-
-	/* enable the per-phase render profiler (g_perf[]) so `oem diag` can show where
-	 * the frame time goes (wp / chrome / carousel / filmstrip / rest). */
-	{
-		extern unsigned (*g_perf_tick)(void);
-		g_perf_tick = gpt4_get_current_tick;
-	}
-
-	build_names(roms, nrom);
-	if (s_nm_on) cui_names_fonts(&s_pk, 4, 8);	/* the names' letters the fonts lack */
-	cart = snes_res_img(&s_pk, snes_hash("gba_cart"));
-	s_cart_img = cart;
-	/* The roster itself is set by apply_filter() below, AFTER the boxart table loads, so the
-	 * initial All-systems view and every later X filter change go through one path. */
-	/* console-type badges (GB / GBC / GBA / SNES / Genesis / SMS / GG / SG logo bottom-right of each card) */
-	snes_menu_set_console_badges(&s_menu, s_vtypes,
-				     snes_res_img(&s_pk, snes_hash("logo_gb")),
-				     snes_res_img(&s_pk, snes_hash("logo_gbc")),
-				     snes_res_img(&s_pk, snes_hash("logo_gba")),
-				     snes_res_img(&s_pk, snes_hash("logo_snes")),
-				     snes_res_img(&s_pk, snes_hash("logo_genesis")),
-				     snes_res_img(&s_pk, snes_hash("logo_sms")),
-				     snes_res_img(&s_pk, snes_hash("logo_gg")),
-				     snes_res_img(&s_pk, snes_hash("logo_sg")),
-				     snes_res_img(&s_pk, snes_hash("logo_nes")));
-	snes_menu_set_themes(&s_menu, s_theme_n, s_theme_thumb, s_theme_cur);   /* Display: the Theme row */
-	s_menu.theme_beta = s_theme_beta;
-#if PICO_LINK
-	{	/* the menubar as GammaOS has it: Link, Display, Settings, Language, System */
-		struct pico_classic_themes th = { s_theme_n, s_theme_cur, s_theme_thumb, s_theme_label, s_theme_beta };
-		pico_classic_set_begin(&s_menu, &s_pk, &th);
-	}
-#endif
-	/* initial focus (start_sel) is applied after apply_filter() below, which resets focus */
-
-	/* Card-tile cache: cap SNES_CTILE2_CAP slots. Without boxart every GBA card body
-	 * is the identical placeholder and the engine keeps its single-shared-tile fast
-	 * path (only slot 0 used); with per-ROM boxart each card is distinct, so the extra
-	 * slots absorb a scroll without thrashing. */
-	{
-		static int s_ctile_gi[SNES_CTILE2_CAP];
-		snes_menu_set_ctile(&s_menu, (uint32_t *)SNES_CTILE2_PA, s_ctile_gi, SNES_CTILE2_CAP);
-	}
-	snes_menu_set_fct(&s_menu, (uint32_t *)SNES_FCT_PA, SNES_FCT_CAP);
-	snes_menu_set_wp43(&s_menu, (uint32_t *)SNES_WP43_PA);
-
-	gba_menu_boxart_load(roms, nrom);
-
-	/* Build the initial (All systems) view and hand it to the menu. Every X press re-runs
-	 * apply_filter() to swap in a single-system view (see cycle_filter). */
-	s_sysfilter = -1;
-	apply_filter(nrom);
-	if (s_keep_focus >= 0) { start_sel = s_keep_focus; s_keep_focus = -1; }   /* back from a theme change */
-	if (start_sel >= 0 && start_sel < s_vn) s_menu.focus = start_sel;
-
-	/* Repurpose the top two cosmetic Options toggles as functional, persisted
-	 * audio-mute settings: relabel them (fall back to a shorter label if the
-	 * authored pool slot is too small) and seed the toggle state from the saved
-	 * values. setting2 stays the untouched third cosmetic toggle. */
-	relabel_row(0, "Mute BIOS Audio", "Mute BIOS");
-	relabel_row(1, "Mute Menu Audio", "Mute Menu");
-	snes_menu_set_language(&s_menu, lang_grid_of(pico_lang()));
-	lang_start = s_menu.lang_sel;	/* a pick on the Language page is a change from this */
-	s_menu.opt_on = (s_menu.opt_on & ~3u)
-		| (ayaneo_get_mute_bios() ? 1u : 0u)
-		| (ayaneo_get_mute_menu() ? 2u : 0u);
-	snes_menu_apply_options(&s_menu);	/* show the saved toggle state on open */
-	/* Resume-panel overlay cache: reuse the deflate staging (free after load_pack).
-	 * fb-size = pitch*960*4 <= 1536*960*4 = 5.9MB < the 8MB comp region. */
-	snes_menu_set_rcache(&s_menu, (uint32_t *)SNES_COMP_PA);
-
-	/* (panel already owned + painted above, before the slow build; clock at 2100 too) */
-	snes_audio_init(&s_mix);
-	ayaneo_gbc_audio_init();
-	if (s_menu.bgm) play_sound(s_menu.bgm, 1);
-
-	/* The Pocket Air Mini panel is physically 1280x960 (4:3), so run the SNES
-	 * menu's 4:3 layout (fills the panel; menubar pinned to the top, SUPER
-	 * NINTENDO bar to the bottom) rather than letterboxing the 720 design. Probe
-	 * the canvas height once and set the initial aspect so the very first frame is
-	 * already 4:3 (no 16:9 flash + chrome rebuild). The loop keeps this in sync. */
-	{
-		unsigned int pitch0, W0, H0;
-		snes_target t0;
-		unsigned int *fb0 = ayaneo_canvas_back(&pitch0, &W0, &H0);
-		snes_target_fit(&t0, fb0, (int)pitch0, (int)W0, (int)H0);
-		menu_sync_target(&t0);   /* 4:3 / 3:2 / 16:9 and the native scale (0.75 on the 960x640 Konkr canvas) */
-		s_menu.chrome_ready = 0;
-	}
-
-	/* Build the wallpaper + 4:3 warped caches NOW (bilinear, ~2.6M px one-time) so the
-	 * first on-screen scroll is a pure memcpy and never a dropped frame. Without this
-	 * the lazy build lands on the first movement as a ~24ms hitch (one-frame flicker). */
-	snes_menu_prewarm(&s_menu);
-	/* Also pre-render the per-ROM card tiles so a box-art scroll is all cache hits
-	 * (a cold miss mid-scroll renders a full card + box-art blit and drops the
-	 * frame). No-op without box art. */
-	snes_menu_prewarm_cards(&s_menu);
-
-	/* Reverse punch-hole (returning from a closed game): render one menu frame as the
-	 * reveal, then shrink the frozen last game frame into a hole so the menu appears
-	 * around it - the mirror of the launch transition. Time-paced to GBA_REVERSE_MS. */
-	if (do_reverse) { g_dbg_reverse_ran++; gba_menu_reverse_punch(classic_reveal_frame); }
-
-	{
-	unsigned int prev_frame = 0;
-	/* Swallow A/Start that are still HELD when the menu opens - e.g. carried over
-	 * from selecting "Close" in the in-game menu, or from the A that launched the
-	 * game - so re-entering the menu does not instantly re-launch the focused ROM.
-	 * The menu edge-detects a launch (A pressed this frame, not last), and a held
-	 * button on the first frame reads as a fresh edge. Gate until both are released
-	 * once. (Tighter input debounce made the close land a frame sooner, so the
-	 * button is more often still down on entry - this fixes it for any debounce.) */
-	int launch_gate = 1;
-#if PICO_LINK
-	int link_launch = -1;	/* a game the Link screen launches (armed for a session) */
-	int link_relist = 0;	/* games arrived over the link: the card is listed again */
-#endif
-	for (;;) {
-		unsigned int pitch, W, H;
-		unsigned int *fb = ayaneo_canvas_back(&pitch, &W, &H);
-		snes_target t;
-		snes_input in;
-		int launch;
-		float dt;
-		/* Keep the menu at a FIXED, stable OPP. The software renderer is clock-bound,
-		 * so run it above the 600 MHz emulation clock, but cap at 1200 MHz: 2000 MHz
-		 * runs at the fixed boot voltage (LK has no DVFS) and was unstable, and toggling
-		 * the clock per-frame was worse. 1200 MHz (the Responsive gameplay tier) is a
-		 * stable sustained point. Re-assert only when it has actually dropped (e.g. a
-		 * game-close restored the 600 MHz clock), so no per-frame PLL relock. */
-		if (ayaneo_get_cpu_mhz() < 1100) ayaneo_set_cpu_mhz(1200);
-		/* a box art read a frame, none while a held key runs the carousel on (the art of the
-		 * cards it passes would hold every frame up); it comes when the carousel settles */
-		gba_menu_boxart_budget(s_menu.rep_primed || s_menu.jmp_dir ? 0 : 1);
-		/* real elapsed dt (not a fixed 1/60) so animations run at the correct
-		 * wall-clock speed even when the frame rate dips below 60. Clamp to a sane
-		 * range so a first frame / long stall does not jump the animations. */
-		{
-			unsigned int nowf = gpt4_get_current_tick();
-			dt = prev_frame ? (float)(nowf - prev_frame) / 13000000.0f : 1.0f / 60.0f;
-			prev_frame = nowf;
-			if (dt < 0.004f) dt = 0.004f; else if (dt > 0.1f) dt = 0.1f;
-		}
-
-		gba_menu_read_input(&in);
-
-		/* entry gate: while a launch button (A / Start) is still held from the close, the
-		 * launch or a theme reload, force it off so no launch edge fires; clear once both
-		 * release. After the injected key, which it covers like a real one. */
-		if (launch_gate) {
-			if (in.a || in.start) { in.a = 0; in.start = 0; }
-			else launch_gate = 0;
-		}
-
-		g_menu_live = 1;
-		menu_av_poll();   /* volume / brightness keys (+ deferred persist) */
-#if PICO_LINK
-		{	/* Link: X opens it over the carousel, as in the Current theme; while it is open the menu stands still */
-			unsigned int now = (in.up ? LUI_UP : 0u) | (in.down ? LUI_DOWN : 0u) | (in.left ? LUI_LEFT : 0u) |
-					   (in.right ? LUI_RIGHT : 0u) | (in.a ? LUI_A : 0u) | (in.b ? LUI_B : 0u) |
-					   (in.x ? LINK_X : 0u);
-			unsigned int e = now & ~s_link_prev;
-			int start_held = in.start;
-			s_link_prev = now;
-			if (lui_open() && s_link_pick < 0) {	/* (picking: the carousel is in front) */
-				int act = lui_input(e & (LINK_X - 1u));
-				if (act == LUI_ACT_LAUNCH) link_launch = lui_action_rom();
-				else if (act == LUI_ACT_RELIST) link_relist = 1;
-				else if (act == LUI_ACT_PICK) link_pick_start(lui_action_system(), nrom);
-				memset(&in, 0, sizeof in);
-				s_link_swallow = 1;
-			} else if (s_link_pick >= 0 && (e & LUI_B)) {
-				link_pick_end(nrom);	/* backed out: the host is told, nobody plays */
-				lui_picked(-1);
-				s_link_swallow = 1;
-			} else if ((e & LINK_X) && s_link_pick < 0 && s_menu.state == 0 && s_menu.open < 0) {
-				lui_open_home_game(roms, nrom, link_focused_rom());
-				memset(&in, 0, sizeof in);
-				s_link_swallow = 1;
-			}
-			if (s_link_swallow) {	/* what closed or opened the panel stays out of the menu
-						 * until it is let go (read from the buttons themselves:
-						 * the panel clears the menu's input while it is open) */
-				if ((now & (LUI_A | LUI_B | LINK_X)) || start_held) { in.a = in.b = in.start = in.x = 0; }
-				else s_link_swallow = 0;
-			}
-			if (s_link_pick >= 0) in.select = 0;	/* no re-sorting under the pick */
-		}
-#endif
-
-		/* Y cycles the system filter (All -> each present system -> All). Edge-detected with a
-		 * short cooldown so contact bounce cannot skip a system within one press. */
-		{
-			static int py_last, y_cd;
-			int ynow = PRESSED(K_Y);
-			if (y_cd > 0) y_cd--;
-			/* (not under a menubar page: Y is the keyboard's Shift on Network) */
-			if (ynow && !py_last && y_cd == 0 && !link_busy_now() && s_menu.open < 0) { cycle_filter(nrom); y_cd = 8; }
-			py_last = ynow;
-		}
-
-		snes_target_fit(&t, fb, (int)pitch, (int)W, (int)H);
-		menu_sync_target(&t);
-		/* clear letterbox bars (wallpaper covers the design rows) */
-		if (t.offy > 0) {
-			ayaneo_fill(fb, pitch, 0, 0, (int)W, t.offy, 0xFF000000u);
-			ayaneo_fill(fb, pitch, 0, t.offy + snes_target_vh(&t), (int)W, t.offy, 0xFF000000u);
-		}
-
-		snes_menu_update(&s_menu, &in, dt);
-#if PICO_LINK
-		{	/* the network's news every frame (System > Network); new box art: the card listed again */
-			extern int nui_tick(void);
-			if (nui_tick() == 2 /* NUI_ACT_ART */) link_relist = 1;
-		}
-		if (snes_menu_take_action(&s_menu) == CSLOT_LINK && !link_busy_now()) {	/* the menubar's Link */
-			lui_open_home_game(roms, nrom, link_focused_rom());
-			s_link_swallow = 1;
-		}
-		{ int tq = pico_classic_set_take_theme(); if (tq >= 0) s_menu.theme_req = tq; }
-		{	/* a language picked on its page: saved, and the menu again in it */
-			int lq = pico_classic_set_take_lang();
-			if (lq >= 0 && lq != pico_lang()) {
-				extern void ayaneo_settings_persist_flush(void);
-				pico_lang_set(lq);
-				ayaneo_menu_settings_persist();
-				ayaneo_settings_persist_flush();
-				s_keep_focus = s_menu.focus;
-				snes_audio_init(&s_mix);
-				ayaneo_menu_audio_silence();
-				ayaneo_set_cpu_mhz(saved_mhz);
-				return -3;
-			}
-		}
-#endif
-
-		/* Settings > "Boot to OS": drop the sticky marker and hard-reset. Falling
-		 * through to boot_linux in-place hangs (the emulator owns the clocks, DMA,
-		 * caches and watchdog), so we reboot clean; from then on the device boots
-		 * Android until the user holds SELECT at boot to return to the emulator. */
-		if (snes_menu_take_sysreset(&s_menu)) {
-			extern void ayaneo_boot_to_os(void);
-			ayaneo_boot_to_os();   /* never returns */
-		}
-
-		/* Persist + apply the two audio-mute toggles when the user flips them in
-		 * the Options screen (setting0 = BIOS chime, setting1 = menu audio). Only
-		 * writes on an actual change; the initial state was seeded from the saved
-		 * values so this does not fire on entry. */
-		{
-			static int mute_last = -1;
-			int mb = (int)(s_menu.opt_on & 3u);
-			if (mb != mute_last) {
-				if (mute_last >= 0) {
-					ayaneo_set_mute_bios(mb & 1);
-					ayaneo_set_mute_menu((mb >> 1) & 1);
-					ayaneo_menu_settings_persist();	/* to the card, off this thread */
-				}
-				mute_last = mb;
-			}
-		}
-		/* TEMP diagnostic top-left: "R<render> P<peak> <fps>f". R = current
-		 * snes_menu_render ms; P = the PEAK render ms over the last ~2s (the worst
-		 * frame is what breaks vsync and causes the flicker, not the average). Both
-		 * must stay < 16.7ms for a solid 60fps. */
-		{
-			static unsigned int last_t, peak_us, peak_hold;
-			unsigned int r0 = gpt4_get_current_tick();
-			unsigned int rus, lus, fps, now;
-#if PICO_LINK
-			if (!(lui_open() && s_link_pick < 0 && s_lp_ready))	/* a still menu under the panel: kept */
-#endif
-			snes_menu_render(&s_menu, &t);
-			now = gpt4_get_current_tick();
-			rus = (now - r0) / 13u;
-			lus = last_t ? (r0 - last_t) / 13u : 0u;
-			fps = lus ? (1000000u + lus / 2u) / lus : 0u;
-			last_t = r0;
-			/* precise panel refresh: average the vsync-locked loop period (in 13 MHz
-			 * TICKS, not rounded us) over an 8-frame window -> Hz*1000 = 8*13e9/ticks.
-			 * present() blocks on the panel vsync so the period IS the panel period; a
-			 * short window updates ~every 0.13 s (fine for polling) and ticks + the
-			 * 64-bit divide give sub-milli-Hz precision. Reject doubled frames (>23 ms). */
-			{
-				static unsigned int acc_ticks, hz_last; static int cnt;
-				unsigned int lt = hz_last ? (r0 - hz_last) : 0u;
-				hz_last = r0;
-				if (lt > 104000u && lt < 300000u) {
-					acc_ticks += lt;
-					if (++cnt >= 8) {
-						g_dbg_hz1000 = (unsigned int)(104000000000LL / (long long)acc_ticks);
-						acc_ticks = 0; cnt = 0;
-					}
-				}
-			}
-			if (g_dbg_peak_reset) { g_dbg_peak_reset = 0; peak_us = 0; peak_hold = 0; g_dbg_menu_frames = 0; g_dbg_menu_long = 0; }
-			if (lus) { g_dbg_menu_frames++; if (lus > 20000u) g_dbg_menu_long++; }
-			if (rus > peak_us) { peak_us = rus; peak_hold = 120; }
-			else if (peak_hold) peak_hold--; else peak_us = rus;   /* decay after ~2s */
-			g_dbg_render_us = rus; g_dbg_peak_us = peak_us; g_dbg_fps = fps;
-			(void)s_show_hud;
-		}
-		if (fade_in > 0) {   /* fade in from white (or black) (255 -> 0) over 18 frames = 0.3s */
-			ayaneo_fill_blend(fb, pitch, 0, 0, (int)W, (int)H, handover,
-					  (fade_in * 255) / 18);
-			fade_in--;
-		}
-#if PICO_LINK
-		else if (lui_open()) link_present(&t, fb, pitch, (int)W, (int)H);
-		if (!lui_open() || s_link_pick >= 0) s_lp_ready = 0;	/* the next panel starts over */
-#endif
-		menu_av_draw(fb, pitch, (int)W, (int)H);   /* volume/brightness OSD bar */
-		pump_audio();
-
-		/* debug: fastboot `oem nav:!` force-launches the focused ROM (injected edge
-		 * presses do not fire the menu launch), driving the launch->close round-trip
-		 * over USB for testing the punch + reverse transitions. */
-		if (g_dbg_force_launch) {
-			g_dbg_force_launch = 0;
-			if (s_menu.gba_mode && s_menu.ngames > 0) {
-				int n = s_menu.ngames, f = ((s_menu.focus % n) + n) % n;
-				s_menu.launch = s_menu.order[f];
-			}
-		}
-		/* fastboot `oem snes-launch`: launch the FIRST SNES ROM (frame-limited via
-		 * g_snes_test_limit), so the SNES path can be validated over USB without
-		 * navigating to it or risking a wrong (non-SNES) force-launch. */
-		if (g_dbg_snes_launch) {
-			int i;
-			g_dbg_snes_launch = 0;
-			for (i = 0; i < s_vn; i++)   /* search the current view (index space the menu uses) */
-				if ((int)s_vtypes[i] == (g_dbg_launch_type ? g_dbg_launch_type - 1 : GBA_CONSOLE_SNES) &&
-				    dbg_name_match(s_vnameptr[i], g_dbg_snes_name)) { s_menu.launch = i; g_dbg_snes_chosen = s_vnameptr[i]; break; }
-			g_dbg_launch_type = 0;
-		}
-		/* Display > Theme picked another theme: save it (written before the card is read again)
-		 * and hand back -3, the caller runs the menu again, which loads the pack in the new theme */
-		{
-			int tr = snes_menu_take_theme(&s_menu);
-			if (tr > 0 || (tr == 0 && s_theme_cur != 0)) {
-				extern void ayaneo_set_menu_theme(unsigned int hash);
-				extern void ayaneo_settings_persist_flush(void);
-				if (tr < s_theme_n) {
-					ayaneo_set_menu_theme(s_theme_hash[tr]);   /* Classic too, by its name: 0 is the default */
-					ayaneo_menu_settings_persist();
-					ayaneo_settings_persist_flush();
-					s_keep_focus = s_menu.focus;   /* a view index, like start_sel below */
-					snes_audio_init(&s_mix);
-					ayaneo_menu_audio_silence();
-					ayaneo_set_cpu_mhz(saved_mhz);
-					return -3;
-				}
-			}
-		}
-		/* Language picked on its page: save it, and run the menu again in it, as for a theme */
-		if (s_menu.lang_sel >= 0 && s_menu.lang_sel < 8 && s_menu.lang_sel != lang_start &&
-		    k_lang_grid[s_menu.lang_sel] != pico_lang()) {
-			extern void ayaneo_settings_persist_flush(void);
-			pico_lang_set(k_lang_grid[s_menu.lang_sel]);
-			ayaneo_menu_settings_persist();
-			ayaneo_settings_persist_flush();
-			s_keep_focus = s_menu.focus;
-			snes_audio_init(&s_mix);
-			ayaneo_menu_audio_silence();
-			ayaneo_set_cpu_mhz(saved_mhz);
-			return -3;
-		}
-#if PICO_LINK
-		if (link_relist) {	/* back to the driver, which lists the card and runs the menu again */
-			s_keep_focus = s_menu.focus;
-			snes_audio_init(&s_mix);
-			ayaneo_menu_audio_silence();
-			ayaneo_set_cpu_mhz(saved_mhz);
-			return -4;
-		}
-#endif
-		launch = snes_menu_take_launch(&s_menu);
-		{	/* a card of the Suspend Point List: the game starts from its state */
-			int pt = snes_menu_take_launch_point(&s_menu);
-			if (launch >= 0 && pt >= 0 && pt < 4) memcpy(s_launch_ext, k_point_ext[pt], 4);
-			else s_launch_ext[0] = 0;
-		}
-		/* the menu returns a VIEW index (current filter); map it back to the full roms[] index */
-		if (launch >= 0 && launch < s_vn) launch = (int)s_vmap[launch]; else launch = -1;
-#if PICO_LINK
-		if (s_link_pick >= 0 && launch >= 0) {	/* the guest's own game: the link answers */
-			lui_picked(launch);
-			launch = lui_action_rom();
-			s_link_pick = -1;
-		}
-		if (link_launch >= 0) { launch = link_launch; link_launch = -1; s_launch_ext[0] = 0; }
-#endif
-		if (launch >= 0 && launch < nrom) {	/* a game that cannot start says why and stays */
-			int why = gba_rom_check(gba_sd_menu_vol(), &roms[launch]);
-			if (why != RA_OK) { note_show(why); launch = -1; s_launch_ext[0] = 0; }
-		}
-		if (launch >= 0 && launch < nrom) {
-			/* Punch-hole launch: instead of fading the menu to black, CAPTURE the
-			 * final menu frame so the driver can composite live gameplay inside a
-			 * growing circle over it (ayaneo_gba_punch_frame). Render the menu once
-			 * more to the back buffer, copy it to the snapshot region (free above the
-			 * gpSP arena during the game), and present it so the frozen menu is on
-			 * screen through the ROM load until the punch-hole starts eating it. */
-			unsigned int cp, cw, ch;
-			unsigned int *cfb = ayaneo_canvas_back(&cp, &cw, &ch);
-			snes_target lt;
-			snes_target_fit(&lt, cfb, (int)cp, (int)cw, (int)ch);
-			menu_sync_target(&lt);
-			if (lt.offy > 0) {
-				ayaneo_fill(cfb, cp, 0, 0, (int)cw, lt.offy, 0xFF000000u);
-				ayaneo_fill(cfb, cp, 0, lt.offy + snes_target_vh(&lt), (int)cw, lt.offy, 0xFF000000u);
-			}
-			snes_menu_render(&s_menu, &lt);
-			gba_menu_launch_snapshot();   /* the frozen menu, on screen during the ROM load */
-#if PICO_LINK
-			pico_classic_kit_take(&s_pk);   /* what the game's own menu draws with, in this theme */
-#endif
-			/* Stop the BGM and zero the WHOLE audio ring before handing off: no one
-			 * feeds the AFE ring while the game ROM loads/decompresses, and the DMA
-			 * loops the entire 341ms ring, so a submit-at-write-cursor silence tail
-			 * is not enough - it would still wrap and replay older BGM frames. Clear
-			 * the mixer voices and wipe the whole ring so the DMA loops silence. */
-			snes_audio_init(&s_mix);
-			ayaneo_menu_audio_silence();
-			ayaneo_set_cpu_mhz(saved_mhz);   /* restore the emulation clock */
-			return launch;
-		}
-
-		/* Present EVERY frame at a STEADY cadence (blocks on FRAME_DONE = vsync).
-		 * This is exactly what the b369be3 SNES menu did when it was rock-solid with
-		 * NO flicker. The later "present gate" that SKIPPED byte-identical frames was
-		 * the regression: skipping a present shifts the phase of the next present
-		 * relative to the scan, so the immediate (CMDQ-disabled) OVL re-latch lands at
-		 * a DIFFERENT scanline each time = the rolling band the user sees. A constant
-		 * every-frame cadence latches at the same phase every frame, so there is no
-		 * roll. Do NOT reintroduce a frame-skipping present gate. */
-		gba_menu_present();
-	}
-	}
-#endif /* PICO_ADVANCE */
 }

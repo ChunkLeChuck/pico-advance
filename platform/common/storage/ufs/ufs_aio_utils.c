@@ -41,9 +41,6 @@
 #include <malloc.h>
 #endif
 
-#if defined(MTK_UFS_DRV_CTP)
-#include <common.h> /* for size_t */
-#endif
 
 struct ufs_ocs_error g_ufs_ocs_error_str[] = {
 	{ "ABORT", 0 },
@@ -203,17 +200,6 @@ int strcmp(const char *cs, const char *ct)
 }
 #endif
 
-#if defined(MTK_UFS_DRV_CTP)
-int strncmp(const char *s1, const char *s2, size_t n)
-{
-    for ( ; n > 0; s1++, s2++, --n)
-	if (*s1 != *s2)
-	    return ((*(unsigned char *)s1 < *(unsigned char *)s2) ? -1 : +1);
-	else if (*s1 == '\0')
-	    return 0;
-    return 0;
-}
-#endif
 
 int ufs_util_sanitize_inquiry_string(unsigned char *s, int len)
 {

@@ -42,9 +42,6 @@
 #include "ufs_aio_error.h"
 
 #if defined(MTK_UFS_DRV_PRELOADER)
-#if CFG_ENABLE_DCACHE
-#include "platform.h"
-#endif
 #endif
 
 #if defined(MTK_UFS_DRV_DA)
@@ -73,13 +70,6 @@ static event_t ufshcd_intr_event;
 static u32 ufshcd_intr_status;
 #endif
 
-#if defined(MTK_UFS_DRV_CTP)
-#include <common.h>
-#include <api.h>           /* for cache maintanance APIs (cache_api.h) */
-#include <kernel_to_ctp.h> /* for delay functions */
-
-u8 ufs_crypto_rw_en = 0;
-#endif
 
 #if !defined(__WEAK)
 #define __WEAK __attribute__((weak))
@@ -745,15 +735,6 @@ static void ufshcd_prepare_req_desc_hdr(struct ufs_hba *hba,
 	dword_0 = data_direction;
 	dword_0 |= 1 << UPIU_COMMAND_TYPE_OFFSET;
 
-#ifdef UFS_CFG_CRYPTO
-	if (lrbp->crypto_en) {
-		dword_0 |= (1 << UPIU_COMMAND_CRYPTO_EN_OFFSET);  /* crypto enable */
-		dword_0 |= lrbp->crypto_cfgid;
-
-		req_desc->header.dword_1 = cpu_to_le32(lrbp->crypto_dunl);
-		req_desc->header.dword_3 = cpu_to_le32(lrbp->crypto_dunu);
-	}
-#endif
 
 	if (lrbp->intr_cmd)
 		dword_0 |= UTP_REQ_DESC_INT_CMD;
@@ -870,9 +851,6 @@ static int ufshcd_compose_dev_cmd(struct ufs_hba *hba,
 	lrbp->intr_cmd = TRUE; /* No interrupt aggregation */
 	hba->dev_cmd.type = cmd_type;
 
-#ifdef UFS_CFG_CRYPTO
-	lrbp->crypto_en = 0;
-#endif
 
 	return ufshcd_compose_upiu(hba, lrbp);
 }
@@ -1699,9 +1677,6 @@ int ufshcd_queuecommand(struct ufs_hba *hba, struct ufs_aio_scsi_cmd *cmd)
 #if defined(UFS_CFG_DEBUG) || defined(UFS_CFG_CRYPTO)
 	u32 lba;
 #endif
-#ifdef UFS_CFG_CRYPTO
-	u32 dunl, dunu;
-#endif
 	int timeout = UTP_TRANSFER_REQ_TIMEOUT_MS;
 
 	tag = cmd->tag;
@@ -1720,14 +1695,6 @@ int ufshcd_queuecommand(struct ufs_hba *hba, struct ufs_aio_scsi_cmd *cmd)
 	lrbp = &hba->lrb[tag];
 #endif
 
-#ifdef UFS_CFG_CRYPTO
-	if (ufs_crypto_rw_en) {
-		lba = ((cmd->cmd_data[2]) << 24) | ((cmd->cmd_data[3]) << 16) |
-		((cmd->cmd_data[4]) << 8) | (cmd->cmd_data[5]);
-
-		ufs_aio_crypto_cal_dun(UFS_CRYPTO_ALGO_ESSIV_AES_CBC, lba, &dunl, &dunu);
-	}
-#endif
 
 	lrbp->cmd = cmd;
 /* lrbp->sense_bufflen = SCSI_SENSE_BUFFERSIZE; */
@@ -1737,15 +1704,6 @@ int ufshcd_queuecommand(struct ufs_hba *hba, struct ufs_aio_scsi_cmd *cmd)
 	lrbp->intr_cmd = TRUE;    /* in AIO driver, use interrupt for every commands. */
 	lrbp->command_type = UTP_CMD_TYPE_SCSI;
 
-#ifdef UFS_CFG_CRYPTO
-	if (ufs_crypto_rw_en) {
-		lrbp->crypto_cfgid = 0;
-		lrbp->crypto_dunl = dunl;
-		lrbp->crypto_dunu = dunu;
-		lrbp->crypto_en = 1;
-	} else
-		lrbp->crypto_en = 0;
-#endif
 
 	/* form UPIU before issuing the command */
 	ufshcd_compose_upiu(hba, lrbp);
@@ -1944,7 +1902,6 @@ static int ufshcd_probe_hba(struct ufs_hba *hba)
 	}
 #endif
 
-	#if !defined(MTK_UFS_DRV_CTP)
 	if (ufshcd_get_max_pwr_mode(hba))
 		UFS_DBG_LOGE("[UFS] Failed getting max supported power mode\n");
 	else {
@@ -1956,7 +1913,6 @@ static int ufshcd_probe_hba(struct ufs_hba *hba)
 			ret = 0;
 		}
 	}
-	#endif
 
 out:
 	return ret;
@@ -2271,15 +2227,6 @@ static int ufs_aio_pre_pwr_change(struct ufs_hba *hba, struct ufs_pa_layer_attr 
 	/* fill-in desired gear for different environment */
 	/* make sure device capability */
 
-#if defined(MTK_UFS_DRV_CTP)
-	final->gear_rx = desired->gear_rx;
-	final->gear_tx = desired->gear_tx;
-	final->lane_rx = desired->lane_rx;
-	final->lane_tx = desired->lane_tx;
-	final->hs_rate = desired->hs_rate;
-	final->pwr_rx = desired->pwr_rx;
-	final->pwr_tx = desired->pwr_tx;
-#else
 
 #ifndef UFS_CFG_SAFE_BRING_UP
 	if (final->pwr_rx == SLOW_MODE || final->pwr_rx == SLOWAUTO_MODE) {
@@ -2302,7 +2249,6 @@ static int ufs_aio_pre_pwr_change(struct ufs_hba *hba, struct ufs_pa_layer_attr 
 	final->hs_rate = UFS_DEV_DEFAULT_HS_RATE;
 	final->pwr_rx = UFS_DEV_DEFAULT_PWR_RX;
 	final->pwr_tx = UFS_DEV_DEFAULT_PWR_TX;
-#endif
 
 	if (final->pwr_rx == SLOW_MODE || final->pwr_rx == SLOWAUTO_MODE)
 		UFS_DBG_LOGI("[UFS] info: PWM-G%d\n", final->gear_rx);
@@ -2415,10 +2361,6 @@ static int ufs_aio_post_link(struct ufs_hba *hba)
 			UFS_DBG_LOGD("dme_setting_after_link fail\n");
 	}
 
-#ifdef UFS_CFG_CRYPTO
-	/* init HW FDE feature inlined in HCI */
-	ufs_aio_crypto_init(hba);
-#endif
 
 	if (0 != ret)
 		ret = 1;
@@ -2743,11 +2685,6 @@ int ufs_aio_check_lu_cfg(struct ufs_hba *hba)
 	u32 num_active_lu = 0;
 	u32 num_boot_lu = 0;
 #ifdef MTK_UFS_DRV_DA
-#ifdef UFS_AIO_DEV_CHECK_LU_SIZE
-	u32 d_num_alloc_units_boot_lu;
-	u32 d_num_alloc_units_user_lu;
-	struct ufs_geometry_info info = {0};
-#endif
 #endif
 
 	/* HPB support, read configuration descriptor with HPB, selector = 1, length = 0xD0(HPB1.0)/0xE2(HPB2.0) */
@@ -2809,42 +2746,6 @@ int ufs_aio_check_lu_cfg(struct ufs_hba *hba)
 
 	/* todo: check Boot LU size and User LU size. */
 
-#ifdef UFS_AIO_DEV_CHECK_LU_SIZE
-	ret = hba->read_descriptor(hba, QUERY_DESC_IDN_GEOMETRY, 0, (u8 *)&g_ufs_temp_buf[0], ufs_query_desc_max_size[QUERY_DESC_IDN_GEOMETRY]);
-
-	if (ret != 0) {
-		UFS_DBG_LOGE("[UFS] err: ufs_aio_configure_new_ufs: read geometry desc error: %d\n", ret);
-		return ret;
-	}
-
-	UFS_DBG_LOGE("[UFS] %s: Geometry Desc:\n", __func__);
-	ufs_aio_util_dump_table_hex(&g_ufs_temp_buf[0], ufs_query_desc_max_size[QUERY_DESC_IDN_GEOMETRY]);
-
-	p = (u8 *)&g_ufs_temp_buf[0];
-
-	info.q_total_raw_device_capacity = ((u64)p[4] << 56) |
-					   ((u64)p[5] << 48) |
-					   ((u64)p[6] << 40) |
-					   ((u64)p[7] << 32) |
-					   (p[8] << 24) |
-					   (p[9] << 16) |
-					   (p[10] << 8) |
-					   p[11];
-
-	info.d_segment_size = (p[13] << 24) |
-			      (p[14] << 16) |
-			      (p[15] << 8) |
-			      p[16];
-
-	info.b_allocation_units_size = p[17];
-
-	info.w_adj_factor_enahnced_1 = (p[0x30] << 8) |
-				       p[0x31];
-
-	/* decide LU size */
-	d_num_alloc_units_boot_lu = ufs_aio_get_lu_cfg_size(hba, &info, UFS_LU_0);
-	d_num_alloc_units_user_lu = ufs_aio_get_lu_cfg_size(hba, &info, UFS_LU_2);
-#endif
 #endif
 	return UFS_ERR_NONE;
 }
@@ -3477,13 +3378,6 @@ static void ufs_aio_dma_map(ufs_vaddr_t buf, ufs_size_t len, enum dma_data_direc
 
 #elif defined(MTK_UFS_DRV_PRELOADER)
 
-#if CFG_ENABLE_DCACHE
-		plat_clean_invalidate_dcache();
-#endif
-
-#elif defined(MTK_UFS_DRV_CTP)
-
-		cache_clean_invalidate();
 
 #else
 
@@ -3497,13 +3391,6 @@ static void ufs_aio_dma_map(ufs_vaddr_t buf, ufs_size_t len, enum dma_data_direc
 
 #elif defined(MTK_UFS_DRV_PRELOADER)
 
-#if CFG_ENABLE_DCACHE
-		plat_clean_invalidate_dcache();
-#endif
-
-#elif defined(MTK_UFS_DRV_CTP)
-
-		cache_clean();
 
 #else
 
@@ -3522,13 +3409,6 @@ static void ufs_aio_dma_unmap(ufs_vaddr_t buf, ufs_size_t len, enum dma_data_dir
 
 #elif defined(MTK_UFS_DRV_PRELOADER)
 
-#if CFG_ENABLE_DCACHE
-		plat_clean_invalidate_dcache();
-#endif
-
-#elif defined(MTK_UFS_DRV_CTP)
-
-		cache_clean_invalidate();
 
 #endif
 	}
@@ -3677,654 +3557,5 @@ int ufs_aio_dma_write_desc(struct ufs_hba *hba, enum desc_idn idn, int index, u8
 	return ufshcd_query_descriptor(hba, UPIU_QUERY_OPCODE_WRITE_DESC, idn, index, selector, src_buf, &buf_len_local);
 }
 
-#if defined(UFS_CFG_CRYPTO)
 
-u32 sha256_prebuilt[3][16] = {
-	{ /*for 128 bit key*/
-		0xa5a5a5a5, 0x5a5a5a5a, 0x55aa55aa, 0xaa55aa55,
-		0x0,         0x0,    0x0,        0x0,
-		0x9309da32, 0x87a0c7fc, 0x1b58a359, 0x14fc38ea,
-		0x68c7b319, 0x0dcb6355, 0xa0e565e9, 0x8765ccb5,
-	},
-	{ /*for 192 bit key*/
-		0xa5a5a5a5, 0x5a5a5a5a, 0x55aa55aa, 0xaa55aa55,
-		0xa5a5a5a5, 0x5a5a5a5a, 0x0,        0x0,
-		0xad168c0f, 0x502b6ae1, 0x30199ad0, 0x69488013,
-		0x42659ad8, 0xf94f95ca, 0xf8084fc1, 0x7a2059e6,
-	},
-	{ /*for 256 bit key*/
-		0xa5a5a5a5, 0x5a5a5a5a, 0x55aa55aa, 0xaa55aa55,
-		0xa5a5a5a5, 0x5a5a5a5a, 0x55aa55aa, 0xaa55aa55,
-		0x6a3d2ed7, 0x228ff865, 0x7ea361c0, 0x88610f0c,
-		0x5f3f1c57, 0x8bc5316e, 0x12ab5119, 0x82e947aa,
-	},
-};
-
-int ufs_aio_crypto_init(struct ufs_hba *hba)
-{
-	u32 addr, key_bits, key_bytes, cfg_ptr, alg_id, i;
-	u32 key[16];
-	union ufs_cap_cfg cpt_cfg;
-	union ufs_cpt_cap cpt_cap;
-	union ufs_cpt_capx cpt_capx;
-
-	u32 cap_id = 7; /* AES-CBC-ESSIV-128bit */
-	u32 cfg_id = 0; /* use slot 0 by default */
-
-	/* in-line encryption feature enable */
-	ufs_aio_writel(hba, (ufs_aio_readl(hba, REG_CONTROLLER_ENABLE) | (0x1 << 1)), REG_CONTROLLER_ENABLE);
-
-	/* get algo id */
-	cpt_capx.capx_raw = ufs_aio_readl(hba, REG_CRYPTO_CAPABILITY_X + (cap_id << 2));
-	alg_id = cpt_capx.capx.alg_id;
-
-	/* get cfg ptr */
-	cpt_cap.cap_raw = ufs_aio_readl(hba, REG_CRYPTO_CAPABILITY);
-	cfg_ptr = cpt_cap.cap.cfg_ptr;
-	addr = (cfg_ptr << 8) + (u32)(cfg_id << 7);
-
-	/* set default key */
-	memset(key, 0x5A, sizeof(key));
-
-	/* set crypto cfg */
-	memset(&cpt_cfg, 0, sizeof(cpt_cfg));
-	cpt_cfg.cfgx.cfg_en = 1;
-	cpt_cfg.cfgx.cap_id = (u8)cap_id;
-	cpt_cfg.cfgx.du_size = (1 << UFS_CRYPTO_DATA_UNIT_SIZE_4KB);
-
-	/* apply key value according to different algorithms */
-	switch (cpt_capx.capx.key_size) {
-	case 1:
-		key_bits = 128;
-		break;
-	case 2:
-		key_bits = 192;
-		break;
-	case 3:
-		key_bits = 256;
-		break;
-	case 4:
-		key_bits = 512;
-		break;
-	default :
-		key_bits = 128; // shall not happen
-		break;
-	}
-
-	key_bytes = key_bits >> 3;  /* byte count*/
-
-	if (UFS_CRYPTO_ALGO_AES_XTS == alg_id) {               // AES-XTS
-
-		memcpy((void *)&(cpt_cfg.cfgx.key[0]), (void *)key, key_bytes);
-		memcpy((void *)&(cpt_cfg.cfgx.key[8]), (void *)(key + 16), key_bytes);
-
-	} else if (UFS_CRYPTO_ALGO_ESSIV_AES_CBC == alg_id) {  // AES-CBC-ESSIV
-
-		if (128 == key_bits)
-			memcpy((void *)&(cpt_cfg.cfgx.key[0]), (void *)sha256_prebuilt[0], 64);  // always copy 64 byte = 512 bits, will cover both key and hash(key)
-		else if (192 == key_bits)
-			memcpy((void *)&(cpt_cfg.cfgx.key[0]), (void *)sha256_prebuilt[1], 64);  // always copy 64 byte = 512 bits, will cover both key and hash(key)
-		else if (256 == key_bits)
-			memcpy((void *)&(cpt_cfg.cfgx.key[0]), (void *)sha256_prebuilt[2], 64);  // always copy 64 byte = 512 bits, will cover both key and hash(key)
-
-	} else                                                  // AES-ECB
-		memcpy((void *)&(cpt_cfg.cfgx.key[0]), (void *)key, key_bytes);
-
-	for (i = 0; i < 32; i++)
-		ufs_aio_writel(hba, cpt_cfg.cfgx_raw[i], (addr + i * 4));
-
-	return 0;
-}
-
-#endif /* MTK_UFS_DRV_CTP */
-
-#ifdef UFS_CFG_ENABLE_PIO
-/**
- * PIO mode related API bodies
- */
-
-/* TODO: ensure GPT4 is initialized */
-int ufs_aio_pio_cport_direct_write(struct ufs_hba *hba, const unsigned char *data, unsigned long len, int eom, int retry_ms)
-{
-	u32 ctrl = 0, reg = 0;
-	u32 val_low = 0, val_high = 0;
-
-	int cnt = 0;
-	int last = 0;
-	int wordLen;
-	int i = 0;
-	u32 timeout_tick = 0, start_tick = 0;
-
-	wordLen = 8;
-
-	cnt = len / wordLen;
-	last = len % wordLen;
-
-	if (last != 0)
-		return UFS_CPORT_DIR_ACC_ALIGN_8BYTE_ERR; /* should be 8-byte align in bootROM */
-
-	UFS_DBG_LOGD("cnt is %d\n", cnt);
-
-	if (cnt) {
-		/* write data */
-		for (i = 0; i < len ; i += wordLen) {
-			if (data) {
-				val_low = ((*(data + i)) << 24) | ((*(data + i + 1)) << 16) | ((*(data + i + 2)) << 8) | (*(data + i + 3));
-				val_high = ((*(data + i + 4)) << 24) | ((*(data + i + 5)) << 16) | ((*(data + i + 6)) << 8) | (*(data + i + 7));
-			} else {
-				return UFS_CPORT_DIR_ACC_ERR;
-			}
-
-			/* write bit enable and control */
-			ctrl = 0xFF00 | (1 << 28) | (1 << 29); /* all bytes enable, CADEN on, word alignment on */
-
-			if ((i >= len-wordLen) && (last == 0) && eom)
-				ctrl |= (1<<16);
-
-			ufshcd_writel(hba, ctrl, REG_CDACFG);
-			ufshcd_writel(hba, val_high, REG_CDATX1);
-			ufshcd_writel(hba, val_low, REG_CDATX2);
-
-			/* get timeout tick */
-			#ifdef MTK_UFS_DRV_DA
-			timeout_tick  = gpt4_time2tick_ms(retry_ms);
-			start_tick    = gpt4_get_current_tick();
-			#endif
-
-			while (1) {
-				reg = ufshcd_readl(hba, REG_CDASTA);
-
-				if ((reg & (UFS_HCI_REGISTER_FLAG_CDARES | UFS_HCI_REGISTER_FLAG_CDABUSY)) == 0) {
-					break;    /* ready and no error */
-				} else if ((reg & UFS_HCI_REGISTER_FLAG_CDARES) && ((reg & UFS_HCI_REGISTER_FLAG_CDABUSY) == 0)) { /* ready but error */
-					UFS_DBG_LOGD("%s #%d: CPort direct access error. error code: 0x%04x\n", __func__, __LINE__, (reg)>>20);
-					return UFS_CPORT_DIR_ACC_ERR;
-
-				} else if (gpt4_timeout_tick(start_tick, timeout_tick)) {
-					UFS_DBG_LOGD("%s #%d: CPort direct access time out\n", __func__, __LINE__);
-					return UFS_CPORT_DIR_ACC_ERR_TIMEOUT;
-				}
-
-			}
-
-		}
-	}
-	return UFS_ERR_NONE;
-}
-
-int ufs_aio_pio_cport_direct_read(struct ufs_hba *hba, unsigned char *data, unsigned long buflen, u32 *plen, int retry_ms, bool isDummy, u32 real_byte)
-{
-	u32 ctrl = 0, reg = 0;
-	u32 val_low_u = 0, val_high_u = 0;
-	int i = 0;
-	u32 buf_index = 0;
-	u32 timeout_tick = 0, start_tick = 0;
-	/* UFS_DBG_LOGD("Isdummy: %d   real_byte:%d read_bytes: %d\n", isDummy, real_byte, *byte_read); */
-
-	*plen = 0;
-
-	/* get timeout tick */
-#ifdef MTK_UFS_DRV_DA
-	timeout_tick  = gpt4_time2tick_ms(retry_ms);
-	start_tick    = gpt4_get_current_tick();
-#endif
-	while (1) {
-		reg = ufshcd_readl(hba, REG_CDASTA);
-
-		if ((reg & UFS_HCI_REGISTER_FLAG_CDASTA)) {
-			break;
-		} else if (gpt4_timeout_tick(start_tick, timeout_tick)) {
-			UFS_DBG_LOGD("%s #%d: CPort direct access time out\n", __func__, __LINE__);
-			return UFS_CPORT_DIR_ACC_ERR_TIMEOUT;
-		}
-	}
-
-	while (reg & UFS_HCI_REGISTER_FLAG_CDASTA) { /* CDASTA (indicates if there is a new data in the buffer */
-		if (buf_index >= buflen) {
-			UFS_DBG_LOGD("Buffer full so stop reading. buf_index: %d, buflen: %d\n", (int)buf_index, (int)buflen);
-			break;
-		}
-
-		val_high_u = ufshcd_readl(hba, REG_CDARX1);
-		val_low_u = ufshcd_readl(hba, REG_CDARX2);
-
-		ctrl = (reg & 0xFF00) >> 8;
-
-#ifdef MSG_DEBUG
-#ifdef UFS_UPIU_DEBUG
-		/* for debug only */
-		if (buflen == 32) {
-			UFS_DBG_LOGD("read RX1: 0x%x\n", val_high_u);
-			UFS_DBG_LOGD("read RX2: 0x%x\n", val_low_u);
-			UFS_DBG_LOGD("read ctrl: 0x%x\n", ctrl);
-		}
-#endif
-#endif
-
-		for (i = 0; i < 4; i++) {
-			if (ctrl & 0x80) {
-#if 0
-				if ((isDummy == TRUE) && (*byte_read >= real_byte)) {
-					buf_index++;
-					*byte_read++;
-				} else
-#endif
-				{
-					data[buf_index] = (val_low_u >> (3-i)*8) & 0xff;
-					buf_index++;
-
-#if 0
-					if (isDummy == TRUE)
-						*byte_read++;
-#endif
-				}
-
-			}
-			ctrl = ctrl << 1;
-		}
-
-		if (buf_index >= buflen) { /* Solve 4-byte align data over read problem. ex: expect: 20 byte read: 32byte */
-			UFS_DBG_LOGD("Buffer full so stop reading. buf_index: %d, buflen: %d\n", (int)buf_index, (int)buflen);
-			break;
-		}
-
-		if (i == 4) {
-			for (i = 0; i < 4; i++) {
-				if (ctrl & 0x80) {
-#if 0
-					if ((isDummy == TRUE) && (*byte_read >= real_byte)) {
-						buf_index++;
-						*byte_read++;
-					} else
-#endif
-					{
-						data[buf_index] = (val_high_u >> (3 - i) * 8) & 0xff;
-						buf_index++;
-
-#if 0
-						if (isDummy == TRUE)
-							*byte_read++;
-#endif
-					}
-				}
-				ctrl = ctrl << 1;
-			}
-		}
-
-		reg = ufshcd_readl(hba, REG_CDASTA);
-
-		if (buf_index < buflen) {
-			/* get timeout tick */
-			#ifdef MTK_UFS_DRV_DA
-			timeout_tick  = gpt4_time2tick_ms(retry_ms);
-			start_tick    = gpt4_get_current_tick();
-			#endif
-			while (1) {
-				reg = ufshcd_readl(hba, REG_CDASTA);
-				if ((reg & UFS_HCI_REGISTER_FLAG_CDASTA)) {
-					break;
-				} else if (gpt4_timeout_tick(start_tick, timeout_tick)) {
-					UFS_DBG_LOGD("buf_index: %d, buflen: %d", (int)buf_index, (int)buflen);
-					UFS_DBG_LOGD("CPort direct access time out\n");
-					return UFS_CPORT_DIR_ACC_ERR_TIMEOUT;
-				}
-			}
-		}
-	}
-
-	UFS_DBG_LOGD("data length is 0x%x\n", (int)buf_index);
-	*plen = buf_index;
-
-	return UFS_ERR_NONE;
-}
-
-int ufs_aio_pio_query_flag(struct ufs_hba *hba, enum query_opcode opcode, enum flag_idn idn, bool *flag_res)
-{
-	if (UPIU_QUERY_OPCODE_SET_FLAG == opcode)
-		return ufs_aio_pio_set_flag(hba, idn);
-	else if (UPIU_QUERY_OPCODE_READ_FLAG == opcode)
-		return ufs_aio_pio_read_flag(hba, idn, flag_res);
-	else
-		return -1;
-}
-
-int ufs_aio_pio_query_attr(struct ufs_hba *hba, enum query_opcode opcode,
-			   enum attr_idn idn, u8 index, u8 selector, u32 *attr_val)
-{
-	return -1;
-}
-
-int ufs_aio_pio_write_desc(struct ufs_hba *hba, enum desc_idn idn, int index, u8 selector, u8 *src_buf, u32 buf_len)
-{
-	return -1;
-}
-
-int ufs_aio_pio_read_flag(struct ufs_hba *hba, unsigned char flag_idx, bool *value)
-{
-	int ret = 0;
-	/* unsigned char buf[14]={0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}; */
-	u32 resp_read = 0;
-
-	unsigned char req_upiu[32] = {0x0};
-	unsigned char resp_upiu[32] = {0x0};
-
-	req_upiu[0] = UPIU_TRANSACTION_QUERY_REQ;
-	req_upiu[3] = 0;
-	req_upiu[5] = UPIU_QUERY_FUNC_STANDARD_READ_REQUEST;
-	req_upiu[12] = UPIU_QUERY_OPCODE_READ_FLAG;
-	req_upiu[13] = flag_idx; /* flag_idn */
-
-	ret = ufs_aio_pio_cport_direct_write(hba, req_upiu, LEN_32, 1, LEN_1000); /* send query request upiu */
-
-	UFS_DBG_LOGD("Not sleep, use polling!!!\n");
-
-	ret = ufs_aio_pio_cport_direct_read(hba, resp_upiu, LEN_32, &resp_read, LEN_1000, FALSE, 0); /* get query response upiu */
-
-	if (resp_upiu[6] != UPIU_RESPONSE_SUCCESS)
-		return UFS_EXIT_FAILURE;
-
-	UFS_DBG_LOGD("flag read flag_ind:%d value:%d\n", flag_idx, resp_upiu[23]);
-
-	*value = (bool)resp_upiu[23];
-
-	if (resp_read > 0) {
-		unsigned long i;
-
-		UFS_DBG_LOGD("get read flag query response upiu (byte %d):\n", resp_read);
-
-		for (i = 0; i < resp_read; i++) {
-			UFS_DBG_LOGD("0x%x ", resp_upiu[i]);
-		}
-
-		UFS_DBG_LOGD("\n");
-	}
-
-	return ret;
-
-}
-
-
-
-/* @SET FLAG @In2:flag_idn */
-/* ex: tools 57 1    fDeviceInit Set */
-
-int ufs_aio_pio_set_flag(struct ufs_hba *hba, unsigned char flag_idx)
-{
-	int ret = 0;
-	u32 resp_read = 0;
-
-	unsigned char resp_upiu[32] = {0x0};
-
-	unsigned char req_upiu[32] = {0x0};
-
-	req_upiu[0] = UPIU_TRANSACTION_QUERY_REQ;
-	req_upiu[3] = 0;
-	req_upiu[5] = UPIU_QUERY_FUNC_STANDARD_WRITE_REQUEST;
-	req_upiu[12] = UPIU_QUERY_OPCODE_SET_FLAG;
-	req_upiu[13] = flag_idx;
-
-	UFS_DBG_LOGD("flag set flag_ind:%d\n", flag_idx);
-	ret = ufs_aio_pio_cport_direct_write(hba, req_upiu, LEN_32, 1, LEN_1000); /* send query request upiu */
-
-	UFS_DBG_LOGD("Not sleep, use polling!!!\n");
-
-	ret = ufs_aio_pio_cport_direct_read(hba, resp_upiu, LEN_32, &resp_read, LEN_1000, FALSE, 0); /* get query response upiu */
-
-	if (resp_upiu[6] != UPIU_RESPONSE_SUCCESS)
-		return UFS_EXIT_FAILURE;
-
-	if (resp_read > 0) {
-		unsigned long i;
-
-		UFS_DBG_LOGD("get set flag query response upiu (byte: %d):\n", resp_read);
-		for (i = 0; i < resp_read; i++) {
-			UFS_DBG_LOGD("0x%x ", resp_upiu[i]);
-		}
-		UFS_DBG_LOGD("\n");
-	}
-
-	return ret;
-}
-
-int ufs_aio_pio_nopin_nopout(struct ufs_hba *hba)
-{
-	int ret = 0;
-	unsigned char nopout_cmd[UFS_AIO_PIO_UPIU_CMD_BUF_SIZE], nopin_cmd[UFS_AIO_PIO_UPIU_CMD_BUF_SIZE];
-	u32 resp_read = 0;
-
-	memset(nopout_cmd, 0, sizeof(nopout_cmd));
-	memset(nopin_cmd, 0, sizeof(nopin_cmd));
-
-	ret = ufs_aio_pio_cport_direct_write(hba, nopout_cmd, LEN_32, 1, LEN_1000); /* send nopout */
-	if (ret != UFS_ERR_NONE)
-		return UFS_NOPOUT_NOPIN_CPORT_TX_ERR;
-
-	ret = ufs_aio_pio_cport_direct_read(hba, nopin_cmd, LEN_32, &resp_read, LEN_1000, FALSE, 0); /* get nopin */
-	if (ret != UFS_ERR_NONE)
-		return UFS_NOPOUT_NOPIN_CPORT_RX_ERR;
-
-#ifdef MSG_DEBUG
-#ifdef UFS_UPIU_DEBUG
-	if (resp_read > 0) {
-		unsigned long i;
-
-		UFS_DBG_LOGD("get nopin upiu (byte:%d):\n", resp_read);
-		for (i = 0; i < resp_read; i++) {
-			UFS_DBG_LOGD("0x%x ", nopin_cmd[i]);
-		}
-		UFS_DBG_LOGD("\n");
-	}
-#endif
-#endif
-
-	/* Error handling */
-	if ((nopin_cmd[0] != UPIU_TRANSACTION_NOP_IN) ||  (nopin_cmd[6] != UPIU_RESPONSE_SUCCESS))
-		return UFS_NOPOUT_NOPIN_ERR;
-
-	return ret;
-
-}
-
-int ufs_aio_pio_read_desc(struct ufs_hba *hba, enum desc_idn desc_id, int desc_index, u8 selector, u8 *buf, u32 buf_size)
-{
-	int ret = UFS_ERR_NONE;
-	u32 resp_read = 0;
-
-	memset(ufs_req_upiu, 0, sizeof(ufs_req_upiu));
-	memset(ufs_resp_upiu, 0, sizeof(ufs_resp_upiu));
-	memset(buf, 0, buf_size);
-
-	ufs_req_upiu[0] = UPIU_TRANSACTION_QUERY_REQ;
-	ufs_req_upiu[3] = 0;            /* Task Tag */
-	ufs_req_upiu[5] = UPIU_QUERY_FUNC_STANDARD_READ_REQUEST;
-	ufs_req_upiu[12] = UPIU_QUERY_OPCODE_READ_DESC;
-	ufs_req_upiu[13] = desc_id;     /* Descriptor IDN */
-	ufs_req_upiu[14] = desc_index;  /* Index */
-	ufs_req_upiu[15] = selector;  /* Index */
-
-	ufs_req_upiu[10] = 0;                           /* Data segment length (MSB) */
-	ufs_req_upiu[11] = buf_size;                    /* Data segment length (LSB) */
-	ufs_req_upiu[18] = 0;                           /* Transaction Specific Fields for READ DESCRIPTOR OPCODE: Length (MSB) */
-	ufs_req_upiu[19] = buf_size;                    /* Transaction Specific Fields for READ DESCRIPTOR OPCODE: Length (LSB) */
-
-	ret = ufs_aio_pio_cport_direct_write(hba, ufs_req_upiu, LEN_32, 1, LEN_1000); /* send query request UPIU */
-	if (ret != UFS_ERR_NONE)
-		return UFS_READ_DESC_CPORT_TX_ERR;
-
-	ret = ufs_aio_pio_cport_direct_read(hba, ufs_resp_upiu, LEN_32, &resp_read, LEN_1000, FALSE, 0); /* get query response UPIU (top 32 bytes, before data) */
-	if (ret != UFS_ERR_NONE)
-		return UFS_READ_DESC_CPORT_RX_ERR;
-
-#ifdef MSG_DEBUG
-#ifdef UFS_UPIU_DEBUG
-	if (resp_read > 0) {
-		unsigned long i;
-
-		UFS_DBG_LOGD("get read device descriptor before data (byte:%d):\n", resp_read);
-		for (i = 0; i < resp_read; i++) {
-			UFS_DBG_LOGD("0x%x ", ufs_resp_upiu[i]);
-		}
-		UFS_DBG_LOGD("\n");
-	}
-#endif
-#endif
-
-	/* Error handling */
-	if ((ufs_resp_upiu[0] != UPIU_TRANSACTION_QUERY_RSP) ||  (ufs_resp_upiu[6] != UPIU_RESPONSE_SUCCESS))
-		return UFS_READ_DESC_ERR;
-
-	ret = ufs_aio_pio_cport_direct_read(hba, buf, ((ufs_resp_upiu[18] << 8) | ufs_resp_upiu[19]), &resp_read, LEN_1000, FALSE, 0); /* get query response UPIU (data part) */
-
-	if (ret != UFS_ERR_NONE)
-		return UFS_READ_DESC_CPORT_RX_ERR;
-
-#ifdef MSG_DEBUG
-#ifdef UFS_UPIU_DEBUG
-	if (resp_read > 0) {
-		unsigned long i;
-
-		UFS_DBG_LOGD("get device descriptor data (byte:%d)\n", resp_read);
-		for (i = 0; i < resp_read; i++) {
-			UFS_DBG_LOGD("0x%x ", buf[i]);
-		}
-		UFS_DBG_LOGD("\n");
-	}
-#endif
-#endif
-
-	return ret;
-
-}
-
-/* int ufs_aio_pio_dme_set(struct ufs_hba * hba, u32 uic_cmd, uint16 mib_attribute, uint16 gen_select_index, u32 value, u32 *return_code, int retry_ms) */
-int ufs_aio_pio_dme_set_attr(struct ufs_hba *hba, u32 attr_sel, u8 attr_set, u32 mib_val, u8 peer, u32 *return_code, int retry_ms)
-{
-	u32 ret = 0;
-	u32 timeout_tick = 0, start_tick = 0;
-
-	if (return_code)
-		*return_code = 0;
-
-	ufshcd_writel(hba, attr_sel, REG_UIC_COMMAND_ARG_1);
-	ufshcd_writel(hba, UIC_ARG_ATTR_TYPE(attr_set), REG_UIC_COMMAND_ARG_2);
-	ufshcd_writel(hba, mib_val, REG_UIC_COMMAND_ARG_3);
-	ufshcd_writel(hba, (peer ? UIC_CMD_DME_PEER_SET : UIC_CMD_DME_SET) & COMMAND_OPCODE_MASK, REG_UIC_COMMAND);
-
-	/* get timeout tick */
-#ifdef MTK_UFS_DRV_DA
-	timeout_tick  = gpt4_time2tick_ms(retry_ms);
-	start_tick    = gpt4_get_current_tick();
-#endif
-
-	while (1) {
-		ret = ufshcd_readl(hba, REG_INTERRUPT_STATUS);
-
-		if ((ret & 0x400) == 0x400) {
-			ufshcd_writel(hba, 0x400, REG_INTERRUPT_STATUS);
-			break;
-		}
-
-		if (gpt4_timeout_tick(start_tick, timeout_tick)) {
-			UFS_DBG_LOGD("ERROR : UIC command fail (timeout).\n");
-			return UFS_UIC_CMD_ERR_TIMEOUT;
-		}
-	}
-
-	ret = ufshcd_readl(hba, REG_UIC_COMMAND_ARG_2);
-
-	if (ret & 0xFF) {
-		UFS_DBG_LOGD("ERROR : ufs_aio_pio_dme_set_attr fail (error arg2: 0x%x)\n", ret);
-
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_PHY_ADAPTER_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_DATA_LINK_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_NETWORK_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_TRANSPORT_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_DME);
-
-		if (return_code)
-			*return_code = ret;
-
-		return UFS_UIC_CMD_ERR;
-	}
-
-	return UFS_ERR_NONE;
-}
-
-int ufs_aio_pio_dme_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val)
-{
-	return ufs_aio_pio_dme_set_attr(hba, attr_sel, ATTR_SET_NOR, mib_val, DME_LOCAL, NULL, 1000);
-}
-
-int ufs_aio_pio_dme_peer_set(struct ufs_hba *hba, u32 attr_sel, u32 mib_val)
-{
-	return ufs_aio_pio_dme_set_attr(hba, attr_sel, ATTR_SET_NOR, mib_val, DME_PEER, NULL, 1000);
-}
-
-int ufs_aio_pio_dme_get_attr(struct ufs_hba *hba, u32 attr_sel, u32 *mib_val, u8 peer, u32 *return_code, int retry_ms)
-{
-	u32 ret;
-	u32 timeout_tick = 0, start_tick = 0;
-
-	if (return_code)
-		*return_code = 0;
-
-	ufshcd_writel(hba, attr_sel, REG_UIC_COMMAND_ARG_1);
-	ufshcd_writel(hba, 0, REG_UIC_COMMAND_ARG_2);
-	ufshcd_writel(hba, 0, REG_UIC_COMMAND_ARG_3);
-	ufshcd_writel(hba, (peer ? UIC_CMD_DME_PEER_GET : UIC_CMD_DME_GET) & COMMAND_OPCODE_MASK, REG_UIC_COMMAND);
-
-	/* get timeout tick */
-#ifdef MTK_UFS_DRV_DA
-	timeout_tick  = gpt4_time2tick_ms(retry_ms);
-	start_tick    = gpt4_get_current_tick();
-#endif
-
-	while (1) {
-		ret = ufshcd_readl(hba, REG_INTERRUPT_STATUS);
-
-		if ((ret & 0x400) == 0x400) {
-			ufshcd_writel(hba, 0x400, REG_INTERRUPT_STATUS);
-			break;
-		}
-
-		if (gpt4_timeout_tick(start_tick, timeout_tick)) {
-			UFS_DBG_LOGD("ERROR : UIC command fail (timeout).\n");
-			return UFS_UIC_CMD_ERR_TIMEOUT;
-		}
-	}
-
-	ret = ufshcd_readl(hba, REG_UIC_COMMAND_ARG_2);
-
-	if (ret & 0xFF) {
-		UFS_DBG_LOGD("ERROR : UIC command fail.\n");
-
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_PHY_ADAPTER_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_DATA_LINK_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_NETWORK_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_TRANSPORT_LAYER);
-		ufs_aio_dbg_show_reg(hba, REG_UIC_ERROR_CODE_DME);
-
-		if (return_code)
-			*return_code = ret;
-
-		return UFS_UIC_CMD_ERR;
-	}
-
-	*mib_val = ufshcd_readl(hba, REG_UIC_COMMAND_ARG_3);
-
-	return UFS_ERR_NONE;
-
-}
-
-int ufs_aio_pio_dme_get(struct ufs_hba *hba, u32 attr_sel, u32 *mib_val)
-{
-	return ufs_aio_pio_dme_get_attr(hba, attr_sel, mib_val, DME_LOCAL, NULL, 1000);
-}
-
-int ufs_aio_pio_dme_peer_get(struct ufs_hba *hba, u32 attr_sel, u32 *mib_val)
-{
-	return ufs_aio_pio_dme_get_attr(hba, attr_sel, mib_val, DME_PEER, NULL, 1000);
-}
-
-#endif /* UFS_CFG_ENABLE_PIO */
 

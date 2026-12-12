@@ -199,19 +199,16 @@ static int POSTMASKConfig(DISP_MODULE_ENUM module,
 				void *handle)
 {
 	unsigned int value = 0;
-#ifdef MTK_ROUND_CORNER_SUPPORT
 	LCM_ROUND_CORNER *round_corner = &(pConfig->round_corner_params);
 #ifndef POSTMASK_DRAM_MODE
 	unsigned int i = 0;
 	unsigned char *p;
 	unsigned int num = 0;
 #endif
-#endif
 
 	if (!pConfig->dst_dirty)
 		return 0;
 
-#ifdef MTK_ROUND_CORNER_SUPPORT
 	DDPMSG("%s size:(%d,%d), en:%d, pattern:(%d,%d), mem:(%p,%d)\n",
 		   __func__, pConfig->dst_w, pConfig->dst_h,
 		   round_corner->round_corner_en,
@@ -219,7 +216,6 @@ static int POSTMASKConfig(DISP_MODULE_ENUM module,
 		   round_corner->h_bot,
 		   round_corner->lt_addr,
 		   round_corner->tp_size);
-#endif
 
 	value = (REG_FLD_VAL((PM_BLEND_CFG_FLD_A_EN), 1) |
 		 REG_FLD_VAL((PM_BLEND_CFG_FLD_PARGB_BLD), 0) |
@@ -233,7 +229,6 @@ static int POSTMASKConfig(DISP_MODULE_ENUM module,
 		 REG_FLD_VAL((PM_SIZE_FLD_VSIZE), pConfig->dst_h));
 	DISP_REG_SET(handle, DISP_REG_POSTMASK_SIZE, value);
 
-#if defined(MTK_ROUND_CORNER_SUPPORT)
 	if (round_corner->round_corner_en == 1) {
 #if !defined(DISP_HW_RC)
 		DDPERR("unsupport round corner mode\n");
@@ -347,15 +342,6 @@ static int POSTMASKConfig(DISP_MODULE_ENUM module,
 			 REG_FLD_VAL((PM_CFG_FLD_STALL_CG_ON), 1));
 		DISP_REG_SET(handle, DISP_REG_POSTMASK_CFG, value);
 	}
-#else
-	/*enable BYPASS postmask*/
-	value = (REG_FLD_VAL((PM_CFG_FLD_RELAY_MODE), 1) |
-		 REG_FLD_VAL((PM_CFG_FLD_DRAM_MODE), 1) |
-		 REG_FLD_VAL((PM_CFG_FLD_BGCLR_IN_SEL), 1) |
-		 REG_FLD_VAL((PM_CFG_FLD_GCLAST_EN), 1) |
-		 REG_FLD_VAL((PM_CFG_FLD_STALL_CG_ON), 1));
-	DISP_REG_SET(handle, DISP_REG_POSTMASK_CFG, value);
-#endif
 
 	return 0;
 }

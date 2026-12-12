@@ -15,7 +15,6 @@
 #include "transfer.h"
 #include "pal_log.h"
 
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_EMMC_SUPPORT))
 extern u64 emmc_write(u32 part_id, u64 offset, void *data, u64 size);
 
 static void write_bulk_internal(bulk_status_t* status);
@@ -64,5 +63,4 @@ void write_bulk_data(bulk_status_t* status, uint8* data, uint32 length)
 	return;
 }
 
-#endif
 

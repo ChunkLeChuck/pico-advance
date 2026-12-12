@@ -205,13 +205,8 @@ typedef enum {
 } CHIP_HW_VER;
 
 typedef struct {      /* RAM configuration */
-#ifndef MTK_LM_MODE
-	unsigned long start;
-	unsigned long size;
-#else
 	unsigned long long start;
 	unsigned long long size;
-#endif
 } BI_DRAM;
 
 

@@ -908,11 +908,9 @@ extern int mmc_legacy_init(int verbose);
 extern unsigned int mmc_set_write_protect(int dev_num,u32 partition_id,unsigned long blknr,u32 blkcnt,STORAGE_WP_TYPE type);
 #endif
 
-#if defined(MTK_EMMC_SUPPORT_OTP)
 uint32 mmc_otp_start(int dev_num, unsigned long otpStart);
 int mmc_otp_lock(int dev_num, unsigned long blknr, ulong blkcnt, unsigned int part_id);
 int mmc_otp_status(int dev_num, unsigned long blknr, ulong blkcnt, unsigned int *status);
-#endif
 
 typedef enum {
 	EMMC_PART_USER = EXT_CSD_PART_CFG_DEFT_PART,

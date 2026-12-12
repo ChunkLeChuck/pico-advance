@@ -80,9 +80,7 @@
 
 #elif defined(MTK_UFS_DRV_DA)
 
-#if (DA_MODE == DA_MODE_FPGA)
 #define UFS_CFG_FPGA_PLATFORM
-#endif
 
 #endif
 
@@ -113,19 +111,11 @@
 #endif
 #endif
 
-#ifdef UFS_CFG_DEFAULT_PIO
-#ifndef UFS_CFG_ENABLE_PIO
-#error "PIO mode shall be enabled since PIO is selected as default mode"
-#endif
-#endif
 
 #if !defined(UFS_CFG_DEFAULT_DMA) && !defined(UFS_CFG_DEFAULT_PIO)
 #error "Must define DMA or PIO as default mode"
 #endif
 
-#if defined(UFS_CFG_DEFAULT_DMA) && defined(UFS_CFG_DEFAULT_PIO)
-#error "Must define only UFS_CFG_DEFAULT_DMA or only UFS_CFG_DEFAULT_PIO"
-#endif
 
 /*--------------------------------------------------------------------------*/
 /* AIO Driver Features                                                      */
@@ -217,13 +207,8 @@ enum {
 #ifndef UFS_CFG_SAFE_BRING_UP
 
 #if defined(MTK_UFS_DRV_PRELOADER)
-#if defined(SLT)
-#define UFS_DEV_MAX_GEAR_RX     (3)
-#define UFS_DEV_MAX_GEAR_TX     (3)
-#else
 #define UFS_DEV_MAX_GEAR_RX     (1)
 #define UFS_DEV_MAX_GEAR_TX     (1)
-#endif
 #define UFS_DEV_MAX_LANE_RX     (1)
 #define UFS_DEV_MAX_LANE_TX     (1)
 #define UFS_DEV_DEFAULT_HS_RATE (PA_HS_MODE_B)

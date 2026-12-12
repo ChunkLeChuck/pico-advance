@@ -176,7 +176,6 @@ end:
 
 static uint32_t boot_authentication(uint32_t bootimg_type)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	uint32_t policy_entry_idx = 0;
 	uint32_t img_auth_required = 0;
 
@@ -191,10 +190,6 @@ static uint32_t boot_authentication(uint32_t bootimg_type)
 	pal_log_err("[avb] img_auth_required = %d\n", img_auth_required);
 
 	return img_auth_required;
-#else
-	pal_log_err("[avb] img_auth_required = 0\n");
-	return 0;
-#endif
 }
 
 static uint32_t avb_cmdline_postprocessing(char *cmdline, void *fdt)
@@ -406,7 +401,6 @@ int load_vfy_boot(uint32_t bootimg_type, uint32_t addr)
 	} else
 		pal_log_debug("[avb] avb heap alloc 0x%x\n", (uint32_t)avb_heap);
 
-#ifdef MTK_SEC_FASTBOOT_UNLOCK_SUPPORT
 #if defined(MTK_DM_VERITY_OFF) || defined(MTK_BUILD_DEFAULT_UNLOCK) || !defined(MTK_SECURITY_SW_SUPPORT)
 	/* This feature is for test purpose only.
 	 * we unlock device without wiping userdata, which should not
@@ -416,20 +410,17 @@ int load_vfy_boot(uint32_t bootimg_type, uint32_t addr)
 	 * wipe userdata in boot process, Android will never get a properly
 	 * formatted userdata.
 	 */
-#ifdef MTK_SECURITY_SW_SUPPORT
 	/* unlock device */
 	if (sec_set_device_lock(0) != 0) {
 		ret = ERR_AVB_UNLOCK_DEVICE_FAILED;
 		goto end;
 	}
-#endif
 
 	/* disable verification */
 	if (avb_user_verification_set(ab_ops.ops, get_suffix(), 0) != true) {
 		ret = ERR_AVB_SET_VERIFICATION_FAILED;
 		goto end;
 	}
-#endif
 #endif
 
 	if (boot_authentication(bootimg_type) == 0)
@@ -526,9 +517,7 @@ end:
 	/* if device state is "unlocked," override
 	 * boot state with "ORANGE."
 	 */
-#ifdef MTK_SECURITY_SW_SUPPORT
 	ret = get_lock_state(&lock_state);
-#endif
 	/*
 	 * AYANEO Pocket Air Mini: unlocked / custom firmware. Always boot in the
 	 * orange (unlocked) state so the kernel cmdline gets

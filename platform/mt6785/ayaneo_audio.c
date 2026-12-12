@@ -196,9 +196,6 @@ static inline void pmic_rmw(unsigned int reg, unsigned int mask, unsigned int va
 /* playback volume, 0-100 percent (0 = silent). Set via the build (see the
  * project .mk); applied in code by scaling the decoded PCM so the stored asset
  * stays full-scale and the level is a flexible per-build/per-user knob. */
-#ifndef AYANEO_AUDIO_VOLUME
-#define AYANEO_AUDIO_VOLUME	40
-#endif
 /* software fade applied to the tail of the clip so the stream ends at zero */
 #define AYANEO_AUDIO_FADE_MS	24
 
@@ -295,9 +292,7 @@ static void headset_volume_ramp_to_0db(void)
 /* pull-down HPL/R to AVSS28 disable: i 7->0, hp_pull_down(false) */
 static void hp_pull_down_off(void)
 {
-#if defined(KONKR_KPA)
 	return;
-#endif
 	int i;
 	for (i = 7; i >= 0; i--) {
 		pmic_rmw(MT6359_AUDDEC_ANA_CON2, (0x7 << 12), ((unsigned)i << 12));
@@ -309,9 +304,7 @@ static void hp_pull_down_off(void)
  * the HP outputs to VCM so there is no charge for the amp to discharge (pop). */
 static void hp_pull_down_on(void)
 {
-#if defined(KONKR_KPA)
 	return;
-#endif
 	int i;
 	for (i = 0; i <= 7; i++) {
 		pmic_rmw(MT6359_AUDDEC_ANA_CON2, (0x7 << 12), ((unsigned)i << 12));
@@ -328,9 +321,7 @@ static void hp_pull_down_on(void)
  */
 static void mt6359_hp_on(void)
 {
-#if defined(KONKR_KPA)
 	return;   /* no headphone path on the Konkr: the AW88166 amps on I2S3 are the speakers */
-#endif
 	mt6359_dl_common_on();
 
 	/* bias (non-hifi): DRBIAS_HP=5uA, IBIAS_ZCD=3uA, IBIAS_HP=4uA */
@@ -392,7 +383,6 @@ static void afe_dl1_setup(unsigned int phys, unsigned int bytes)
 	con0 |= (10u << 24) | (3u << 12) | (3u << 20);
 	afe_w(AFE_DL1_CON0, con0);
 
-#if defined(KONKR_KPA)
 	/* Konkr: the speakers are two AW88166 smart amps on I2S3 (GPIO67 BCK, GPIO68 LRCK, GPIO71
 	 * DO, mode 1), not the MT6359 headphone path. Route DL1 to I2S3 and clock the output as
 	 * the stock kernel does (I2S format, 48 kHz, 32 bit slots = 64fs BCK, normal jitter mode). */
@@ -407,7 +397,6 @@ static void afe_dl1_setup(unsigned int phys, unsigned int bytes)
 	afe_rmw(AFE_DAC_CON0, (1u << 4), (1u << 4));
 	{ extern void ayaneo_aw88166_start(void); ayaneo_aw88166_start(); }   /* amps lock to the running BCK */
 	return;
-#endif
 	/* interconnect: DL1 ch1 -> ADDA_DL_CH1 (CONN3), ch2 -> ADDA_DL_CH2 (CONN4) */
 	afe_rmw(AFE_CONN3, (1u << 5), (1u << 5));	/* I_DL1_CH1 */
 	afe_rmw(AFE_CONN4, (1u << 6), (1u << 6));	/* I_DL1_CH2 */
@@ -433,12 +422,10 @@ static void afe_dl1_setup(unsigned int phys, unsigned int bytes)
 
 static void afe_dl1_stop(void)
 {
-#if defined(KONKR_KPA)
 	{ extern void ayaneo_aw88166_stop(void); ayaneo_aw88166_stop(); }   /* mute + power down before the clocks stop */
 	afe_rmw(AFE_DAC_CON0, (1u << 4), 0);		/* DL1_ON = 0 */
 	afe_rmw(AFE_I2S_CON3, 1u, 0);			/* I2S3 off */
 	return;
-#endif
 	afe_rmw(AFE_DAC_CON0, (1u << 4), 0);		/* DL1_ON = 0 */
 	afe_rmw(AFE_ADDA_DL_SRC2_CON0, (1u << 0), 0);	/* DL_2_SRC_ON = 0 */
 	afe_rmw(AFE_ADDA_UL_DL_CON0, (1u << 0), 0);	/* ADDA_AFE_ON = 0 */
@@ -446,14 +433,12 @@ static void afe_dl1_stop(void)
 
 static void spk_amp_enable(int on)
 {
-#ifdef KONKR_KPA
 	/* On the Konkr GPIO24/GPIO21 are the RESET lines of the two AW883xx smart amps (i2c6 0x34 /
 	 * 0x35, fed over I2S3), not enables for a dumb class-D stage. Toggling them here would drop
 	 * the amps in and out of reset with nothing configured behind them. Leave them alone until
 	 * the AW883xx bring-up exists; the MT6359 headphone path below plays into nothing. */
 	(void)on;
 	return;
-#endif
 	mt_set_gpio_mode(AYANEO_SPK_EN_GPIO, 0);
 	mt_set_gpio_dir(AYANEO_SPK_EN_GPIO, 1);
 	mt_set_gpio_out(AYANEO_SPK_EN_GPIO, on ? 1 : 0);
@@ -468,9 +453,7 @@ static void spk_amp_enable(int on)
  */
 static void mt6359_hp_mute_ramp(void)
 {
-#if defined(KONKR_KPA)
 	return;
-#endif
 	int idx;
 
 	for (idx = 9; idx <= 0x1f; idx++) {
@@ -561,151 +544,6 @@ void jack_poll(void);
 
 /* The boot chime (a clip in boot_b, played with the old boot animation) is retired: the GBA BIOS
  * boot from the card is the intro, and the SD build reads nothing from boot_b. */
-#if !defined(AYANEO_GBA_SD)
-/*
- * The whole audio life-cycle on its own thread so it never stalls the boot
- * animation: load + decode the clip, wait the start delay, bring up the codec,
- * play exactly once, then shut down cleanly.
- */
-static int ayaneo_audio_thread(void *arg)
-{
-	unsigned char hdr[AYANEO_AUDIO_HDR];
-	unsigned int magic, rate, pcm_bytes, ch, bits, clen;
-	unsigned long zlen;
-	unsigned char *comp;
-	unsigned int t0;
-	ssize_t got;
-
-	t0 = (unsigned int)current_time();
-
-	got = partition_read(AYANEO_AUDIO_PART, AYANEO_AUDIO_OFF, hdr, AYANEO_AUDIO_HDR);
-	if (got != (ssize_t)AYANEO_AUDIO_HDR)
-		goto done;
-
-	magic     = rd32(hdr + 0);
-	rate      = rd32(hdr + 8);
-	pcm_bytes = rd32(hdr + 12);
-	ch        = rd16(hdr + 16);
-	bits      = rd16(hdr + 18);
-	clen      = rd32(hdr + 20);
-
-	if (magic != AYANEO_AUDIO_MAGIC || pcm_bytes == 0 ||
-	    pcm_bytes > AYANEO_PCM_MAX || clen == 0 || clen > AYANEO_AUDIO_COMPMAX ||
-	    clen * 2 > AYANEO_PCM_MAX ||	/* keep the tail scratch safe (see below) */
-	    ch != 2 || bits != 16 || rate == 0) {
-#ifdef AYANEO_DEBUG_LOGGING
-		dprintf(CRITICAL, "AYANEO_AUD: bad blob magic=0x%x rate=%u pcm=%u clen=%u ch=%u bits=%u\n",
-			magic, rate, pcm_bytes, clen, ch, bits);
-#endif
-		goto done;
-	}
-
-	/*
-	 * Scratch for the compressed payload lives at the tail of s_pcm (no extra
-	 * memory - LK's heap is tight and a separate buffer starves the secure-
-	 * image verify). Place it at PCM_MAX-clen: decode writes forward from 0
-	 * and reads forward from there; because the data compresses (clen*2 <=
-	 * PCM_MAX, checked above) the read pointer always stays ahead of the write
-	 * pointer, so zunzip never clobbers unread bytes (which corrupted the tail
-	 * into static before).
-	 */
-	comp = (pcm_bytes + clen <= AYANEO_PCM_MAX)
-	     ? s_pcm + pcm_bytes			/* no overlap at all */
-	     : s_pcm + AYANEO_PCM_MAX - clen;		/* safe tail overlap */
-	got = partition_read(AYANEO_AUDIO_PART, AYANEO_AUDIO_OFF + AYANEO_AUDIO_HDR,
-			     comp, clen);
-	if (got != (ssize_t)clen)
-		goto done;
-
-	zlen = clen;
-	if (zunzip(comp, &zlen, s_pcm, (int)pcm_bytes, 0) != 0)
-		goto done;
-
-	/* use the persisted volume so the chime matches the level set in-game */
-	ayaneo_settings_load();
-	if (s_gbc_vol == 0)			/* silent: skip playback entirely */
-		goto done;
-	apply_volume(pcm_bytes, (unsigned int)s_gbc_vol);
-	apply_tail_fade(pcm_bytes, rate);
-	arch_clean_cache_range((addr_t)s_pcm, pcm_bytes);
-
-	/* exact clip duration -> play once (no replay of the ring buffer) */
-	s_audio_ms = (unsigned int)(((unsigned long long)(pcm_bytes / 4)
-				    * 1000ull) / rate);
-
-	/* hold off the requested start delay (measured from thread start) */
-	while (!s_audio_stop_req &&
-	       (unsigned int)current_time() - t0 < AYANEO_AUDIO_DELAY_MS)
-		thread_sleep(20);
-	if (s_audio_stop_req)
-		goto done;
-
-	/* power up: audio MTCMOS domain, codec analog, then AFE memif */
-	spm_mtcmos_ctrl_audio(STA_POWER_ON);
-	mt6359_hp_on();
-	afe_dl1_setup((unsigned int)(addr_t)s_pcm, pcm_bytes);
-	mdelay(2);			/* let the HP output settle before the amp */
-	spk_amp_enable(1);
-	jack_detect_init();		/* bring the accdet comparator up once the path is live */
-	ATRACE("AYANEO_AUD: playing rate=%u pcm=%u ms=%u aud_on=%d VAUD18=0x%x CON14=0x%x CON0(rb)=0x%x DAC_CON0=0x%x CON9=0x%x amp_out=%d\n",
-		rate, pcm_bytes, s_audio_ms,
-		!!(DRV_Reg32(PWR_STATUS) & AUDIO_PWR_STA_MASK),
-		pmic_r(MT6359_LDO_VAUD18_CON0), pmic_r(MT6359_AUDDEC_ANA_CON14),
-		pmic_r(MT6359_AUDDEC_ANA_CON0), afe_r(AFE_DAC_CON0),
-		pmic_r(MT6359_AUDDEC_ANA_CON9), mt_get_gpio_out(0x80000000u | 24));
-
-	/*
-	 * Play exactly once. The memif is a hardware ring, so watch the DMA read
-	 * pointer (AFE_DL1_CUR): the instant it wraps back toward the buffer start
-	 * (cur decreases) one full pass is done - stop immediately so it never
-	 * repeats. This is position-based, so it cannot drift or be fooled by
-	 * scheduling latency the way a time estimate could.
-	 */
-	{
-		/*
-		 * Play exactly once. The memif is a hardware ring; watching the DMA read
-		 * pointer (AFE_DL1_CUR) wrap tells us one full pass is done. But the very
-		 * first sample of prev must not be taken before the DMA has actually
-		 * started moving: in the release build there is no logging delay between
-		 * afe_dl1_setup/amp-enable and this read, so prev can be sampled at t=0
-		 * and the next read already reads lower, faking a wrap and cutting the
-		 * chime to silence. Two guards make this timing-independent:
-		 *   1) only accept a wrap once at least half the clip has elapsed, and
-		 *   2) a hard backstop at the exact clip length + margin, so we always
-		 *      stop after one pass even if the wrap edge is missed.
-		 * s_audio_ms is the exact clip duration (from the sample count).
-		 */
-		unsigned int start_ms = (unsigned int)current_time();
-		unsigned int prev = afe_r(AFE_DL1_CUR);
-		int seen_progress = 0;
-		ATRACE("AYANEO_AUD: chime play begin cur=0x%x ms=%u t=%u\n",
-			prev, s_audio_ms, start_ms);
-		while (!s_audio_stop_req) {
-			unsigned int cur = afe_r(AFE_DL1_CUR);
-			unsigned int elapsed = (unsigned int)current_time() - start_ms;
-
-			if (cur != prev)
-				seen_progress = 1;
-			/* wrap, but only once we are past the midpoint of the clip */
-			if (seen_progress && cur < prev && elapsed * 2u >= s_audio_ms)
-				break;
-			/* backstop: never exceed one clip length (+ small margin) */
-			if (elapsed >= s_audio_ms + 40u)
-				break;
-			prev = cur;
-			thread_sleep(4);
-		}
-		ATRACE("AYANEO_AUD: chime done stop_req=%d last=0x%x t=%u\n",
-			s_audio_stop_req, prev, (unsigned)current_time());
-	}
-
-	audio_shutdown();
-done:
-	s_audio_active = 0;
-	return 0;
-}
-
-#endif /* !AYANEO_GBA_SD */
 
 /*
  * Public entry: spawn the audio thread. Returns immediately so the boot
@@ -713,38 +551,7 @@ done:
  */
 void ayaneo_boot_audio_start(void)
 {
-#if defined(AYANEO_GBA_SD)
 	return;				/* no boot chime (see ayaneo_audio_thread) */
-#else
-	thread_t *t;
-
-	if (s_mute_bios)		/* user muted the boot chime (persisted setting) */
-		return;
-
-#ifdef AYANEO_AUDIO_TRACE
-	/* diagnostic: force LK's UART console on even in a release build so the
-	 * chime bring-up register dump reaches the wire (uart_putc gates on both). */
-	g_boot_arg->log_enable = 1;
-	g_boot_arg->meta_log_disable = 0;
-#endif
-	if (s_audio_active)
-		return;
-	s_audio_stop_req = 0;
-	s_audio_active = 1;
-	/*
-	 * HIGH_PRIORITY so the teardown (ring-wrap detection + mute/amp-off) runs
-	 * promptly even while the HIGH_PRIORITY animation is busy; otherwise the
-	 * thread gets starved, the ring buffer loops, and the clip audibly repeats.
-	 */
-	t = thread_create("ayaneo_audio", &ayaneo_audio_thread, NULL,
-			  HIGH_PRIORITY, DEFAULT_STACK_SIZE);
-	if (t)
-		thread_resume(t);
-	else
-		s_audio_active = 0;
-	ATRACE("AYANEO_AUD: boot chime start spawned=%d t=%u\n",
-		!!t, (unsigned)current_time());
-#endif
 }
 
 void ayaneo_boot_audio_stop(void)

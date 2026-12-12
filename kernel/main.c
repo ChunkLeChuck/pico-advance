@@ -37,9 +37,6 @@
 #include <iothread.h>
 #include <version.h>
 
-#ifdef MTK_LK_IRRX_SUPPORT
-#include <platform/mtk_ir_lk_core.h>
-#endif
 
 extern void (*__ctor_list[])(void);
 extern void (*__ctor_end[])(void);
@@ -54,9 +51,6 @@ volatile unsigned int boot_time = 0;
 
 static int bootstrap2(void *arg);
 
-#if (ENABLE_NANDWRITE)
-void bootstrap_nandwrite(void);
-#endif
 
 static void print_stack_of_current_thread(void)
 {
@@ -125,12 +119,8 @@ void kmain(void)
 	dprintf(SPEW, "initializing timers\n");
 	timer_init();
 
-#ifdef  MTK_LK_IRRX_SUPPORT
-   mtk_ir_init(0);
-#endif
 
 
-#if (!ENABLE_NANDWRITE)
 	// create a thread to complete system initialization
 	dprintf(SPEW, "creating bootstrap completion thread\n");
 
@@ -157,9 +147,6 @@ void kmain(void)
 
 	// become the idle thread
 	thread_become_idle();
-#else
-        bootstrap_nandwrite();
-#endif
 }
 
 
@@ -172,12 +159,6 @@ static int bootstrap2(void *arg)
 	arch_init();
 
 	// XXX put this somewhere else
-#if WITH_LIB_BIO
-	bio_init();
-#endif
-#if WITH_LIB_FS
-	fs_init();
-#endif
 	// Allocate LK memory from mb, free before jump to kernel
 	mboot_allocate_lk_scratch_from_mblock();
 
@@ -195,24 +176,3 @@ static int bootstrap2(void *arg)
 	return 0;
 }
 
-#if (ENABLE_NANDWRITE)
-void bootstrap_nandwrite(void)
-{
-	dprintf(SPEW, "top of bootstrap2()\n");
-
-	arch_init();
-
-	// initialize the rest of the platform
-	dprintf(SPEW, "initializing platform\n");
-	platform_init();
-
-	// initialize the target
-	dprintf(SPEW, "initializing target\n");
-	target_init();
-
-	dprintf(SPEW, "calling nandwrite_init()\n");
-	nandwrite_init();
-
-	return 0;
-}
-#endif

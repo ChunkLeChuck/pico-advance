@@ -267,12 +267,6 @@ struct ufshcd_lrb {
 
 	bool intr_cmd;
 
-#ifdef UFS_CFG_CRYPTO
-	u32 crypto_en;
-	u32 crypto_cfgid;
-	u32 crypto_dunl;
-	u32 crypto_dunu;
-#endif
 };
 
 struct ufs_pa_layer_attr {
@@ -501,14 +495,6 @@ static inline void ufs_aio_hba_stop(struct ufs_hba *hba)
 	ufs_aio_writel(hba, CONTROLLER_DISABLE,  REG_CONTROLLER_ENABLE);
 }
 
-#ifdef CONFIG_MTK_UFS_TEST
-int ufs_aio_query_attr(struct ufs_hba *hba, enum query_opcode opcode,
-                       enum attr_idn idn, u8 index, u8 selector, u32 *attr_val);
-int ufs_aio_query_flag(struct ufs_hba *hba, enum query_opcode opcode,
-                       enum flag_idn idn, bool *flag_res);
-int ufs_aio_query_desc(struct ufs_hba *hba, enum query_opcode opcode,
-                       enum desc_idn idn, u8 index, void *desc, u16 len);
-#endif
 
 #define UIC_COMMAND(cmd, attr, index, value)            \
     (struct uic_command) {                    \
@@ -704,10 +690,6 @@ extern u64          ufs_aio_rpmb_get_lu_size(void);
 extern int          ufs_aio_rpmb_get_rw_size(void);
 #endif
 
-#if defined(MTK_UFS_DRV_CTP)
-extern int          ufshcd_config_pwr_mode(struct ufs_hba *hba, struct ufs_pa_layer_attr *desired_pwr_mode);
-extern u8           ufs_crypto_rw_en;
-#endif
 
 extern unsigned char g_ufs_temp_buf[];
 

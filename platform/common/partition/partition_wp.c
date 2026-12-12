@@ -45,23 +45,7 @@
 #include "ufs_aio_rpmb.h"
 #include "mmc_core.h"
 
-#ifndef MTK_EMMC_SUPPORT
-unsigned int __attribute__((weak)) mmc_set_write_protect(int dev_num,u32 partition_id,
-		unsigned long blknr,u32 blkcnt,STORAGE_WP_TYPE type)
-{
-	pal_log_info("%s is not supported\n", __func__);
-	return -ENOSYS;
-}
-#endif
 
-#ifndef MTK_UFS_SUPPORT
-int __attribute__((weak)) ufs_set_write_protect(int dev_num, ufs_logical_unit partition,
-		unsigned long blknr,u32 blkcnt, STORAGE_WP_TYPE type)
-{
-	pal_log_info("%s is not supported\n", __func__);
-	return -ENOSYS;
-}
-#endif
 
 
 int partition_write_prot_set(const char *start_part_name, const char *end_part_name, STORAGE_WP_TYPE type)

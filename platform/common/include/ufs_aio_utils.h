@@ -273,9 +273,6 @@ void itoa(char **buf, int i, int base);
 int strcmp(const char *cs, const char *ct);
 #endif
 
-#if defined(MTK_UFS_DRV_CTP)
-int strncmp(const char *s1, const char *s2, size_t n);
-#endif
 
 #endif /* _UFS_AIO_UTILS_H */
 

@@ -127,7 +127,6 @@ void mt_logo_get_custom_if(void)
  * Show first boot logo when phone boot up
  *
  */
-#ifdef AYANEO_RAINBOW_BOOT
 /*
  * AYANEO experiment: instead of blitting the static eMMC boot logo, paint a
  * scrolling diagonal rainbow. The renderer lives in dev/video/mtk_cfb.c because
@@ -137,10 +136,8 @@ void mt_logo_get_custom_if(void)
  * the FB_LAYER buffer (mt_get_fb_addr()) only shows a single latched frame.
  */
 extern void video_rainbow_boot_start(void);
-#endif /* AYANEO_RAINBOW_BOOT */
 
 static void show_stock_boot_logo(void);
-#if defined(AYANEO_GBA_SD)
 static int s_logo_deferred;
 /* The boot logo held back by mt_disp_show_boot_logo because a card was in: shown now that the SD
  * gate sent the boot to Android after all (no GammaOS card, boot=android, a failed gate). */
@@ -151,12 +148,10 @@ void ayaneo_show_deferred_logo(void)
 	s_logo_deferred = 0;
 	show_stock_boot_logo();
 }
-#endif
 
 void mt_disp_show_boot_logo(void)
 {
 	dprintf(INFO, "[lk logo: %s %d]\n",__FUNCTION__,__LINE__);
-#if defined(AYANEO_GBA_SD)
 	/*
 	 * With a card in, a normal boot may go to the GammaOS menu from the card, whose GBA BIOS
 	 * intro (or menu) is the first thing painted, so the logo would only delay it. Whether it
@@ -171,11 +166,6 @@ void mt_disp_show_boot_logo(void)
 			return;
 		}
 	}
-#elif defined(AYANEO_RAINBOW_BOOT)
-	/* non-blocking: spawn the animation thread and let boot continue */
-	video_rainbow_boot_start();
-	return;
-#endif
 	show_stock_boot_logo();
 }
 

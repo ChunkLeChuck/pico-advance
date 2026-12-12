@@ -69,8 +69,6 @@ uint32_t arch_cycle_count(void);
 
 #endif // !ASSEMBLY
 
-#if ARCH_ARM
 #include <arch/arm/ops.h>
-#endif
 
 #endif

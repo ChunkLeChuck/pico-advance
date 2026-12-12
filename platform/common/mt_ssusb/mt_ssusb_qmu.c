@@ -252,9 +252,6 @@ void qmu_tx_interrupt(u8 ep_num)
 	struct udc_endpoint     *ept;
 	ept = mt_find_ep(ep_num, USB_DIR_IN);
 
-#if defined(SUPPORT_VA)
-	gpd_current = gpd_phys_to_virt(gpd_current, USB_DIR_IN, ep_num);
-#endif
 	DBG_I("tx_gpd_last 0x%x, gpd_current 0x%x, gpd_end 0x%x, \n",  (u32)gpd, (u32)gpd_current, (u32)tx_gpd_end[ep_num]);
 
 	if (gpd == gpd_current) {//gpd_current should at least point to the next GPD to the previous last one.
@@ -276,9 +273,6 @@ void qmu_tx_interrupt(u8 ep_num)
 		ept->sent = (u32)TGPD_GET_BUF_LEN(gpd);
 
 		gpd = TGPD_GET_NEXT(gpd);
-#if defined(SUPPORT_VA)
-		gpd = gpd_phys_to_virt(gpd, USB_DIR_IN, ep_num);
-#endif
 
 		tx_gpd_last[ep_num] = gpd;
 	}
@@ -315,9 +309,6 @@ void qmu_rx_interrupt(u8 ep_num)
 
 	current_urb = ept->rcv_urb;
 
-#if defined(SUPPORT_VA)
-	gpd_current = gpd_phys_to_virt(gpd_current, USB_DIR_OUT, ep_num);
-#endif
 	DBG_I("ep_num: %d ,Rx_gpd_last: 0x%x, gpd_current: 0x%x, gpd_end: 0x%x \n",ep_num,(u32)gpd, (u32)gpd_current, (u32)rx_gpd_end[ep_num]);
 
 	if (gpd == gpd_current) {
@@ -334,9 +325,6 @@ void qmu_rx_interrupt(u8 ep_num)
 		if (TGPD_IS_FORMAT_BDP(gpd)) {
 
 			bd = (struct tbd *)TGPD_GET_DATA(gpd);
-#if defined(SUPPORT_VA)
-			bd = (struct tbd *)bd_phys_to_virt(bd,USB_DIR_OUT, ep_num);
-#endif
 
 			while (1) {
 
@@ -351,9 +339,6 @@ void qmu_rx_interrupt(u8 ep_num)
 					break;
 				}
 				bd = TBD_GET_NEXT(bd);
-#if defined(SUPPORT_VA)
-				bd = bd_phys_to_virt(bd, USB_DIR_OUT, ep_num);
-#endif
 			}
 		} else {
 			recivedlength = (u32)TGPD_GET_BUF_LEN(gpd);
@@ -375,9 +360,6 @@ void qmu_rx_interrupt(u8 ep_num)
 		      (u32)TGPD_GET_TGL(gpd), (u32)TGPD_GET_ZLP(gpd));
 
 		gpd = TGPD_GET_NEXT(gpd);
-#if defined(SUPPORT_VA)
-		gpd = gpd_phys_to_virt(gpd,USB_DIR_OUT, ep_num);
-#endif
 
 		rx_gpd_last[ep_num] = gpd;
 	}

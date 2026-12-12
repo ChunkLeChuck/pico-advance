@@ -96,27 +96,6 @@ static const char * const rpmb_err_msg[] = {
 
 };
 
-#if defined(MMC_MSDC_DRV_LK) && !defined(MTK_UFS_SUPPORT)
-int init_rpmb_sharemem(void)
-{
-	uint32_t start, size;
-	int ret = 0;
-
-	/* map shared memory for rpmb */
-	start = ROUNDDOWN((uint32_t)LK_HMAC_BASE, PAGE_SIZE);
-	size = PAGE_SIZE;
-	arch_mmu_map((uint64_t)start, (uint32_t)start,
-	             MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
-	             ROUNDUP(size, PAGE_SIZE));
-
-	ret = rpmb_init();
-	if (ret) {
-		msdc_pr_err("[%s]: RPMB rpmb_init error, ret = %d \n", __func__, ret);
-		return ret;
-	}
-	return 0;
-}
-#endif
 
 static int mmc_rpmb_pre_frame(struct mmc_rpmb_req *rpmb_req)
 {
@@ -387,49 +366,6 @@ int mmc_rpmb_get_wc(u32 *wc, int *rpmb_result)
 	return ret;
 }
 
-#if CFG_RPMB_KEY_PROGRAMED_IN_KERNEL
-int mmc_rpmb_set_key(u8 *key, int *rpmb_result)
-{
-	struct mmc_host *host = mmc_get_host(0);
-	struct mmc_card *card = mmc_get_card(0);
-	struct mmc_rpmb_cfg rpmb_cfg;
-	struct mmc_rpmb_req rpmb_req;
-	u8 *ext_csd = &card->raw_ext_csd[0];
-	u16 result = 0;
-	u8 rpmb_frame[512];
-	u8 val;
-	int ret;
-	u32 wc;
-	int i;
-
-	*rpmb_result = 0;
-	ret = mmc_rpmb_get_wc(&wc, rpmb_result);
-
-#if RPMB_KEY_DUMP
-	printf("rpmb key=\n");
-	for (i=0;i<32;i++)
-		printf("0x%x, ", key[i]);
-        printf("\n");
-#endif
-
-	/* if any errors, return it */
-	if (ret) {
-		printf("%s, get wc failed!! (%d)\n", __func__, ret);
-		return ret;
-	}
-
-	if (*rpmb_result != 7) {
-		print("mmc rpmb key already programmed!!\n");
-		return ret;
-	}
-
-	print("mmc rpmb key will be programmed in kernel, skip now!\n" );
-
-	return ret;
-
-}
-
-#else
 int mmc_rpmb_set_key(u8 *key)
 {
 	struct mmc_card *card = mmc_get_card(0);
@@ -517,7 +453,6 @@ int mmc_rpmb_set_key(u8 *key)
 	return ret;
 
 }
-#endif
 
 u32 mmc_rpmb_get_size(void)
 {

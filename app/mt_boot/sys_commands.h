@@ -44,9 +44,6 @@ void cmd_overwirte_cmdline(const char *arg, void *data, unsigned sz);
 void cmd_continue(const char *arg, void *data, unsigned sz);
 void cmd_oem_p2u(const char *arg, void *data, unsigned sz);
 void cmd_oem_append_cmdline(const char *arg, void *data, unsigned sz);
-#ifdef MTK_JTAG_SWITCH_SUPPORT
-void cmd_oem_ap_jtag(const char *arg, void *data, unsigned sz);
-#endif
 
 
 #ifdef MTK_TINYSYS_SCP_SUPPORT
@@ -55,25 +52,14 @@ void cmd_oem_scp_log_thru_ap_uart(const char *arg, void *data, unsigned sz);
 #endif  // MTK_TINYSYS_SCP_SUPPORT
 
 
-#ifdef MTK_OFF_MODE_CHARGE_SUPPORT
 void cmd_oem_off_mode_charge(const char *arg, void *data, unsigned sz);
-#endif
 #ifdef MTK_MRDUMP_SUPPORT
 void cmd_oem_mrdump(const char *arg, void *data, unsigned sz);
 void cmd_oem_mrdump_outdev(const char *arg, void *data, unsigned int sz);
 void cmd_oem_mrdump_fallocate(const char *arg, void *data, unsigned int sz);
 void cmd_oem_mrdump_chkimg(const char *arg, void *data, unsigned int sz);
 #endif
-#ifdef MTK_TC7_COMMON_DEVICE_INTERFACE
-void cmd_oem_ADB_Auto_Enable(const char *arg, void *data, unsigned sz);
-#endif
-#ifdef MTK_USB2JTAG_SUPPORT
 void cmd_oem_usb2jtag(const char *arg, void *data, unsigned sz);
-#endif
-#ifdef MTK_AB_OTA_UPDATER
 void cmd_set_active(const char *arg, void *data, unsigned sz);
-#endif
-#ifdef FASTBOOT_DUMP_LOG
 void cmd_oem_dump_log(const char *arg, void *data, unsigned sz);
-#endif
 #endif

@@ -29,11 +29,7 @@
  * MEDIATEK FOR SUCH MEDIATEK SOFTWARE AT ISSUE.
  */
 #include <platform/mt_typedefs.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/errno.h>
 #include <platform/mt_reg_base.h> // to get bootdevice base address
 #include <debug.h>
@@ -43,15 +39,9 @@
 #include <part_status.h>
 #include <pal_log.h>
 #include <block_generic_interface.h>
-#ifdef MTK_AB_OTA_UPDATER
 #include <bootctrl.h>
-#endif
-#if defined(MTK_UFS_SUPPORT)
 #include "ufs_aio_core.h"
-#endif
-#if defined(MTK_EMMC_SUPPORT)
 #include "mmc_core.h"
-#endif
 
 
 typedef struct {
@@ -79,7 +69,6 @@ const PART_TRANS_TBL_ENTRY g_part_name_trans_tbl[] = {
 	{"NULL",      "NULL",      "NULL",    "NULL"      },
 };
 
-#ifdef MTK_PARTITION_COMMON
 int real_partition_count = 0;
 part_t *g_partition_all, *partition;;
 extern struct part_name_map g_part_name_map[PART_MAX_COUNT];
@@ -88,17 +77,14 @@ extern int mmc_get_boot_part(u32 *bootpart);
 int partition_get_index(const char * name)
 {
 	int i;
-#ifdef MTK_AB_OTA_UPDATER
 	char last_char[2];
 	const char *part_suffix;
 	char alt_name[PART_META_INFO_NAMELEN + BOOTCTRL_SUFFIX_MAXLEN];
 	int check_alt_name = 0;
-#endif
 
 	if (name == NULL)
 		return -1;
 
-#ifdef MTK_AB_OTA_UPDATER
 	/* get_suffix will call partition_read to get para partition information, which will cause infinite function call */
 	if (!strncmp(name, "para", PART_META_INFO_NAMELEN) || !strncmp(name, "misc", PART_META_INFO_NAMELEN))
 		part_suffix = NULL;
@@ -117,7 +103,6 @@ int partition_get_index(const char * name)
 			check_alt_name = 1;
 		}
 	}
-#endif
 	for (i = 0; i < PART_MAX_COUNT; i++) {
 		if (!g_partition_all[i].info)
 			continue;
@@ -125,12 +110,10 @@ int partition_get_index(const char * name)
 			pal_log_info(PART_COMMON_TAG"[%s]find %s index %d\n", __FUNCTION__, name, i);
 			return i;
 		}
-#ifdef MTK_AB_OTA_UPDATER
 		if (check_alt_name == 1 && !strncmp(alt_name, (const char *)g_partition_all[i].info->name, PART_META_INFO_NAMELEN)) {
 			pal_log_info(PART_COMMON_TAG"[%s]find %s(add suffix for %s) index %d\n", __FUNCTION__, alt_name, name, i);
 			return i;
 		}
-#endif
 	}
 	return -1;
 }
@@ -398,11 +381,7 @@ int part_init(part_dev_t *dev)
 	int offset = 0;
 	struct part_meta_info *info;
 	pal_log_err(PART_COMMON_TAG"[partition init]\n");
-#ifdef MTK_AB_OTA_UPDATER
 	int predef_part_num = 3; // preloader, preloader_a, preloader_b
-#else
-	int predef_part_num = 1; // preloader
-#endif
 	part_ptr = (part_t *) calloc(PART_MAX_COUNT + predef_part_num + 2/*pgpt and spgt*/, sizeof(part_t));
 	if (!part_ptr)
 		return -1;
@@ -440,46 +419,32 @@ int part_init(part_dev_t *dev)
 	// set pre-defined partition entry for active preloader
 	g_partition_all[0].start_sect = 0x0;
 	g_partition_all[0].nr_sects = PART_PRELOADER_SIZE;
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
 	if (dev->blkdev->type == BOOTDEV_SDMMC)
 		mmc_get_boot_part((u32 *)&g_partition_all[0].part_id); // get active boot partition
-#ifdef MTK_UFS_SUPPORT
 	else if (dev->blkdev->type == BOOTDEV_UFS)
 		ufs_lk_get_active_boot_part((u32 *)&g_partition_all[0].part_id);
-#endif
-#endif
 	g_partition_all[0].info = malloc(sizeof(struct part_meta_info));
 	if (g_partition_all[0].info)
 		snprintf((char*)g_partition_all[0].info->name, strlen("preloader")+1, "%s", "preloader");
 
-#ifdef MTK_AB_OTA_UPDATER
 	// set pre-defined partition entry for preloader_a
 	memcpy(&g_partition_all[1], &g_partition_all[0], sizeof(part_t));
-#if defined(MTK_EMMC_SUPPORT)
 	if (dev->blkdev->type == BOOTDEV_SDMMC)
 		g_partition_all[1].part_id = EMMC_PART_BOOT1;
-#endif
-#if defined(MTK_UFS_SUPPORT)
 	if (dev->blkdev->type == BOOTDEV_UFS)
 		g_partition_all[1].part_id = UFS_LU_BOOT1;
-#endif
 	g_partition_all[1].info = malloc(sizeof(struct part_meta_info));
 	if (g_partition_all[1].info)
 		snprintf((char*)g_partition_all[1].info->name, strlen("preloader_a")+1, "%s", "preloader_a");
 	// set pre-defined partition entry for preloader_b
 	memcpy(&g_partition_all[2], &g_partition_all[0], sizeof(part_t));
-#if defined(MTK_EMMC_SUPPORT)
 	if (dev->blkdev->type == BOOTDEV_SDMMC)
 		g_partition_all[2].part_id = EMMC_PART_BOOT2;
-#endif
-#if defined(MTK_UFS_SUPPORT)
 	if (dev->blkdev->type == BOOTDEV_UFS)
 		g_partition_all[2].part_id = UFS_LU_BOOT2;
-#endif
 	g_partition_all[2].info = malloc(sizeof(struct part_meta_info));
 	if (g_partition_all[2].info)
 		snprintf((char*)g_partition_all[2].info->name, strlen("preloader_b")+1, "%s", "preloader_b");
-#endif
 
 	partition_commandline_bootdevice();
 	return 0;
@@ -505,7 +470,6 @@ void mt_part_dump(void)
 	pal_log_info("\n");
 }
 
-#endif // #ifdef MTK_PARTITION_COMMON
 
 /* name: should be translated to official name first, used for backward compatible */
 int partition_get_index_by_name(const char *part_name)

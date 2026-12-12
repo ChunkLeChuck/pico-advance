@@ -107,16 +107,13 @@ int md_power_control(BOOTMODE mode)
 	if (!(mode == RECOVERY_BOOT/* ||
 		mode == DOWNLOAD_BOOT ||
 		mode == FASTBOOT */
-#if defined(MTK_KERNEL_POWER_OFF_CHARGING) || defined(MTK_CHARGER_NEW_ARCH)
 		|| mode == KERNEL_POWER_OFF_CHARGING_BOOT
 		|| mode == LOW_POWER_OFF_CHARGING_BOOT
-#endif
 		) && (load_md_image == 0)) {
 #if !defined(MACH_FPGA)
 		md_power_on();
 #endif
 	} else {
-#if !defined(NO_MD_POWER_DOWN)
 	/* In certain platforms (MD:93, public key hash register resides
 	 * at modem side, and we need modem power in order to set public
 	 * key hash, which is part of modem image loading/verification
@@ -124,7 +121,6 @@ int md_power_control(BOOTMODE mode)
 	 * earlier point at boot.
 	 */
 		md_power_off();
-#endif
 
 	}
 

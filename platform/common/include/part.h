@@ -46,15 +46,9 @@ typedef struct block_dev_desc {
 	unsigned char   lun;        /* target LUN */
 	unsigned char   type;       /* device type */
 	unsigned char   removable;  /* removable device */
-#ifdef CONFIG_LBA48
-	unsigned char   lba48;      /* device can use 48bit addr (ATA/ATAPI v7) */
-#endif
 	lbaint_t        lba;        /* number of blocks */
 	unsigned long   blksz;      /* block size */
 	unsigned long   erasesz;    /* erase block size */
-#ifdef MTK_SPI_NOR_SUPPORT
-	unsigned long   blksz512;   /* block size 512 bytes */
-#endif
 	unsigned char   blk_bits;
 	unsigned char	part_boot1;
 	unsigned char	part_boot2;
@@ -62,7 +56,6 @@ typedef struct block_dev_desc {
 	char        vendor [40+1];  /* IDE model, SCSI Vendor */
 	char        product[20+1];  /* IDE Serial no, SCSI product */
 	char        revision[8+1];  /* firmware revision */
-#if defined(PART_DEV_API_V2)
 	unsigned long   (*block_read)(int dev,
 	                              unsigned long start,
 	                              lbaint_t blkcnt,
@@ -73,16 +66,6 @@ typedef struct block_dev_desc {
 	                               lbaint_t blkcnt,
 	                               const void *buffer,
 	                               unsigned int part_id);
-#elif defined PART_DEV_API_V1
-	unsigned long   (*block_read)(int dev,
-					unsigned long start,
-					lbaint_t blkcnt,
-					void *buffer);
-	unsigned long   (*block_write)(int dev,
-					unsigned long start,
-					lbaint_t blkcnt,
-					const void *buffer);
-#endif
 	void        *priv;      /* driver private struct pointer */
 } block_dev_desc_t;
 

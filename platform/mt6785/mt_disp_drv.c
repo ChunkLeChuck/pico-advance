@@ -66,16 +66,6 @@ static UINT32 fb_offset_logo = 0; // counter of fb_size
 static UINT32 fb_isdirty   = 0;
 static UINT32 redoffset_32bit = 1; // ABGR
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-unsigned long long  ext_fb_addr_pa_k    = 0;
-static void  *ext_fb_addr_pa      = NULL;
-static void  *ext_fb_addr      = NULL;
-static void  *ext_logo_db_addr = NULL;
-static void  *ext_logo_db_addr_pa = NULL;
-static UINT32 ext_fb_size      = 0;
-static UINT32 ext_fb_offset_logo = 0; // counter of fb_size
-static UINT32 ext_fb_isdirty   = 0;
-#endif
 
 extern LCM_PARAMS *lcm_params;
 
@@ -91,12 +81,6 @@ UINT32 mt_disp_get_vram_size(void)
 	return DISP_GetVRamSize();
 }
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-UINT32 mt_disp_get_ext_vram_size(void)
-{
-	return EXT_DISP_GetVRamSize();
-}
-#endif
 
 #ifdef DFO_DISP
 static disp_dfo_item_t disp_dfo_setting[] = {
@@ -232,66 +216,6 @@ static int _mtkfb_internal_test2()
 	return 0;
 }
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-static void _ext_mtkfb_draw_block(unsigned int addr, unsigned int x, unsigned int y, unsigned int w, unsigned int h, unsigned int color)
-{
-	int i = 0;
-	int j = 0;
-	void* start_addr = addr+ALIGN_TO(CFG_EXT_DISPLAY_WIDTH, MTK_FB_ALIGNMENT)*4*y+x*4;
-	unsigned int pitch = ALIGN_TO(CFG_EXT_DISPLAY_WIDTH, MTK_FB_ALIGNMENT)*4;
-	unsigned int* line_addr = start_addr;
-
-	for (j=0; j<h; j++) {
-		line_addr = start_addr;
-		for (i = 0; i<w; i++) {
-			line_addr[i] = color;
-	}
-		start_addr += pitch;
-	}
-}
-
-static int _ext_mtkfb_internal_test(unsigned int va, unsigned int w, unsigned int h)
-{
-	/* this is for debug, used in bring up day */
-	unsigned int i = 0;
-	unsigned int color = 0;
-	int _internal_test_block_size = 120;
-
-	for (i = 0; i < w * h / _internal_test_block_size / _internal_test_block_size; i++) {
-		color = (i & 0x1) * 0xff;
-		color += 0xff000000U;
-		_mtkfb_draw_block(va,
-			i % (w / _internal_test_block_size) * _internal_test_block_size,
-			i / (w / _internal_test_block_size) * _internal_test_block_size,
-			_internal_test_block_size, _internal_test_block_size, color);
-	}
-
-	arch_clean_cache_range((unsigned int)ext_fb_addr, EXT_DISP_GetFBRamSize());
-	external_display_trigger(1);
-
-	return 0;
-}
-
-static int _ext_mtkfb_internal_test2()
-{
-       /* this is for debug, used in bring up day */
-       unsigned int i = 0;
-       unsigned int color;
-       int bar_num=16;
-       unsigned int bar_size;
-
-       bar_size = ext_fb_size / bar_num;
-
-       for (i = 0; i < bar_num; i++) {
-               color = i%2 ? 0 : 0xff;
-               memset(ext_fb_addr + i * bar_size, color, bar_size);
-       }
-       arch_clean_cache_range((unsigned int)ext_fb_addr, EXT_DISP_GetFBRamSize());
-       external_display_trigger(1);
-
-       return 0;
-}
-#endif
 #if defined(MTK_ROUND_CORNER_SUPPORT) && !defined(DISP_HW_RC)
 void assemble_image(void *dst, void *left, void *right, int h, int picture_w, int w)
 {
@@ -375,14 +299,12 @@ void mt_disp_init(void *lcdbase)
 
 	primary_display_init(NULL);
 	memset((void*)lcdbase, 0x0, DISP_GetVRamSize());
-#if defined(KONKR_KPA)   /* (AYANEO_ROT is defined further down this file) */
 	/* the panel's frame buffers and the game layer's buffers write combined: the display reads what
 	 * the CPU wrote with no cache clean per frame (see disp_clean_range). Applied by the pacer at the
 	 * first present: splitting the sections around them needs page tables from the heap, which is
 	 * not up yet here (the early pool ran out and the map failed). */
 	s_fb_wc_req = 2;
 	g_dbg_fb_wc_boot = 1;
-#endif
 
 	disp_input_config input;
 
@@ -509,82 +431,6 @@ void mt_disp_init(void *lcdbase)
 
 }
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-void mt_ext_disp_init(void *lcdbase)
-{
-	UINT32 ext_boot_mode_addr = 0;
-	/// fb base pa and va
-	ext_fb_addr_pa_k = arm_mmu_va2pa(lcdbase);
-
-	ext_fb_addr_pa   = ext_fb_addr_pa_k & 0xffffffffull;
-	ext_fb_addr      = lcdbase;
-
-	dprintf(0,"ext_fb_va: 0x%08x, ext_fb_pa: 0x%08x, ext_fb_pa_k: 0x%llx\n", ext_fb_addr, ext_fb_addr_pa, ext_fb_addr_pa_k);
-
-	ext_fb_size = ALIGN_TO(CFG_EXT_DISPLAY_WIDTH, MTK_FB_ALIGNMENT) * ALIGN_TO(CFG_EXT_DISPLAY_HEIGHT, MTK_FB_ALIGNMENT) * CFG_EXT_DISPLAY_BPP / 8;
-	// pa;
-	ext_boot_mode_addr = ((UINT32)ext_fb_addr_pa + ext_fb_size);
-	//ext_logo_db_addr_pa = (void *)((UINT32) SCRATCH_ADDR + SCRATCH_SIZE);
-
-	// va;
-	//ext_logo_db_addr = (void *)((UINT32) SCRATCH_ADDR + SCRATCH_SIZE);
-
-	ext_fb_offset_logo = 0;
-
-	external_display_init(NULL);
-
-	memset((void*)lcdbase, 0x0, EXT_DISP_GetVRamSize());
-
-	disp_input_config ext_input;
-
-	memset(&ext_input, 0, sizeof(disp_input_config));
-	ext_input.layer     = BOOT_MENU_LAYER;
-	ext_input.layer_en  = 1;
-	ext_input.fmt       = redoffset_32bit ? eBGRA8888 : eRGBA8888;
-	ext_input.addr      = ext_boot_mode_addr;
-	ext_input.src_x     = 0;
-	ext_input.src_y     = 0;
-	ext_input.src_w     = CFG_EXT_DISPLAY_WIDTH;
-	ext_input.src_h     = CFG_EXT_DISPLAY_HEIGHT;
-	ext_input.src_pitch = CFG_EXT_DISPLAY_WIDTH*4;
-	ext_input.dst_x     = 0;
-	ext_input.aen       = 1;
-	ext_input.alpha     = 0xff;
-	external_display_config_input(&ext_input);
-
-	memset(&ext_input, 0, sizeof(disp_input_config));
-	ext_input.layer         = FB_LAYER;
-	ext_input.layer_en      = 1;
-	ext_input.fmt           = redoffset_32bit ? eBGRA8888 : eRGBA8888;
-	ext_input.addr          = ext_fb_addr_pa;
-	ext_input.src_x         = 0;
-	ext_input.src_y         = 0;
-	ext_input.src_w         = CFG_EXT_DISPLAY_WIDTH;
-	ext_input.src_h         = CFG_EXT_DISPLAY_HEIGHT;
-	ext_input.src_pitch = ALIGN_TO(CFG_EXT_DISPLAY_WIDTH, MTK_FB_ALIGNMENT)*4;
-	ext_input.dst_x         = 0;
-	ext_input.dst_y         = 0;
-	ext_input.dst_w         = CFG_EXT_DISPLAY_WIDTH;
-	ext_input.dst_h         = CFG_EXT_DISPLAY_HEIGHT;
-
-	ext_input.aen           = 1;
-	ext_input.alpha         = 0xff;
-	external_display_config_input(&ext_input);
-
-	/* external internal test */
-#if 1
-	dprintf(CRITICAL, "external display internal test\n");
-	/* _ext_mtkfb_internal_test(ext_fb_addr, CFG_EXT_DISPLAY_WIDTH, CFG_EXT_DISPLAY_HEIGHT); */
-	_ext_mtkfb_internal_test2();
-#endif
-	DISPMSG("mt_ext_disp_init() done\n");
-}
-
-void mt_ext_disp_deinit(void)
-{
-	external_display_suspend();
-}
-#endif
 
 void mt_disp_power(BOOL on)
 {
@@ -634,37 +480,6 @@ UINT32 mt_get_fb_size(void)
 	return fb_size;
 }
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-void* mt_get_ext_logo_db_addr(void)
-{
-	dprintf(0,"mt_get_ext_logo_db_addr: 0x%08x\n",ext_logo_db_addr);
-	return ext_logo_db_addr;
-}
-
-void* mt_get_ext_logo_db_addr_pa(void)
-{
-	dprintf(0,"mt_get_ext_logo_db_addr_pa: 0x%08x\n",ext_logo_db_addr_pa);
-	return ext_logo_db_addr_pa;
-}
-
-void* mt_get_ext_fb_addr(void)
-{
-	ext_fb_isdirty = 1;
-	return (void*)((UINT32)ext_fb_addr + ext_fb_offset_logo * ext_fb_size);
-}
-
-void* mt_get_ext_tempfb_addr(void)
-{
-	//use offset = 2 as tempfb for decompress logo
-	dprintf(0,"mt_get_ext_tempfb_addr: 0x%08x ,ext_fb_addr 0x%08x\n",(void*)((UINT32)ext_fb_addr + 2*ext_fb_size),(void*)ext_fb_addr);
-	return (void*)((UINT32)ext_fb_addr + 2 * ext_fb_size);
-}
-
-INT32 mt_get_ext_fb_size(void)
-{
-	return ext_fb_size;
-}
-#endif
 
 void mt_disp_update(UINT32 x, UINT32 y, UINT32 width, UINT32 height)
 {
@@ -674,21 +489,6 @@ void mt_disp_update(UINT32 x, UINT32 y, UINT32 width, UINT32 height)
 
 #include "../common/pico/pico_disp.inc"
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-void mt_ext_disp_update(UINT32 x, UINT32 y, UINT32 width, UINT32 height)
-{
-	unsigned int va = ext_fb_addr;
-
-	arch_clean_cache_range((unsigned int)ext_fb_addr, EXT_DISP_GetFBRamSize());
-	external_display_trigger(TRUE);
-
-	if (!external_display_is_video_mode()) {
-		/*video mode no need to wait*/
-		dprintf(CRITICAL,"cmd mode trigger wait\n");
-		mdelay(30);
-	}
-}
-#endif
 
 static void mt_disp_adjusting_hardware_addr(void)
 {
@@ -751,17 +551,6 @@ const char* mt_disp_get_lcm_id(void)
 	return primary_display_get_lcm_name();
 }
 
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-const char* mt_ext_disp_get_lcm_id(void)
-{
-	return external_display_get_lcm_name();
-}
-
-int EXT_DISP_IsLcmFound(void)
-{
-	return external_display_is_lcm_connected();
-}
-#endif
 
 void disp_get_fb_address(UINT32 *fbVirAddr, UINT32 *fbPhysAddr)
 {

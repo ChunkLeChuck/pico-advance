@@ -33,11 +33,7 @@
 #define _ODM_MDTBO_H_
 
 
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif  // MTK_GPT_SCHEME_SUPPORT
 
 
 /******************************************************************************

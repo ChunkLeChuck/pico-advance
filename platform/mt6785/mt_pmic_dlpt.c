@@ -37,10 +37,8 @@
 #include <platform/mt_gpio.h>
 #include <printf.h>
 #include <platform/upmu_common.h>
-#ifdef MTK_CHARGER_NEW_ARCH
 #include <mtk_charger.h>
 #include <mtk_battery.h>
-#endif
 
 /* CNT_SEL = 1/2/4/8 times; PRD_SEL = 6/8/10/12 ms */
 #define IMP_CNT_SEL 0
@@ -311,13 +309,11 @@ void get_dlpt_imix_r(void)
 	/* if fast meta mode detected, skip DLPT to speed up */
 	if ((g_boot_mode == META_BOOT) && !mt_get_gpio_in(g_boot_arg->fast_meta_gpio))
 		return;
-#ifdef MTK_CHARGER_NEW_ARCH
 	if(is_disable_charger())
 		return;
 	charger_enable_charging(false);
 	charger_enable_power_path(false);
 	mdelay(50);
-#endif
 
 	for (i = 0; i < 5; i++) {
 		rac_val[i] = get_rac_val();
@@ -342,11 +338,9 @@ void get_dlpt_imix_r(void)
 		rac_val[0], rac_val[1], rac_val[2], rac_val[3], rac_val[4],
 		min, max, validcnt, imix_r);
 
-#ifdef MTK_CHARGER_NEW_ARCH
 	charger_enable_power_path(true);
 	check_bat_protect_status();
 	charger_enable_charging(true);
-#endif
 	return;
 }
 

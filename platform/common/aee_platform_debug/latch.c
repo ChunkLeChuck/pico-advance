@@ -268,13 +268,8 @@ static int circular_buffer_dump(char *buf, int *wp)
 		*wp += snprintf(buf + *wp, LATCH_BUF_LENGTH - *wp, "[CIRCULAR BUFFER: CORE_%d]\n", cpuid);
 		for (j = 0; j <= cfg_big_core[i].nr_circular_buffer_entry-1; ++j) {
 			if (cfg_pc_latch.version == LASTPC_V2) {
-#ifdef MTK_SMC_ID_MGMT
 				pc_h = mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_LASTPC_SMC_READ_ENTRY, cpuid, (j*8) + 4, 0);
 				pc = (pc_h << 32) | mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_LASTPC_SMC_READ_ENTRY, cpuid, (j*8), 0);
-#else
-				pc_h = mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_LASTPC_SMC_READ_ENTRY, cpuid, (j*8) + 4);
-				pc = (pc_h << 32) | mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_LASTPC_SMC_READ_ENTRY, cpuid, (j*8));
-#endif
 			} else {
 				pc_h = readl(addr + (j*8) + 4);
 				pc = (pc_h << 32) | readl(addr + (j*8));
@@ -355,11 +350,7 @@ static int default_lastbus_perisys_dump(const struct plt_cfg_bus_latch *self,
 	if (self->secure_perisys == 1) {
 		for (i = 0; i <= self->num_perisys_mon-1; ++i)
 			*wp += snprintf(buf + *wp, LATCH_BUF_LENGTH - *wp, "PERI MON%d = %04lx\n",
-#ifdef MTK_SMC_ID_MGMT
 			               i, (unsigned long int)mt_secure_call(MTK_SIP_LK_LASTBUS, LASTBSU_SMC_MONITOR_GET, i, 0, 0));
-#else
-			               i, mt_secure_call(MTK_SIP_LK_LASTBUS, LASTBSU_SMC_MONITOR_GET, i, 0));
-#endif
 	} else {
 		for (i = 0; i <= self->num_perisys_mon-1; ++i)
 			*wp += snprintf(buf + *wp, LATCH_BUF_LENGTH - *wp, "PERI MON%d = %04x\n",
@@ -393,11 +384,7 @@ static int is_perisys_timeout(const struct plt_cfg_bus_latch *self)
 		return self->perisys_ops.is_timeout(self);
 
 	if (self->secure_perisys == 1)
-#ifdef MTK_SMC_ID_MGMT
 		return mt_secure_call(MTK_SIP_LK_LASTBUS, LASTBSU_SMC_CHECK_HANG, 0, 0, 0);
-#else
-		return mt_secure_call(MTK_SIP_LK_LASTBUS, LASTBSU_SMC_CHECK_HANG, 0, 0);
-#endif
 	else
 		return (readl(peri_base + self->perisys_offsets.bus_peri_r1) & 0x1);
 
@@ -650,13 +637,8 @@ void latch_put(void **data)
 static int default_lastbus_perisys_init(const struct plt_cfg_bus_latch *self)
 {
 	if (self->secure_perisys == 1)
-#ifdef MTK_SMC_ID_MGMT
 		mt_secure_call(MTK_SIP_LK_LASTBUS, LASTBSU_SMC_INIT,
 		               self->perisys_timeout, self->perisys_enable, 0);
-#else
-		mt_secure_call(MTK_SIP_LK_LASTBUS, LASTBSU_SMC_INIT,
-		               self->perisys_timeout, self->perisys_enable);
-#endif
 	else {
 		writel(self->perisys_timeout, PERICFG_BASE + self->perisys_offsets.bus_peri_r0);
 		writel(self->perisys_enable, PERICFG_BASE + self->perisys_offsets.bus_peri_r1);

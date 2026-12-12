@@ -41,17 +41,7 @@
 #include <lock_state.h>
 #include <dm_verity_status.h>
 
-#ifndef PLATFORM_SECURITY_VERSION
-#error PLATFORM_SECURITY_VERSION is not defined
-#elif PLATFORM_SECURITY_VERSION == 21
 #include <verified_boot_21.h>
-#elif PLATFORM_SECURITY_VERSION == 20
-#include <verified_boot_20.h>
-#elif PLATFORM_SECURITY_VERSION == 11
-#include <verified_boot_11.h>
-#else
-#error PLATFORM_SECURITY_VERSION not supported
-#endif
 
 #define MAP_VB_PART_NUM  2
 #define MAX_IMG_NAME_LEN 32

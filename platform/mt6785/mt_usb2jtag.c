@@ -31,9 +31,6 @@
 #include <debug.h>
 #include <env.h>
 #include <platform/mt_gpio.h>
-#ifndef USE_DTB_NO_DWS
-#include <cust_gpio_usage.h>
-#endif
 #include <libfdt.h>
 #include <upmu_hw.h>
 

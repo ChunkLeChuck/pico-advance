@@ -45,11 +45,7 @@ extern int _dprintf(const char *fmt, ...);
 #include "pico_igm.h"
 #include "pico_input.h"   /* the player's button map, the hotkeys */
 #include "pico_link_ui.h" /* the in-game menu's Netplay page */
-#if defined(AYANEO_GBA_SD)
 #include "pico_i18n.h"   /* tr_igm: the in-game menu's words in the language in use */
-#else
-#define tr_igm(s) (s)
-#endif
 #include "../ayaneo_rewind.h"
 #include "pa_cc.h"   /* PA_SCREEN_*: the Screen row's choices */
 
@@ -123,8 +119,6 @@ extern void ayaneo_gba_audio_pace(void);	/* audio-clock frame pacing */
 extern int  ayaneo_present_skip_framedone;	/* mt_disp_drv.c: 1 = non-blocking present */
 extern void ayaneo_settings_load(void);
 extern void ayaneo_settings_save(void);
-#ifdef AYANEO_GBA_SD
-#endif
 extern int  ayaneo_brightness_step(int dir);
 extern int  ayaneo_brightness_pct(void);
 extern void ayaneo_gbc_osd_show(int kind, int pct);
@@ -174,9 +168,6 @@ extern int  mtk_detect_key(unsigned short hwkey);
  * normal Android boot otherwise), so that path is dead and the SD BIOS (s_sd_bios,
  * loaded from the card) is used instead - dropping the 16KB keeps lk_a under its 2MB
  * partition. A non-SD build still links + uses the real embedded BIOS. */
-#ifndef AYANEO_GBA_SD
-#include "gba_bios_data.h"
-#endif
 
 /* ---- GBA P1 button bits (BUTTON_* in gpSP input.h) ---- */
 #define GB_A	 0x001u
@@ -326,7 +317,6 @@ long gba_host_time(void)
 #define GPIO_DOWN	79
 #define GPIO_LEFT	78
 #define GPIO_RIGHT	80
-#if defined(KONKR_KPA)
 /* Konkr: the device tree's labels match the shell (KEY_A 82, KEY_B 83, KEY_X 84, KEY_Y 85,
  * KEY_START 90, KEY_SELECT 91); the pairmini swaps below are wrong on this board. */
 #define GPIO_A		82
@@ -337,16 +327,6 @@ long gba_host_time(void)
 #define GPIO_RB		81	/* R shoulder */
 #define GPIO_X		85	/* autofire B: the Konkr X cap (the GBA's autofire pair was the one reading swapped) */
 #define GPIO_Y		84	/* autofire A */
-#else
-#define GPIO_A		83	/* swapped vs DTS to match the physical layout */
-#define GPIO_B		82
-#define GPIO_START	91	/* swapped: Start<->Select */
-#define GPIO_SELECT	90
-#define GPIO_LB		92	/* GBA L shoulder */
-#define GPIO_RB		81	/* GBA R shoulder */
-#define GPIO_X		84	/* autofire B */
-#define GPIO_Y		85	/* autofire A */
-#endif
 #define GPIO_R2		57	/* key_rc / second-stage right trigger = fast-forward */
 #define GPIO_AYA	86	/* menu */
 #define AUTOFIRE_HZ	12
@@ -419,11 +399,7 @@ static void update_buttons(void)
 {
 	unsigned raw, m;
 	const unsigned combo = (1u << PB_SELECT) | (1u << PB_START) | (1u << PB_L) | (1u << PB_R);
-#if defined(PICO_ADVANCE)
 	int held = pico_sleep_swallow();	/* Auto sleep: the screen off, or the press that woke it: no key, no hotkey */
-#else
-	const int held = 0;
-#endif
 
 	pico_input_frame(s_menu_open || held);
 	raw = pico_input_raw();
@@ -445,11 +421,7 @@ static void update_buttons(void)
 		}
 	}
 
-#if defined(KONKR_KPA)
 	{ extern int ayaneo_joypad_ff_level(void); s_fast_forward = ayaneo_joypad_ff_level() > 0; }   /* its toggle or hold */
-#else
-	s_fast_forward = pico_input_hot_down(PH_FF) || pico_input_hot_down(PH_FF_HOLD);	/* held = fast-forward */
-#endif
 	if (s_menu_open || held)
 		m = 0;
 	{	/* oem gbakey: GBA keys ORed into the game's for a number of frames (tests, screenshots) */
@@ -504,11 +476,7 @@ volatile unsigned int g_dbg_legacy_refused;   /* oem mode: partition state / sav
 #define GBA_STATE_MAGIC	0x53414247u	/* "GBAS" */
 #define GBA_STATE_MAX	(1u * 1024 * 1024)	/* 512 KB gpSP state + hdr, block-aligned */
 
-#ifdef AYANEO_GBA_SD
 #define STATES_ON_CARD() sd_mode_on()	/* a manual state is a card file (its RetroAchievements progress beside it) */
-#else
-#define STATES_ON_CARD() 0
-#endif
 /* RetroAchievements' hardcore limits how often the menu may pause the game (pico_ra.c) */
 static int ra_may_pause(void)
 {
@@ -521,7 +489,6 @@ static int ra_hardcore_now(void)
 	extern int pico_ra_hardcore(void) __attribute__((weak));
 	return pico_ra_hardcore && pico_ra_hardcore();
 }
-#ifdef AYANEO_GBA_SD
 static int  sd_mode_on(void);            /* defined after the SD globals below */
 static int  sd_state_write(unsigned char *scratch);
 static int  sd_state_read(unsigned char *scratch, const char *ext);
@@ -530,7 +497,6 @@ static int  sd_manual_read(unsigned char *scratch);
 static void sd_sav_write(void);
 static void sd_sav_write_bg(void);
 static int  sd_manual_write_bg(unsigned char *scratch, char *status);
-#endif
 static int  manual_state_write(unsigned char *scratch);  /* menu Save State -> selected slot */
 static int  manual_state_read(unsigned char *scratch);   /* menu Load State -> selected slot */
 
@@ -539,7 +505,6 @@ static int state_write(unsigned char *scratch)
 	unsigned sz = gba_core_state_size();
 	unsigned total;
 
-#ifdef AYANEO_GBA_SD
 	if (sd_mode_on()) return sd_state_write(scratch);
 	/* The partition state slot is boot_b+28 MB, where the SD build keeps the gpSP core blob:
 	 * a save with no game selected (the bare BIOS) overwrote it and the next boot could not
@@ -547,25 +512,6 @@ static int state_write(unsigned char *scratch)
 	g_dbg_legacy_refused++;
 	(void)sz; (void)total;
 	return 0;
-#else
-	if (!sz || (unsigned long long)sz + 8 > GBA_STATE_MAX)
-		return 0;
-	total = 8 + sz;
-	gba_core_state_save(scratch + 8);
-	wr32le(scratch + 0, GBA_STATE_MAGIC);
-	wr32le(scratch + 4, sz);
-	if (total & 511u) {
-		unsigned padded = (total + 511u) & ~511u;
-		if (padded <= GBA_STATE_MAX) {
-			unsigned k;
-			for (k = total; k < padded; k++) scratch[k] = 0;
-			total = padded;
-		}
-	}
-	arch_clean_cache_range((unsigned long)scratch, total);
-	partition_write(GBA_PART, GBA_STATE_OFF, scratch, total);
-	return 1;
-#endif
 }
 
 static int state_read(unsigned char *scratch)
@@ -573,31 +519,15 @@ static int state_read(unsigned char *scratch)
 	unsigned char hdr[8];
 	unsigned magic, sz;
 
-#ifdef AYANEO_GBA_SD
 	/* states live on the card only: the SD build reads and writes nothing on the eMMC */
 	(void)hdr; (void)magic; (void)sz;
 	return sd_mode_on() ? sd_state_read(scratch, "sus") : 0;
-#else
-	if (partition_read(GBA_PART, GBA_STATE_OFF, hdr, 8) != 8)
-		return 0;
-	magic = rd32le(hdr);
-	sz = rd32le(hdr + 4);
-	if (magic != GBA_STATE_MAGIC || sz == 0 || sz > GBA_STATE_MAX - 8 ||
-	    sz != gba_core_state_size())
-		return 0;
-	if (partition_read(GBA_PART, GBA_STATE_OFF + 8, scratch, sz) != (ssize_t)sz)
-		return 0;
-	gba_core_state_load(scratch);
-	return 1;
-#endif
 }
 
 /* the state a launch opens (gba_launch_state): "sus" the suspend point, "st0".."st2" a slot */
 static int state_read_open(unsigned char *scratch, const char *ext)
 {
-#ifdef AYANEO_GBA_SD
 	if (sd_mode_on()) return sd_state_read(scratch, ext);
-#endif
 	(void)ext;
 	return state_read(scratch);
 }
@@ -606,18 +536,14 @@ static int state_read_open(unsigned char *scratch, const char *ext)
  * has a single fixed state region (no slots), so it falls back to the suspend state_write/read. */
 static int manual_state_write(unsigned char *scratch)
 {
-#ifdef AYANEO_GBA_SD
 	if (sd_mode_on()) return sd_manual_write(scratch);
-#endif
 	return state_write(scratch);
 }
 static int manual_state_read(unsigned char *scratch)
 {
 	extern volatile int g_gba_test_noio;
 	if (g_gba_test_noio) return 0;    /* load testing: from reset only */
-#ifdef AYANEO_GBA_SD
 	if (sd_mode_on()) return sd_manual_read(scratch);
-#endif
 	return state_read(scratch);
 }
 
@@ -628,31 +554,10 @@ static int manual_state_read(unsigned char *scratch)
 
 static void sav_save(unsigned char *scratch)
 {
-#ifdef AYANEO_GBA_SD
 	/* the SD build keeps battery saves on the card only */
 	(void)scratch;
 	if (sd_mode_on()) sd_sav_write();
 	else g_dbg_legacy_refused++;
-#else
-	unsigned sz = gba_core_backup_size();		/* fixed 128 KB */
-	unsigned total = 8 + sz;
-
-	if (!sz || total > GBA_SAV_MAX)
-		return;
-	wr32le(scratch + 0, GBA_SAV_MAGIC);
-	wr32le(scratch + 4, sz);
-	memcpy(scratch + 8, gba_core_backup_ptr(), sz);
-	if (total & 511u) {
-		unsigned padded = (total + 511u) & ~511u;
-		if (padded <= GBA_SAV_MAX) {
-			unsigned k;
-			for (k = total; k < padded; k++) scratch[k] = 0;
-			total = padded;
-		}
-	}
-	arch_clean_cache_range((unsigned long)scratch, total);
-	partition_write(GBA_PART, GBA_SAV_OFF, scratch, total);
-#endif
 }
 
 static void sav_load(unsigned char *scratch)
@@ -660,20 +565,7 @@ static void sav_load(unsigned char *scratch)
 	unsigned char hdr[8];
 	unsigned sz, live = gba_core_backup_size();
 
-#ifdef AYANEO_GBA_SD
 	(void)hdr; (void)sz; (void)live; (void)scratch;   /* battery saves live on the card (gba_sd_load_sav) */
-#else
-	if (partition_read(GBA_PART, GBA_SAV_OFF, hdr, 8) != 8)
-		return;
-	if (rd32le(hdr) != GBA_SAV_MAGIC)
-		return;
-	sz = rd32le(hdr + 4);
-	if (!sz || sz != live || 8u + sz > GBA_SAV_MAX)
-		return;
-	if (partition_read(GBA_PART, GBA_SAV_OFF + 8, scratch, sz) != (ssize_t)sz)
-		return;
-	memcpy(gba_core_backup_ptr(), scratch, sz);
-#endif
 }
 
 static void try_load_state(unsigned char *scratch)
@@ -690,10 +582,8 @@ static void try_load_state(unsigned char *scratch)
 		GBA_ATRACE("GBA: resumed save state\n");
 }
 
-#ifdef AYANEO_GBA_SD
 static const char *gba_sd_current_name(void);   /* the ROM running from the card, or NULL */
 extern int gba_launch_state(char *ext);          /* the game opening carries on from a state, and which (gba_snes_menu.c) */
-#endif
 /* The suspend save of the power key, timed per step (oem suspendtest: [0] state, [1] battery save,
  * [2] settings, ms; [4] state write result; [3] is left 0) */
 volatile unsigned int g_dbg_suspend_ms[5];
@@ -727,9 +617,7 @@ static void save_for_suspend(unsigned char *scratch)
 		t1 = gpt4_get_current_tick();
 		sav_save(scratch);
 		t2 = gpt4_get_current_tick();
-#ifdef AYANEO_GBA_SD
 		{ extern void ayaneo_resume_mark(const char *name); const char *nm = gba_sd_current_name(); if (nm) ayaneo_resume_mark(nm); }
-#endif
 	} else {
 		/* the bare BIOS (no game on the card, or the list not read): saving here would write
 		 * the BIOS's state and an empty battery save over the selected game's files */
@@ -779,33 +667,8 @@ static unsigned load_rom(void)
 	unsigned char *comp;
 	unsigned long zlen;
 
-#ifdef AYANEO_GBA_SD
 	(void)hdr; (void)magic; (void)rawlen; (void)complen; (void)rom; (void)comp; (void)zlen;
 	return 0;   /* games come from the card: no ROM on the eMMC */
-#else
-	if (partition_read(GBA_PART, GBA_ROM_OFF, hdr, 12) != 12)
-		return 0;
-	magic   = rd32le(hdr);
-	rawlen  = rd32le(hdr + 4);
-	complen = rd32le(hdr + 8);
-	if (magic != GBA_ROM_MAGIC || rawlen == 0 || rawlen > gba_core_rom_capacity() ||
-	    rawlen > GBA_ROM_RAWMAX || complen == 0 || complen > GBA_ROM_COMPMAX)
-		return 0;
-
-	/* Stage the compressed stream in the arena scratch ABOVE the ROM buffer, so
-	 * inflate writes the full ROM into rom[0..rawlen] without ever overrunning the
-	 * still-compressed input - supports ROMs up to the full 32 MB GBA maximum. */
-	comp = gba_core_scratch_ptr();
-	if (!comp || complen > gba_core_scratch_size())
-		return 0;
-	if (partition_read(GBA_PART, GBA_ROM_OFF + 12, comp, complen) != (ssize_t)complen)
-		return 0;
-
-	zlen = complen;
-	if (zunzip(comp, &zlen, rom, (int)rawlen, 0) != 0)
-		return 0;
-	return rawlen;
-#endif
 }
 
 /* ===================== CPU/frontend thread hand-off ===================== */
@@ -1462,7 +1325,6 @@ static int ocv_pct(int mv)
 /* boot facts from the preloader's arguments, for every board (oem boottime, the black box) */
 unsigned ayaneo_pl_boot_ms(void) { extern BOOT_ARGUMENT *g_boot_arg; return g_boot_arg ? g_boot_arg->boot_time : 0u; }
 int ayaneo_boot_reason(void) { extern BOOT_ARGUMENT *g_boot_arg; return g_boot_arg ? (int)g_boot_arg->boot_reason : -1; }
-#if defined(KONKR_KPA)
 /* The MT6360 charger's own state (PMU block, I2C5 slave 0x34, CHG_STAT 0x4A bits 7:6):
  * 0 ready, 1 charging, 2 done, 3 fault; -1 when the read fails. The voltage table cannot
  * tell a full pack under charge apart from one still taking current (it rests at ~94%). */
@@ -1475,8 +1337,6 @@ void ayaneo_ramcon_info(char *out, int n)
 	snprintf(out, n, "ramcon: sram %08x+%x def %u", g_boot_arg->ram_console_sram_addr,
 		 g_boot_arg->ram_console_sram_size, g_boot_arg->ram_console_def_type);
 }
-#endif
-#ifdef KONKR_KPA
 /* One lock for the MT6360 on I2C5 (its charger at 0x34, its Type-C port at 0x4E): the LED thread,
  * the menu, the charging screen and fastboot all reach it, and mt_i2c.c takes no lock of its own. */
 #include <kernel/mutex.h>
@@ -1705,34 +1565,15 @@ void ayaneo_charger_tick(int chr, int pct)
 	mt6360_field(0x12, 0x0D, (unsigned char)(0x08 | (stop ? 0 : 1)));   /* the input limit is AICR's; CHG_EN */
 	mt6360_field(0x17, 0xFC, (unsigned char)(stop ? 4 << 2 : ((ich - 100) / 100) << 2));   /* ICHG: 100 mA + 100 mA steps */
 }
-#else
-static int charger_status(void) { return -1; }
-void ayaneo_charger_tick(int chr, int pct) { (void)chr; (void)pct; }
-void ayaneo_charger_release(int final) { (void)final; }
-int ayaneo_charger_held(void) { return 0; }
-#endif
 static int battery_read(int *charging)
 {
 	int chr = upmu_is_chr_det();
 	int pct;
-#if defined(KONKR_KPA)
 	/* the fuel gauge path: pack profile, current compensation, filtered (ayaneo_gauge.c) */
 	extern int ayaneo_gauge_sample(void);
 	pct = ayaneo_gauge_sample();
 	if (charging)
 		*charging = chr;
-#else
-	long sum = 0;
-	int i, vmv;
-	for (i = 0; i < BATTERY_SAMPLES; i++)
-		sum += get_bat_sense_volt(1);
-	vmv = (int)(sum / BATTERY_SAMPLES);
-	if (chr)
-		vmv -= BAT_CHARGE_OFFSET_MV;
-	if (charging)
-		*charging = chr;
-	pct = ocv_pct(vmv);
-#endif
 	if (chr) {
 		int st = charger_status();
 		if (st == 2) { pct = 100; { extern void ayaneo_gauge_set_full(void); ayaneo_gauge_set_full(); } }   /* the charger says done: full */
@@ -1790,42 +1631,31 @@ static int s_panel_hz100;	/* measured panel refresh * 100 (e.g. 5973 = 59.73 Hz)
  * red (green once full), on battery = green, at LED_LOW_PCT or less = red flashing at 1 Hz
  * (Pico Advance on battery: steady red when low, green for 10 s at power on from 90 %, else
  * dark). The first write waits for the speaker amps' bring-up, which shares i2c6. */
-#if defined(PICO_ADVANCE)
 #define LED_LOW_PCT 10   /* Pico Advance's only low battery sign: steady red from 10 % */
-#else
-#define LED_LOW_PCT 5
-#endif
 volatile int g_dbg_led_state, g_dbg_led_ticks;   /* oem led (with g_dbg_led_chr, g_dbg_led_pct above) */
 extern volatile int g_latency_led;   /* the latency light (below) owns the LED while it is on */
-#if defined(PICO_ADVANCE) && defined(AYANEO_GBA_SD)
 /* the LED thread saw no cable (pico_drive.c: the next computer may open the USB drive), and how
  * many hosts had given the console an address, and fastboot commands come, by then */
 volatile unsigned int g_vbus_off_n, g_vbus_off_addr, g_vbus_off_cmd;
-#endif
 static int led_thread(void *arg)
 {
 	extern unsigned int pmic_upmu_get_rgs_chrdet(void);   /* the live CHRDET bit (upmu_is_chr_det prints to the UART) */
 	int pct = -1, chr = 0, tick = 0, flash = 0, last = -1, state;
 	(void)arg;
 	thread_sleep(2500);
-#ifdef KONKR_KPA
 	{ extern int ayaneo_mt6360_chrind_off(void); ayaneo_mt6360_chrind_off(); }
 	{ extern void ayaneo_bb_boot_check(void); ayaneo_bb_boot_check(); }   /* records the last runs left in DRAM -> the card */
-#endif
 	for (;;) {
 		if ((tick & 1) == 0) chr = pmic_upmu_get_rgs_chrdet() ? 1 : 0;   /* every second, cheap */
-#if defined(PICO_ADVANCE) && defined(AYANEO_GBA_SD)
 		if ((tick & 1) == 0 && !chr) {
 			extern volatile unsigned int g_usb_addr_n, g_fb_cmd_n;
 			g_vbus_off_addr = g_usb_addr_n;
 			g_vbus_off_cmd = g_fb_cmd_n;
 			g_vbus_off_n++;
 		}
-#endif
 		if (pct < 0 || (tick % 20) == 0) pct = battery_read(&chr);   /* every 10 s: the gauge filter and the time estimate feed on it */
 		if ((tick & 1) == 0) ayaneo_charger_tick(chr, pct);   /* every second: the charger's setup, Battery care */
 		if (chr)              state = (pct >= 97 || ayaneo_charger_held()) ? 1 : 3;   /* full (charger done, 97 %+ or Battery care holding): green only; charging: red + green */
-#if defined(PICO_ADVANCE)
 		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more (80
 		 * with Battery care on: it charges to 90 only) = green for the first 10 s after power on
 		 * (tick counts half seconds) */
@@ -1835,10 +1665,6 @@ static int led_thread(void *arg)
 			state = pct >= (ayaneo_get_batt_care() ? 80 : 90) ? 1 : 0;
 		}
 		else                  state = 0;
-#else
-		else if (pct <= LED_LOW_PCT) { flash = !flash; state = flash ? 2 : 0; } /* low: red flash */
-		else                  state = 1;                               /* battery: green */
-#endif
 		g_dbg_led_chr = chr; g_dbg_led_pct = pct; g_dbg_led_state = state; g_dbg_led_ticks = tick;
 		{ extern unsigned int ayaneo_bb_uptime_ms(void); ayaneo_bb_uptime_ms(); }
 		if (tick == 60) { extern void ayaneo_sd_guard_stable(void); ayaneo_sd_guard_stable(); }   /* 30 s up: a stable run */
@@ -1916,9 +1742,7 @@ void ayaneo_power_off_now(void)
 	ayaneo_gbc_audio_shutdown();
 	{ extern void ayaneo_accel_stop(void); ayaneo_accel_stop(); }   /* the accelerometer to standby */
 	{ extern void ayaneo_rumble_stop(void); ayaneo_rumble_stop(); }   /* the motor off */
-#if defined(KONKR_KPA)
 	{ extern void pico_bt_power_off_if_on(void); pico_bt_power_off_if_on(); }   /* Bluetooth off */
-#endif
 #if defined(PICO_REC)
 	{	/* oem rec:power: the shutdown clip ends here, and the console stays on for its download
 		 * (fastboot reboot after) */
@@ -2049,19 +1873,13 @@ unsigned menu_keys(void)	/* exported for gba_menu.c (carousel) */
 }
 
 /* the SD build has no boot animation or chime: its row is the BIOS intro background instead */
-#if defined(AYANEO_GBA_SD)
 #define MI_BOOTROW MI_INTROBG
-#else
-#define MI_BOOTROW MI_SKIPBOOT
-#endif
 enum {
 	MI_BRIGHT, MI_VOLUME, MI_FILTER, MI_ASPECT, MI_COLORCORRECT, MI_LOADBOOT, MI_RESUME, MI_BOOTROW, MI_SKIPINTRO,
 	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORE, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
-#if defined(PICO_ADVANCE)
 	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
 	MI_DPAD,	/* the D-pad eight or four ways, the game's own (pico_input_four_way) */
 	MI_SUN,		/* a light sensor cartridge's sunlight (Boktai): the core's Solar Sensor option */
-#endif
 	MI_COUNT
 };
 #define GBA_OD_MENU_MAX 1   /* overdrive is On/Off (On = tuned halo-free profile; live-poke via `oem od:`) */
@@ -2077,7 +1895,6 @@ static int s_gba_slot;
 static const char *filter_name(int f)
 { return f == 1 ? "Scanlines" : f == 2 ? "LCD Grid" : f == 3 ? "Dot Matrix" : f == 4 ? "LCD1x" : f == 5 ? "LCD3x" : "Off"; }
 
-#if defined(PICO_ADVANCE)
 int gba_motion_info(int out[6]);
 static void gba_igm_opt_change(int i, int dir);
 /* The Sun row: the core's Solar Sensor option, for a cartridge with a light sensor (Boktai 1 to 3)
@@ -2093,32 +1910,23 @@ static int gba_sun_opt(void)
 	}
 	return -1;
 }
-#endif
 static const char *menu_value(int item, char *buf)
 {
 	char *p = buf;
 	switch (item) {
 	case MI_BRIGHT:   p = mi_putu(p, (unsigned)ayaneo_brightness_pct()); p = mi_puts(p, "%"); break;
 	case MI_VOLUME:   p = mi_putu(p, (unsigned)ayaneo_gbc_audio_get_volume()); p = mi_puts(p, "%"); break;
-#if defined(PICO_ADVANCE)   /* Grid: the GBA screen's own (emu/gba/pa_lcd.c) */
 	case MI_FILTER:   p = mi_puts(p, ayaneo_get_lcd_filter_core(1) ? "On" : "Off"); break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); p = mi_puts(p, ayaneo_get_ghosting() ? "On" : "Off"); } break;
 	case MI_DPAD:     p = mi_puts(p, pico_input_four_way_on() ? "4-way" : "8-way"); break;
 	case MI_SUN:      { int i = gba_sun_opt(), v = i < 0 ? 0 : g_core->opt_get(i);
 			    if (i < 0) break;
 			    p = v <= 0 ? mi_puts(p, "Dark") : v >= 10 ? mi_puts(p, "Full sun") : mi_putu(p, (unsigned)v); } break;
-#else
-	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
-#endif
-#if defined(KONKR_KPA)   /* the screen profiles of emu/gba/pa_cc.c */
 	case MI_COLORCORRECT: {
 		static const char *const scr[PA_SCREENS] = { "GBA SP", "GBA", "Micro", "DS Lite", "None" };
 		int s = ayaneo_get_color_correct();
 		p = mi_puts(p, scr[s >= 0 && s < PA_SCREENS ? s : 0]);
 	} break;
-#else
-	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "On" : "Off"); break;
-#endif
 	case MI_STROBE:   { int b = ayaneo_get_strobe(); p = mi_puts(p, ayaneo_strobe_name(b)); } break;
 	case MI_REWIND:   { extern int ayaneo_get_rewind(void); p = mi_puts(p, ayaneo_get_rewind() ? "On" : "Off"); } break;
 	case MI_FFCAP:    { extern const char *ayaneo_ff_cap_name(char *buf); char t[8]; p = mi_puts(p, ayaneo_ff_cap_name(t)); } break;
@@ -2138,17 +1946,9 @@ static const char *menu_value(int item, char *buf)
 			p = mi_puts(p, ")");
 		}
 		break; }
-#if defined(AYANEO_GBA_SD)   /* with the card: Resume on Game Open (the flag below is the built-in game's) */
 	case MI_LOADBOOT: { extern int ayaneo_get_resume_on_open(void); p = mi_puts(p, ayaneo_get_resume_on_open() ? "On" : "Off"); } break;
-#else
-	case MI_LOADBOOT: p = mi_puts(p, ayaneo_get_load_on_boot() ? "On" : "Off"); break;
-#endif
 	case MI_RESUME:   { extern int ayaneo_get_resume_on_boot(void); p = mi_puts(p, ayaneo_get_resume_on_boot() ? "On" : "Off"); } break;
-#if defined(AYANEO_GBA_SD)
 	case MI_INTROBG: p = mi_puts(p, ayaneo_get_intro_black() ? "Black" : "White"); break;
-#else
-	case MI_SKIPBOOT: p = mi_puts(p, ayaneo_get_skip_boot() ? "On" : "Off"); break;
-#endif
 	case MI_SKIPINTRO: p = mi_puts(p, ayaneo_get_skip_gba_intro() ? "On" : "Off"); break;
 	case MI_ASPECT:    { const char *x = pico_scale_aspect_name(PICO_SCALE_GBA);
 			     p = mi_puts(p, x ? x : g_gba_aspect == 2 ? "Stretch" : g_gba_aspect == 1 ? "Fit" : "Pixel Perfect"); break; }
@@ -2217,30 +2017,14 @@ static const char *menu_label(int item)
 	switch (item) {
 	case MI_BRIGHT:    return "Brightness";
 	case MI_VOLUME:    return "Volume";
-#if defined(PICO_ADVANCE)
 	case MI_FILTER:    return "Grid";
 	case MI_GHOST:     return "Ghosting";
 	case MI_DPAD:      return "D-pad";
 	case MI_SUN:       return gba_sun_opt() < 0 ? "" : "Sun";	/* ("": no row, pico_current.c) */
-#else
-	case MI_FILTER:    return "LCD Filter";
-#endif
-#if defined(KONKR_KPA)
 	case MI_COLORCORRECT: return "Screen";
-#else
-	case MI_COLORCORRECT: return "Color Correction";
-#endif
-#if defined(AYANEO_GBA_SD)
 	case MI_LOADBOOT:  return "Resume on Game Open";
-#else
-	case MI_LOADBOOT:  return "Load State on Boot";
-#endif
 	case MI_RESUME:    return "Resume on Power On";
-#if defined(AYANEO_GBA_SD)
 	case MI_INTROBG:   return "BIOS Intro Background";
-#else
-	case MI_SKIPBOOT:  return "Skip Boot Anim/Chime";
-#endif
 	case MI_SKIPINTRO: return "Skip BIOS Intro";
 	case MI_ASPECT:    return "Aspect Ratio";
 	case MI_SLOT:      return "Save Slot";
@@ -2271,10 +2055,8 @@ volatile unsigned int g_dbg_savestate_ms[3];   /* oem persist: the last menu sav
 static int s_menu_sel;
 static char s_menu_status[48];
 
-#if defined(PICO_ADVANCE)
 static void gba_screen_keep(void);	/* the game's own screen choice to the card (with gba_ra_core_ready) */
 static void gba_dpad_keep(int four);	/* the game's own D-pad choice, in force and to the card (the same) */
-#endif
 static int menu_change(int item, int dir, int act, unsigned char *state, char *status)
 {
 	int changed = 1;
@@ -2282,7 +2064,6 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	switch (item) {
 	case MI_BRIGHT:   if (dir) ayaneo_brightness_step(dir); else changed = 0; break;
 	case MI_VOLUME:   if (dir) ayaneo_gbc_audio_volume_step(dir); else changed = 0; break;
-#if defined(PICO_ADVANCE)   /* Grid On / Off (2: the saved filter value pico_disp.inc reads as On) */
 	case MI_FILTER:   if (dir || act) { ayaneo_set_lcd_filter_core(1, ayaneo_get_lcd_filter_core(1) ? 0 : 2); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); extern void ayaneo_set_ghosting(int v);
 			    if (dir || act) { ayaneo_set_ghosting(!ayaneo_get_ghosting()); preempt_apply_cpu(ayaneo_get_preempt_frames()); }
@@ -2290,18 +2071,9 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	case MI_DPAD:     if (dir || act) gba_dpad_keep(!pico_input_four_way_on()); else changed = 0; break;
 	case MI_SUN:      { int i = gba_sun_opt(), v = i < 0 ? 0 : g_core->opt_get(i) + dir;	/* Dark .. Full sun, no wrap */
 			    if (i >= 0 && dir && v >= 0 && v <= 10) gba_igm_opt_change(i, dir); else changed = 0; } break;
-#else
-	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
-#endif
 	case MI_COLORCORRECT: if (dir || act) {
-#if defined(KONKR_KPA)
 		ayaneo_set_color_correct((ayaneo_get_color_correct() + (dir < 0 ? PA_SCREENS - 1 : 1)) % PA_SCREENS);
-#else
-		ayaneo_set_color_correct(!ayaneo_get_color_correct());
-#endif
-#if defined(PICO_ADVANCE)
 		gba_screen_keep();
-#endif
 	} else changed = 0; break;
 	case MI_STROBE:   if (dir) ayaneo_set_strobe((ayaneo_get_strobe() + dir + 4) % 4); else if (act) ayaneo_set_strobe((ayaneo_get_strobe() + 1) % 4); else changed = 0; break;
 	case MI_PREEMPT:  if (dir || act) { int d = dir ? dir : 1;
@@ -2313,19 +2085,11 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 			    if (dir || act) ayaneo_set_rewind(!ayaneo_get_rewind()); else changed = 0; } break;
 	case MI_FFCAP:    { extern void ayaneo_step_ff_cap(int dir);
 			    if (dir || act) ayaneo_step_ff_cap(dir ? dir : 1); else changed = 0; } break;
-#if defined(AYANEO_GBA_SD)
 	case MI_LOADBOOT: { extern int ayaneo_get_resume_on_open(void); extern void ayaneo_set_resume_on_open(int v);
 			    if (dir || act) ayaneo_set_resume_on_open(!ayaneo_get_resume_on_open()); else changed = 0; } break;
-#else
-	case MI_LOADBOOT: if (dir || act) ayaneo_set_load_on_boot(!ayaneo_get_load_on_boot()); else changed = 0; break;
-#endif
 	case MI_RESUME:   { extern int ayaneo_get_resume_on_boot(void); extern void ayaneo_set_resume_on_boot(int v);
 			    if (dir || act) ayaneo_set_resume_on_boot(!ayaneo_get_resume_on_boot()); else changed = 0; } break;
-#if defined(AYANEO_GBA_SD)
 	case MI_INTROBG:  if (dir || act) ayaneo_set_intro_black(!ayaneo_get_intro_black()); else changed = 0; break;
-#else
-	case MI_SKIPBOOT: if (dir || act) ayaneo_set_skip_boot(!ayaneo_get_skip_boot()); else changed = 0; break;
-#endif
 	case MI_SKIPINTRO: if (dir || act) ayaneo_set_skip_gba_intro(!ayaneo_get_skip_gba_intro()); else changed = 0; break;
 	case MI_CPU:      if (dir) cpu_step(dir); changed = 0; break;
 	case MI_BIGCORE: case MI_BIGMHZ: {
@@ -2373,17 +2137,13 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 		extern volatile unsigned int g_dbg_savestate_ms[3];
 		unsigned int t0 = gpt4_get_current_tick();
 		int ok;
-#if defined(AYANEO_GBA_SD)
 		if (sd_mode_on()) ok = sd_manual_write_bg(state, status);
 		else
-#endif
 		{ ok = manual_state_write(state); mi_puts(status, ok ? "State saved" : "Save failed"); }
 		g_dbg_savestate_ms[0] = (gpt4_get_current_tick() - t0) / 13000u;
 		t0 = gpt4_get_current_tick();
-#if defined(AYANEO_GBA_SD)
 		if (sd_mode_on()) sd_sav_write_bg();
 		else
-#endif
 		sav_save(state);
 		g_dbg_savestate_ms[1] = (gpt4_get_current_tick() - t0) / 13000u;
 		g_dbg_savestate_ms[2]++;
@@ -2472,45 +2232,16 @@ static void menu_tick(unsigned char *state)
 }
 
 /* ---- the Current theme's in-game menu (pico_igm.h): the rows in its pages, the handlers above ---- */
-#if defined(AYANEO_GBA_SD)   /* the card build: the only one with the Current theme */
 #include "sd_fat.h"          /* GBA_CONSOLE_GBA */
 static const char *gba_sd_current_name(void);
 static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
-#if defined(PICO_ADVANCE)
 	/* one page; Resume is the menu's own first row (pico_current.c). The picture rows (1): the label
 	 * folds away on them. No Brightness: the console's own buttons set it */
 	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE, 1 }, { MI_FILTER, IGM_TOP, IGM_VALUE, 1 }, { MI_GHOST, IGM_TOP, IGM_VALUE, 1 },
 	{ MI_DPAD, IGM_TOP, IGM_VALUE }, { MI_SUN, IGM_TOP, IGM_VALUE },	/* (Sun: a light sensor cartridge's only) */
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
-#else
-	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
-	{ IGM_DISPLAY, IGM_TOP, IGM_LINK }, { IGM_SOUND, IGM_TOP, IGM_LINK },
-	{ IGM_PLAY, IGM_TOP, IGM_LINK }, { IGM_SYSTEM, IGM_TOP, IGM_LINK },
-	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
-	{ MI_BRIGHT, IGM_DISPLAY, IGM_VALUE }, { MI_FILTER, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA)
-	{ MI_SCALE1, IGM_DISPLAY, IGM_VALUE },
-#endif
-	{ MI_ASPECT, IGM_DISPLAY, IGM_VALUE },
-#if defined(KONKR_KPA)
-	{ MI_SCALE0, IGM_DISPLAY, IGM_VALUE }, { MI_SCALE2, IGM_DISPLAY, IGM_VALUE }, { MI_SCALE3, IGM_DISPLAY, IGM_VALUE },
-#endif
-	{ MI_COLORCORRECT, IGM_DISPLAY, IGM_VALUE },
-	{ MI_STROBE, IGM_DISPLAY, IGM_VALUE }, { MI_SHOWFPS, IGM_DISPLAY, IGM_VALUE },
-	{ MI_VOLUME, IGM_SOUND, IGM_VALUE },
-	{ MI_CPU, IGM_PLAY, IGM_VALUE }, { MI_PREEMPT, IGM_PLAY, IGM_VALUE }, { MI_REWIND, IGM_PLAY, IGM_VALUE },
-	{ MI_FFCAP, IGM_PLAY, IGM_VALUE },
-	{ MI_BENCH, IGM_PLAY, IGM_VALUE }, { MI_CORE, IGM_PLAY, IGM_VALUE }, { IGM_CORE, IGM_PLAY, IGM_LINK },
-#if defined(KONKR_KPA)
-	{ MI_BIGCORE, IGM_PLAY, IGM_VALUE }, { MI_BIGMHZ, IGM_PLAY, IGM_VALUE },
-#endif
-	{ MI_LATLED, IGM_PLAY, IGM_VALUE }, { MI_PANEL, IGM_PLAY, IGM_INFO },
-	{ MI_RESUME, IGM_SYSTEM, IGM_VALUE }, { MI_LOADBOOT, IGM_SYSTEM, IGM_VALUE },
-	{ MI_BOOTROW, IGM_SYSTEM, IGM_VALUE }, { MI_SKIPINTRO, IGM_SYSTEM, IGM_VALUE },
-	{ MI_BATTERY, IGM_SYSTEM, IGM_INFO },
-#endif
 };
 /* the save and load rows work in the game loop's scratch: always the same buffer, so a hotkey's save
  * (pico_input.c, the menu shut, perhaps never opened this game) has it too */
@@ -2542,7 +2273,6 @@ static void gba_igm_opt_change(int i, int dir)
 		s_settings_tick = gpt4_get_current_tick();
 	}
 }
-#if defined(PICO_ADVANCE)
 /* Pico Advance's own hotkeys (pico_input.c): K switches the screen as the menu's Screen row does;
  * LC and RC step the brightness, with the brightness bar, saved like the wheel's steps */
 static void gba_hot(int hk)
@@ -2553,9 +2283,6 @@ static void gba_hot(int hk)
 	s_settings_tick = gpt4_get_current_tick();
 }
 #define GBA_HOT gba_hot
-#else
-#define GBA_HOT 0
-#endif
 static struct igm_core s_gba_igm = {
 	k_gba_igm_rows, (int)(sizeof k_gba_igm_rows / sizeof k_gba_igm_rows[0]),
 	MI_SLOT, MI_SAVESTATE, MI_LOADSTATE, MI_RESET, MI_CLOSE,
@@ -2563,7 +2290,6 @@ static struct igm_core s_gba_igm = {
 	gba_igm_opt_n, gba_igm_opt_label, gba_igm_opt_value, gba_igm_opt_change,
 	GBA_CONSOLE_GBA, 0, GBA_HOT,
 };
-#if defined(PICO_ADVANCE)
 /* Auto sleep (Settings, Power; On by default): 2 minutes with no button, the screen off (in a game,
  * the game paused under "Paused" first, gba_auto_sleep); a press lights it again, and that press
  * does nothing else. 10 minutes with no button, on battery: off, a game saved first as the power
@@ -2612,7 +2338,6 @@ int pico_sleep_tick(int busy)
 	}
 	return s_sleep_dark;
 }
-#endif
 static int s_gba_igm_on;   /* the menu open now is the Current theme's */
 /* the menu opens over the paused game (pause: Auto sleep's "Paused" label): 1; -1 hardcore said
  * not yet (its card says so); 0 the theme's menu is not there */
@@ -2647,9 +2372,7 @@ static void gba_igm_tick(unsigned char *state)
 	if (PRESSED(GPIO_LB))    k |= IGM_K_L;
 	if (PRESSED(GPIO_RB))    k |= IGM_K_R;
 	{ extern unsigned int ayaneo_joypad_dpad(void); k |= ayaneo_joypad_dpad() & (IGM_K_UP | IGM_K_DOWN | IGM_K_LEFT | IGM_K_RIGHT); }
-#if defined(PICO_ADVANCE)
 	if (pico_sleep_swallow()) k = 0;	/* the screen is off, or the press that woke it is held */
-#endif
 	(void)state;
 	battery_poll(BATTERY_MENU_FRAMES);
 	r = pico_igm_frame(k);
@@ -2659,7 +2382,6 @@ static void gba_igm_tick(unsigned char *state)
 		(void)r;
 	}
 }
-#if defined(PICO_ADVANCE)
 /* Auto sleep in a game (pico_sleep_tick): dark, the game paused under "Paused" (B plays on); off, saved first */
 static void gba_auto_sleep(unsigned char *scratch)
 {
@@ -2670,13 +2392,6 @@ static void gba_auto_sleep(unsigned char *scratch)
 	if (r != 1) s_try = 0;
 	else if (!s_menu_open && s_try++ % 1800u == 0) gba_igm_open(1);	/* (hardcore's wait between pauses: again in 30 s) */
 }
-#endif
-#else
-static const int s_gba_igm_on = 0;
-static void gba_igm_toggle(void) { menu_toggle(); }
-static void gba_igm_tick(unsigned char *state) { (void)state; }
-#define pico_igm_overlay(open) ((void)(open))   /* no in-game menu of the theme's without the card */
-#endif
 
 extern int ayaneo_pico_layout(int count, int H, int sel, int *top, int *rowH, int *panelH);
 extern void ayaneo_pico_bar(unsigned int *buf, unsigned int pitch, int x, int w, int y, int rowH);
@@ -2759,16 +2474,6 @@ static void gba_dbg(const char *msg)
 	/* Trace-only now that GBA is stable: the on-screen green status text is gated
 	 * out (it also cost two vsync-blocked presents per call, slowing the load).
 	 * Define AYANEO_GBA_DEBUG_OSD to bring the on-screen status back. */
-#ifdef AYANEO_GBA_DEBUG_OSD
-	int i;
-	for (i = 0; i < 2; i++) {		/* both buffers -> stable on hang */
-		unsigned int pitch, W, H;
-		unsigned int *buf = ayaneo_canvas_back(&pitch, &W, &H);
-		ayaneo_fill(buf, pitch, 0, 0, (int)W, 44, 0xFF000000u);
-		ayaneo_text(buf, pitch, 20, 8, 3, 0xFF30FF60u, msg);
-		ayaneo_canvas_present();
-	}
-#endif
 	GBA_ATRACE("%s\n", msg);
 }
 
@@ -2851,7 +2556,6 @@ void ayaneo_gba_fault_screen(const char *msg, unsigned pc, unsigned addr, unsign
 	}
 }
 
-#ifdef AYANEO_GBA_SD
 #include "sd_fat.h"
 #include "rom_archive.h"     /* RA_ERR_START: a game the core would not start */
 #include "fat_wr.h"
@@ -2985,9 +2689,7 @@ static const struct gba_core_exports *gba_core_load_pref(int want_armgba, int *g
 	for (i = 0; i < 2 && !ex; i++) {
 		int armgba = (i == 0) ? want_armgba : !want_armgba;
 		if (!armgba && !s_have_bios) continue;
-#if defined(PICO_ADVANCE)
 		if (!armgba) continue;	/* armGBA only */
-#endif
 		ex = gba_core_load_file(&s_sd_vol, armgba ? CORE_PATH_ARMGBA : CORE_PATH_GPSP);
 		if (ex) *got_armgba = armgba;
 		else GBA_LOG("gba: %s not loaded (%s)\n", armgba ? CORE_PATH_ARMGBA : CORE_PATH_GPSP,
@@ -2999,9 +2701,7 @@ static const struct gba_core_exports *gba_core_load_pref(int want_armgba, int *g
 /* armGBA for the next GBA game: always without a BIOS (gpSP has none of its own) */
 static int gba_want_armgba(void)
 {
-#if defined(PICO_ADVANCE)
 	return 1;	/* Pico Advance has armGBA only: its card carries no gpSP */
-#endif
 	if (!s_have_bios) return 1;
 	if (g_dbg_core_force) return g_dbg_core_force == 1;
 	return s_sdcore_present > 0 && s_core_pref == 0;
@@ -3049,7 +2749,6 @@ static unsigned char *gba_core_for_launch(void)
 	if (!s_corecfg_loaded) corecfg_load();
 	if (s_sdcore_present < 0) { fat_file f; s_sdcore_present = (fat_open(&s_sd_vol, SDCORE_PATH, &f) == 0) ? 1 : 0; }
 	want_armgba = gba_want_armgba();
-#if defined(KONKR_KPA)
 	{	/* A netplay launch starts from a core loaded afresh: armGBA keeps some state of its own
 		 * across games (its globals), and a session before left it a little different on the
 		 * two consoles, which then parted from the second session on (11-17). Loaded again,
@@ -3058,7 +2757,6 @@ static unsigned char *gba_core_for_launch(void)
 		if (pico_np_is_armed() && want_armgba)
 			g_core = 0;
 	}
-#endif
 	if (!g_core || want_armgba != s_core_is_sd) {
 		int got = 0;
 		g_core = gba_core_load_pref(want_armgba, &got);
@@ -3614,7 +3312,6 @@ static unsigned gba_sd_build_logo_cart(unsigned char *rp)
 	}
 	return 0x8000u;
 }
-#endif
 
 /* The BIOS intro on black ("BIOS Intro Background: Black"). The BIOS draws its logo over a white
  * screen and fades by blending toward white, so each pixel is a colour mixed with white, plus dark
@@ -3624,14 +3321,10 @@ static unsigned gba_sd_build_logo_cart(unsigned char *rp)
  * themselves 64% colour over white, come out as bright as on the white screen. White becomes black,
  * black ink white, a fade from white a fade from black. Written to its own buffer: the core's
  * screen stays the core's. */
-#if defined(KONKR_KPA)
 /* On the Konkr consoles the buffer sits at the start of the free megabyte after the LK (the big
  * core's stack and buffers use its upper part, pico_smp.h): the LK's heap is what its image
  * leaves free, and every kilobyte of buffer here comes off it. */
 #define s_intro_black_px ((unsigned short *)PICO_FREE_MB_BASE)
-#else
-static unsigned short s_intro_black_px[240 * 160];
-#endif
 static const unsigned short *intro_on_black(const unsigned short *src)
 {
 	unsigned i;
@@ -3670,7 +3363,6 @@ int gba_motion_info(int out[6])
 	return g_core->motion_wanted ? g_core->motion_wanted() : 0;
 }
 
-#if defined(KONKR_KPA)
 extern unsigned int pico_np_crc(const void *p, unsigned int n);
 /* the other console's game from this card: the same name in the game list (a GBA game, or for
  * gb a Game Boy or Game Boy Color one), the same size and CRC-32 (0 found, in dst) */
@@ -3699,7 +3391,6 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
 {
 	return np_card_rom(1, name, size, crc, dst, cap);
 }
-#endif
 
 /* An armed launch: both consoles send each other their own machine (the save and the resume in
  * it) and, when the games differ and the other card lacks it, the cartridge; then the core pairs
@@ -3708,7 +3399,6 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
 /* RetroAchievements: the game's set, with the machine's memory (not in netplay). Every way a GBA
  * game starts calls it (the first game of a session and every one after it). */
 static unsigned int s_cur_romsz;	/* the running game's cartridge as loaded (the Netplay page's start) */
-#if defined(PICO_ADVANCE)
 /* The screen (PA_SCREEN_*): each game keeps its own once it was switched in it
  * (/saves/gba/<game>.scr, '0' to '4'); a game never switched starts with the last switch made.
  * The setting itself holds the running game's, so the last switch is kept apart. */
@@ -3762,7 +3452,6 @@ static void gba_dpad_load(void)
 	unsigned char b[1];
 	pico_input_four_way(gba_sd_read_named(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "dp4", b, 1) == 1 && b[0] == '1');
 }
-#endif
 static void gba_ra_core_ready(unsigned int romsz)
 {
 	s_cur_romsz = romsz;
@@ -3778,22 +3467,16 @@ static void gba_ra_core_ready(unsigned int romsz)
 		if (!s_gba_np && g_core && g_core->version >= GBA_CORE_ABI_V7) { cc.reset = g_core->cheat_reset; cc.add = g_core->cheat_add; }
 		pico_cheats_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, gba_core_rom_ptr(), romsz, &cc);
 	}
-#if defined(PICO_ADVANCE)
 	gba_screen_load();
-#endif
 	/* the buttons: the game's map, the menu's save, load and restart for the hotkeys */
 	pico_input_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, &s_gba_igm, -1);
-#if defined(PICO_ADVANCE)
 	gba_dpad_load();
-#endif
 	pico_input_netplay(s_gba_np);
 	/* the Netplay page: a session started from the game, or Leave for one this launch began */
 	lui_game_begin(GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, s_roms[s_sel_rom].uname, s_roms[s_sel_rom].size,
 		       g_core && s_core_is_sd && g_core->version >= GBA_CORE_ABI_V5 && g_core->pair_open && g_core->pair_rom_ptr);
 	if (s_gba_np) lui_game_armed_session();
-#if defined(PICO_ADVANCE)
 	gba_sav_backup();	/* last: no card read after it at the start */
-#endif
 }
 
 /* the cheats the player has on, back in force (a session runs without them) */
@@ -3809,7 +3492,6 @@ static unsigned int s_np_req_tick;	/* when the page asked for it (oem npstat's t
 static volatile int s_gba_np_dropped;	/* the other console left: the Netplay page is told */
 static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 {
-#if defined(KONKR_KPA)
 	extern int pico_np_armed(unsigned int *delay);
 	extern void pico_np_stop(void);
 	extern volatile int g_np_begin_rc;
@@ -3874,9 +3556,6 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 	s_gba_np = 1;
 	s_gba_np_host = host;
 	pico_np_note_prep((t_pair - t_in) / 13000u, (gpt4_get_current_tick() - t_paired) / 13000u);
-#else
-	(void)rom; (void)romsz;
-#endif
 }
 
 static void gba_np_end(void);
@@ -3995,7 +3674,6 @@ static void gba_np_page(unsigned char *scratch)
  * the CPU thread is parked (between frames). */
 static void gba_np_end(void)
 {
-#if defined(KONKR_KPA)
 	extern void pico_np_stop(void);
 	if (!s_gba_np)
 		return;
@@ -4003,7 +3681,6 @@ static void gba_np_end(void)
 	if (g_core && g_core->pair_close)
 		g_core->pair_close();
 	s_gba_np = 0;
-#endif
 }
 
 /* Before each frame of a session (run_one_frame, the CPU thread parked): this console's buttons
@@ -4011,7 +3688,6 @@ static void gba_np_end(void)
  * compared with the other console. The other console gone: the game plays on alone. */
 static void gba_np_frame(void)
 {
-#if defined(KONKR_KPA)
 	extern int pico_np_frame(unsigned int local, unsigned int *p1, unsigned int *p2);
 	extern unsigned int pico_np_frame_no(void);
 	extern void pico_np_hash(unsigned int frame, unsigned int crc);
@@ -4049,7 +3725,6 @@ static void gba_np_frame(void)
 			}
 		}
 	}
-#endif
 }
 
 static int emu_thread(void *arg)
@@ -4066,7 +3741,6 @@ static int emu_thread(void *arg)
 	g_dbg_boot_step = 2;
 	g_dbg_emu_abs_ms = gpt4_get_current_tick() / 13000u;
 	g_dbg_emu_chime = ayaneo_boot_audio_active();
-#ifdef KONKR_KPA
 	{ extern unsigned int ayaneo_rewind_map(void); ayaneo_rewind_map(); }   /* islands mapped now, so oem rewindmap works from the menu */
 #if defined(PICO_REC)
 	pico_rec_boot(gba_sd_menu_vol());	/* oem rec:boot: this boot is recorded from its first picture */
@@ -4081,7 +3755,6 @@ static int emu_thread(void *arg)
 	g_dbg_boot_step = 3;
 	if (!ayaneo_boot_audio_active())
 		ayaneo_gbc_audio_init();
-#endif
 	g_dbg_boot_step = 4;
 
 	/* The boot intro runs on armGBA whenever the card has it, whatever core the GBA games are set
@@ -4093,13 +3766,6 @@ static int emu_thread(void *arg)
 	s_sdcore_present = g_core ? 1 : 0;
 	if (!g_core) {
 		GBA_LOG("gba: %s not loaded (%s)\n", SDCORE_PATH, core_file_error(g_gba_core_err));
-#if !defined(PICO_ADVANCE)	/* (Pico Advance: armGBA only, no intro without it) */
-		if (s_have_bios) {
-			g_core = gba_core_load_file(&s_sd_vol, CORE_PATH_GPSP);
-			if (!g_core)
-				GBA_LOG("gba: %s not loaded (%s): no intro\n", CORE_PATH_GPSP, core_file_error(g_gba_core_err));
-		}
-#endif
 	}
 	s_core_is_sd = s_sdcore_present;
 	g_dbg_core_is_sd = (unsigned)s_core_is_sd;
@@ -4121,7 +3787,6 @@ static int emu_thread(void *arg)
 	g_dbg_bt_coreinit = BT_MS();
 	g_dbg_boot_step = 6;
 	sd_bg_launch();   /* fast boot path: the card work starts now, during the intro */
-#ifdef AYANEO_GBA_SD
 	if (s_sd_mode) {
 		input_init();                        /* need the D-pad/A for the ROM-select */
 		/* (the settings came from the card in the gate, before the intro) */
@@ -4143,7 +3808,6 @@ static int emu_thread(void *arg)
 		}
 		g_dbg_bt_start = BT_MS();
 	} else
-#endif
 	{
 		gba_dbg("GBA 2: core_init ok, loading ROM");
 		romsz = load_rom();
@@ -4152,25 +3816,17 @@ static int emu_thread(void *arg)
 			return 0;
 		}
 		gba_dbg("GBA 3: ROM decompressed, core_start");
-#ifdef AYANEO_GBA_SD
 		if (gba_core_start(romsz, s_sd_bios) != 0) {   /* dead path (s_sd_mode always 1) */
-#else
-		if (gba_core_start(romsz, gba_bios_data) != 0) {
-#endif
 			gba_dbg("GBA ERR: core_start failed");
 			return 0;
 		}
 	}
 	gba_dbg("GBA 4: reset_gba ok");
 
-#ifdef AYANEO_GBA_SD
 	if (!s_sd_mode)   /* SD mode already inited input before the ROM-select */
-#endif
 	input_init();
 	ayaneo_settings_load();
-#ifdef AYANEO_GBA_SD
 	if (!s_sd_mode)
-#endif
 	{
 		sav_load(scratch);		/* inject cartridge battery save (boot_b) */
 		try_load_state(scratch);	/* resume unless Start held */
@@ -4182,9 +3838,7 @@ static int emu_thread(void *arg)
 	 * loop kicks it every frame, and sd_read/sd_write kick during loads/saves), so
 	 * if the game-start reset ever hangs the watchdog recovers to a normal boot
 	 * instead of a dead screen. */
-#ifdef AYANEO_GBA_SD
 	if (!s_sd_mode)
-#endif
 	mtk_wdt_disable();
 
 	/* Clock to match the persisted Preemptive Frames tier (Off = low-power 600 MHz,
@@ -4213,15 +3867,11 @@ static int emu_thread(void *arg)
 		 * the retune to ~5973 = 59.73 Hz for the vsync-locked pacing */
 		extern int primary_display_get_vsync_interval(void);
 		char m[48], *p;
-#if defined(KONKR_KPA)
 		/* the dpmgr vsync wait returns at once on this board (the DSI frame events never
 		 * fire in video mode), so the timed interval is garbage and seeded the resampler
 		 * with a wrong pitch for the BIOS intro: take the rate the porch produces instead */
 		extern unsigned int ayaneo_dsi_core_refresh_milli(void);
 		int hz100 = (int)(ayaneo_dsi_core_refresh_milli() / 10u);
-#else
-		int hz100 = primary_display_get_vsync_interval();
-#endif
 		s_panel_hz100 = hz100;
 		p = mi_puts(m, "GBA 6: panel Hz*100 = ");
 		p = mi_putu(p, (unsigned)(hz100 < 0 ? 0 : hz100));
@@ -4252,7 +3902,6 @@ static int emu_thread(void *arg)
 		int ff_prev = 0;
 		int frozen_prev = 0;	/* Auto sleep's pause held the game last frame */
 
-#ifdef AYANEO_GBA_SD
 		/* SD flow: the core is currently running the SD card's BIOS (no cart), so
 		 * present the BIOS boot logo as the intro, then drop into the ROM-select
 		 * menu, then reset the core into the chosen game. Honour skip-boot-logo
@@ -4280,7 +3929,6 @@ static int emu_thread(void *arg)
 			 * emulated BIOS runs through the game audio path here). Pause across the
 			 * intro, then unpause so the menu/game audio is restored. */
 			if (ayaneo_get_mute_bios()) ayaneo_gbc_audio_pause(1);
-#ifdef KONKR_KPA
 			/* The speaker amps (AW88166, their own thread from the top of emu_thread) take
 			 * ~0.5 s to load and unmute; the intro now starts ~1.1 s after power on, before
 			 * they are up, and the start of the BIOS jingle was lost. Wait for them when the
@@ -4294,7 +3942,6 @@ static int emu_thread(void *arg)
 					thread_sleep(5);
 				g_dbg_intro_aw_wait_ms = (gpt4_get_current_tick() - w0) / 13000u;
 			}
-#endif
 			{ extern void ayaneo_hud_hide(int on); ayaneo_hud_hide(1); }   /* no FPS badge over the BIOS logo */
 			int intro_vol = 0;
 			int intro_black = ayaneo_get_intro_black();
@@ -4357,41 +4004,14 @@ static int emu_thread(void *arg)
 				for (;;) {
 					int sel = gba_sd_rom_select();
 					s_sel_rom = sel;
-#if defined(PICO_ADVANCE)
 					if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only (a GammaOS Pico resume) */
 						char e[4];
 						(void)gba_launch_state(e);   /* the resume is used up: the next game opens as set */
 						gba_rom_set_error(RA_ERR_START);
 						continue;
 					}
-#else
-					if (s_roms[sel].type == GBA_CONSOLE_SNES) {
-						snes_sd_session(&s_sd_vol, &s_roms[sel]);  /* SNES via snes9x */
-						s_gpsp_dirty = 1;
-						continue;
-					}
-					if (s_roms[sel].type == GBA_CONSOLE_NES) {
-						nes_sd_session(&s_sd_vol, &s_roms[sel]);  /* NES, Famicom, Disk System via armNES */
-						s_gpsp_dirty = 1;
-						continue;
-					}
-					if (s_roms[sel].type >= GBA_CONSOLE_GENESIS && s_roms[sel].type <= GBA_CONSOLE_SG) {
-						genesis_sd_session(&s_sd_vol, &s_roms[sel]);  /* Sega MD/SMS/GG/SG via GPGX */
-						s_gpsp_dirty = 1;
-						continue;
-					}
-					if (s_roms[sel].type != GBA_CONSOLE_GBA) {
-						gbc_sd_session(&s_sd_vol, &s_roms[sel]);   /* GB/GBC via gambatte */
-						s_gpsp_dirty = 1;                          /* arena clobbered */
-						continue;                                  /* back to the selector */
-					}
-#endif
 					rp = gba_core_for_launch();   /* armGBA or gpSP from the card; rebuilds the arena */
-#if defined(PICO_ADVANCE)
 					if (!rp) { gba_dbg("GBA ERR: no GBA core loads from the card"); gba_rom_set_error(RA_ERR_NOCORE); continue; }
-#else
-					if (!rp) { gba_dbg("GBA ERR: no GBA core loads from the card"); gba_rom_set_error(RA_ERR_START); continue; }
-#endif
 					romsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp, gba_core_rom_capacity());
 					if (romsz) break;
 					gba_dbg("GBA ERR: SD ROM load failed, back to selector");
@@ -4430,7 +4050,6 @@ static int emu_thread(void *arg)
 				for (;;) { mtk_wdt_restart(); thread_sleep(500); }
 			}
 		}
-#endif
 
 		unsigned punch_start = 0;	/* 13 MHz tick the punch-hole began (0 = not yet) */
 		int rw_acc = 0;			/* rewind fractional-speed accumulator (256ths), reset on entry */
@@ -4463,7 +4082,6 @@ static int emu_thread(void *arg)
 				}
 				if (lt > 104000u && lt < 300000u) {   /* 8..23 ms; reject doubled frames */
 					unsigned int hz = 0;
-#if defined(KONKR_KPA)
 					/* The Konkr's pacer counts the refreshes between the frame ends it measures
 					 * and stamps the last one: refreshes over their span is the exact rate. The
 					 * loop period is not: a late frame splits into a long period (rejected) and a
@@ -4478,15 +4096,6 @@ static int emu_thread(void *arg)
 							hz = (unsigned int)(13000000000ULL * n / dt);   /* 13 MHz ticks -> milli-Hz */
 						g_cnt = 0;
 					}
-#else
-					g_acc += lt;
-					if (++g_cnt >= 64) {   /* 64-frame window (~1.07s): averages out per-frame
-					                         emulation CPU jitter so the readout tracks the TRUE
-					                         fixed panel rate as steadily as the menu loop. */
-						hz = (unsigned int)(832000000000LL / (long long)g_acc);
-						g_acc = 0; g_cnt = 0;
-					}
-#endif
 					if (hz) {
 						g_dbg_hz1000 = hz;
 						/* Recalibrate the audio resampler to the TRUE panel rate, but ONLY
@@ -4622,16 +4231,12 @@ static int emu_thread(void *arg)
 				                preempt_effective_depth() > 0;
 				gba_core_skip_render(s_cskip_frame && cskip_now());
 				lp_mark(1);
-#if defined(PICO_ADVANCE)
 				{	/* Auto sleep's pause holds the game (the in-game menu lets it run on): no
 					 * frame, and the sound silent until B lets it go on */
 					int frozen = s_menu_open && s_gba_igm_on && pico_igm_paused();
 					if (frozen != frozen_prev) { ayaneo_gbc_audio_pause(frozen || ff_prev); frozen_prev = frozen; }
 					if (!frozen) run_one_frame();
 				}
-#else
-				run_one_frame();	/* runs one GBA frame + submits its audio */
-#endif
 				gba_core_skip_render(0);
 				/* committed GBA cycles this display frame = one full frame (280896);
 				 * run-ahead re-enters as a full frame (no priming stub) so no skew. */
@@ -4730,9 +4335,7 @@ static int emu_thread(void *arg)
 			}
 			/* (Rewind capture is done above per committed + FF frame, so the run-ahead look-ahead
 			 * frames below are correctly NOT captured.) */
-#ifdef AYANEO_GBA_SD
 			if (g_dbg_corebench_req && !s_menu_open) { int nb = g_dbg_corebench_req; g_dbg_corebench_req = 0; gba_corebench(nb); }
-#endif
 			{	/* The armGBA core flushes its compiled code after a state load once its heap runs low
 				 * (heap_guard in its pico_core.c), since the recompiler's notes on its blocks outgrow
 				 * the heap before its code buffer fills. Run ahead and rewind load states all the
@@ -4784,29 +4387,19 @@ static int emu_thread(void *arg)
 			}
 			/* the power LED is handled by led_thread (all cores) */
 			check_power(scratch);
-#if defined(PICO_ADVANCE)
 			gba_auto_sleep(scratch);
-#endif
 			if (!s_menu_open)
 				battery_poll(BATTERY_GAMEPLAY_FRAMES);	/* ~once/10 min, no pause */
 			frame++;
 			{ extern void ayaneo_fps_tick(void); extern void ayaneo_hud_bench(int on); ayaneo_fps_tick(); ayaneo_hud_bench(s_benchmark); }
 
-#if defined(PICO_ADVANCE)
 			if (aya_edge() && !pico_sleep_swallow())	/* (the press that woke the screen is not a menu key) */
-#else
-			if (aya_edge())
-#endif
 				gba_igm_toggle();
 			/* Hold AYA ~1.5 s to exit straight back to the ROM selector (matches SNES/GBC).
 			 * A tap still just toggles the menu above; only a sustained hold requests Close. */
 			{
 				static int aya_hold;
-#if defined(PICO_ADVANCE)
 				if (PRESSED(GPIO_AYA) && !pico_sleep_swallow()) { if (++aya_hold >= 90) { s_close_req = 1; aya_hold = 0; } }
-#else
-				if (PRESSED(GPIO_AYA)) { if (++aya_hold >= 90) { s_close_req = 1; aya_hold = 0; } }
-#endif
 				else aya_hold = 0;
 			}
 			if (s_menu_open && s_gba_igm_on)
@@ -4845,7 +4438,6 @@ static int emu_thread(void *arg)
 					extern void ayaneo_menu_overlay(void (*paint)(unsigned int *, unsigned int, unsigned int, unsigned int), int open);
 					ayaneo_menu_overlay(0, 0);
 				}
-#ifdef AYANEO_GBA_SD
 				if (s_sd_mode && s_nrom > 0) {
 					extern void gba_menu_arm_reverse(const unsigned short *game_frame);
 					unsigned char *rp = s_core_lost ? 0 : gba_core_rom_ptr();
@@ -4874,40 +4466,15 @@ static int emu_thread(void *arg)
 					for (;;) {
 						int sel = gba_sd_rom_select();
 						s_sel_rom = sel;
-#if defined(PICO_ADVANCE)
 						if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only */
 							char e[4];
 							(void)gba_launch_state(e);   /* the resume is used up: the next game opens as set */
 							gba_rom_set_error(RA_ERR_START);
 							continue;
 						}
-#else
-						if (s_roms[sel].type == GBA_CONSOLE_SNES) {
-							snes_sd_session(&s_sd_vol, &s_roms[sel]);
-							s_gpsp_dirty = 1;
-							continue;
-						}
-						if (s_roms[sel].type == GBA_CONSOLE_NES) {
-							nes_sd_session(&s_sd_vol, &s_roms[sel]);
-							s_gpsp_dirty = 1;
-							continue;
-						}
-						if (s_roms[sel].type >= GBA_CONSOLE_GENESIS && s_roms[sel].type <= GBA_CONSOLE_SG) {
-							genesis_sd_session(&s_sd_vol, &s_roms[sel]);
-							s_gpsp_dirty = 1;
-							continue;
-						}
-						if (s_roms[sel].type != GBA_CONSOLE_GBA) {
-							gbc_sd_session(&s_sd_vol, &s_roms[sel]);
-							s_gpsp_dirty = 1;
-							continue;
-						}
-#endif
 						rp = gba_core_for_launch();
 						if (!rp) {	/* no GBA core loads from the card */
-#if defined(PICO_ADVANCE)
 							gba_rom_set_error(RA_ERR_NOCORE);
-#endif
 							continue;
 						}
 						rsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp,
@@ -4935,7 +4502,6 @@ static int emu_thread(void *arg)
 					s_cpu_restart_req = 1;
 					punch_start = 0;	/* re-arm the forward punch */
 				}
-#endif
 				continue;
 			}
 
@@ -5084,7 +4650,6 @@ void ayaneo_gbc_charging_screen(void)
 	int chg_st = -1;
 
 	ayaneo_settings_load();
-#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
 	/* the SD build keeps the settings on the card only, read by the SD gate after this screen:
 	 * Battery care stayed off here and the charge went past 90 % while off (2026-12-09). Read
 	 * them now; the gate mounts and reads again, after a fresh host init (the card may have
@@ -5095,10 +4660,7 @@ void ayaneo_gbc_charging_screen(void)
 		if (gba_sd_card_present() && gba_sd_mount(&s_sd_vol) == 0) gba_sd_settings_load(&s_sd_vol);
 		disp_pwm_strobe_mode(0);
 	}
-#endif
-#ifdef KONKR_KPA
 	{ extern int ayaneo_mt6360_chrind_off(void); ayaneo_mt6360_chrind_off(); }
-#endif
 	ayaneo_display_prepare();
 	ayaneo_apply_backlight(40);
 	mtk_wdt_disable();
@@ -5136,9 +4698,7 @@ void ayaneo_gbc_charging_screen(void)
 				a[4] = g_dbg_pwrap_waits; a[5] = g_dbg_pwrap_fails; a[6] = (unsigned)pct; a[7] = (unsigned)chr;
 				ayaneo_bb_note(2, "charging screen: power held, starting", a, 8);
 				ayaneo_apply_persisted_brightness();
-#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
 				gba_sd_hw_forget();   /* the SD gate identifies the card afresh (it may have been swapped) */
-#endif
 				return;
 			}
 			holding = 1 + (int)((now - t_hold0) / 1300000u);   /* tenths of the way */
@@ -5182,7 +4742,6 @@ void ayaneo_gbc_charging_screen(void)
 	}
 }
 
-#ifdef AYANEO_GBA_SD
 void ayaneo_gbc_start(void);   /* defined just below; spawns emu_thread */
 
 /*
@@ -5347,7 +4906,6 @@ int ayaneo_gba_sd_boot(void)
 	    !(s_have_bios && card_file_present(&s_sd_vol, CORE_PATH_GPSP)))
 		GBA_LOG("gba-sd: no usable GBA core (%s, or %s with a BIOS): the menu runs without GBA games\n",
 			CORE_PATH_ARMGBA, CORE_PATH_GPSP);
-#if defined(KONKR_KPA)
 	/* GammaOS starts: the panel came up on the stock timing (what Android gets), now it moves to
 	 * GammaOS's (st7123 LCM driver). Done here, before the settings and the cart header are read,
 	 * so the panel has settled on the new timing well before the first frame. */
@@ -5355,7 +4913,6 @@ int ayaneo_gba_sd_boot(void)
 		extern int st7123_gammaos_timing(void);
 		g_dbg_bt_retime = st7123_gammaos_timing();
 	}
-#endif
 
 	gba_sd_settings_load(&s_sd_vol);		/* /gammaos/settings.bin; defaults when missing */
 	if (cart_header_read(&s_sd_vol)) {
@@ -5384,7 +4941,6 @@ int ayaneo_gba_sd_boot(void)
 	}
 	return 0;
 }
-#endif /* AYANEO_GBA_SD */
 
 void ayaneo_gbc_start(void)
 {

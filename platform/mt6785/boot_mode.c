@@ -47,9 +47,7 @@ extern  int unshield_recovery_detection(void);
 extern  void mtk_wdt_disable(void);
 extern  void boot_mode_menu_select();
 BOOTMODE g_boot_mode = NORMAL_BOOT;
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 extern BOOL kernel_power_off_charging_detection(void);
-#endif
 
 BOOL meta_mode_check(void)
 {
@@ -105,13 +103,8 @@ void boot_mode_select(void)
 			mrdump_check();
 			if (g_boot_mode == FASTBOOT)
 				return;
-#ifdef MTK_PMIC_FULL_RESET
 			dprintf(CRITICAL, "kedump:full pmic reset!\n");
 			mtk_arch_full_reset();
-#else
-			dprintf(CRITICAL, "kedump:sw reset!\n");
-			mtk_arch_reset(1);
-#endif
 			return;
 		}
 	}
@@ -195,14 +188,12 @@ void boot_mode_select(void)
 	/*We put conditions here to filer some cases that can not do key detection*/
 
 	/*Check RTC to know if system want to reboot to Fastboot*/
-#ifdef MTK_FASTBOOT_SUPPORT
 	if (Check_RTC_PDN1_bit13()) {
 		dprintf(INFO,"[FASTBOOT] reboot to boot loader\n");
 		g_boot_mode = FASTBOOT;
 		Set_Clr_RTC_PDN1_bit13(false);
 		return TRUE;
 	}
-#endif
 
 	/*If forbidden mode is factory, cacel the factory key detection*/
 	if (g_boot_arg->sec_limit.magic_num == 0x4C4C4C4C) {
@@ -232,13 +223,11 @@ void boot_mode_select(void)
 	ulong begin = get_timer(0);
 	/*we put key dectection here to detect key which is pressed*/
 	while (get_timer(begin)<50) {
-#ifdef MTK_FASTBOOT_SUPPORT
 		if (mtk_detect_key(MT_CAMERA_KEY)) {
 			dprintf(INFO,"[FASTBOOT]Key Detect\n");
 			g_boot_mode = FASTBOOT;
 			return TRUE;
 		}
-#endif
 		if (!factory_forbidden) {
 			if (mtk_detect_key(MT65XX_FACTORY_KEY)) {
 				dprintf(INFO, "%s Detect key\n",MODULE_NAME);
@@ -261,14 +250,12 @@ void boot_mode_select(void)
 
 #endif
 
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	if (kernel_power_off_charging_detection()) {
 		dprintf(CRITICAL, " < Kernel Power Off Charging Detection Ok> \n");
 		return;
 	} else {
 		dprintf(CRITICAL, "< Kernel Enter Normal Boot > \n");
 	}
-#endif
 }
 #endif  // NO_BOOT_MODE_SEL
 

@@ -59,11 +59,9 @@ extern int mcdi_load_mcupm(void);
 
 static void do_load_spm(BOOTMODE mode)
 {
-#ifdef SPM_FW_USE_PARTITION
 	PROFILING_START("load spm");
 	load_spm();
 	PROFILING_END();
-#endif
 
 }
 
@@ -98,11 +96,6 @@ static void do_load_adsp(BOOTMODE mode)
 
 static void do_load_mcupm(BOOTMODE mode)
 {
-#ifdef MCUPM_FW_USE_PARTITION
-	PROFILING_START("load mcupm");
-	mcdi_load_mcupm();
-	PROFILING_END();
-#endif
 }
 
 static void do_load_modem(BOOTMODE mode)
@@ -116,7 +109,6 @@ static void do_load_modem(BOOTMODE mode)
 	} else {
 		dprintf(CRITICAL,"[ccci] recovery mode, no need load modem\n");
 	}
-#if !defined(NO_MD_POWER_DOWN)
 	/* just for 93: SBC on 93, need call power off after load modem image */
 	extern void md_power_down(void)__attribute__((weak));
 	if (md_power_down) {
@@ -124,7 +116,6 @@ static void do_load_modem(BOOTMODE mode)
 	} else {
 		dprintf(CRITICAL,"[ccci-off] later power down not needed or not ready!\n");
 	}
-#endif
 	extern int md_power_control(BOOTMODE mode)__attribute__((weak));
 	if (md_power_control) {
 		md_power_control(mode);
@@ -168,36 +159,20 @@ static void do_load_images(BOOTMODE mode)
 
 /******************************************************************************
 ******************************************************************************/
-#if !defined(ENABLE_IO_THREAD)
-void load_images(BOOTMODE mode)
-{
-	do_load_images(mode);
-}
-
-#else
 
 void load_images(BOOTMODE mode)
 {
 	/* Empty! */
 }
-#endif  // ENABLE_IO_THREAD
 
 
 /******************************************************************************
 ******************************************************************************/
-#if defined(ENABLE_IO_THREAD)
 static void load_images_in_iothread(BOOTMODE mode)
 {
 	do_load_images(mode);
 }
 
-#else
-
-static void load_images_in_iothread(BOOTMODE mode)
-{
-	/* Empty! */
-}
-#endif  // ENABLE_IO_THREAD
 
 
 /******************************************************************************

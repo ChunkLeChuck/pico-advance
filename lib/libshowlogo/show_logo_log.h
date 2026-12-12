@@ -8,7 +8,6 @@ extern "C" {
 #endif
 
 
-#ifdef  BUILD_LK
 
 #ifdef MTK_LOG_ENABLE
 #undef MTK_LOG_ENABLE
@@ -22,17 +21,6 @@ extern "C" {
 
 #endif
 
-#else
-
-#include <cutils/log.h>
-#include "zlib.h"
-
-#ifndef  LOG_ANIM
-#define  LOG_ANIM(x...)      ALOGD(x)
-
-#endif
-
-#endif
 
 
 

@@ -46,12 +46,8 @@
 #include "ccci_ld_md_core.h"
 #include "ccci_ld_md_errno.h"
 #include "ccci_ld_md_tel.h"
-#ifdef MBLOCK_LIB_SUPPORT
 #include <mblock.h>
-#endif
-#ifdef MTK_AB_OTA_UPDATER
 #include "bootctrl.h"
-#endif
 #include <assert.h>
 #include <block_generic_interface.h>
 #include <img_info.h>

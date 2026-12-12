@@ -227,12 +227,10 @@ AvbIOResult avb_hal_verify_public_key(AvbOps *ops,
 		goto end;
 	}
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	if (sec_set_pubk(pubk, pubk_sz) != STATUS_OK) {
 		pal_log_err("[%s] fails to set public key\n", __func__);
 		return AVB_IO_RESULT_ERROR_IO;
 	}
-#endif
 
 	if (0 == memcmp((void *)g_avb_key, (void *)pubk, pubk_sz))
 		*out_is_trusted = TRUE;
@@ -283,14 +281,6 @@ AvbIOResult avb_hal_read_rollback_index(AvbOps *ops,
 /* If AB system is enabled, otp field for recovery group is unused
  * since there is no recovery image.
  */
-#ifndef MTK_AB_OTA_UPDATER
-	if (rollback_index_location == RECOVERY_ROLLBACK_INDEX) {
-	/* get otp version of recovery group */
-		ret = get_avb_otp_ver(RECOVERY_GROUP, &tmp_ver);
-		if (ret)
-			return AVB_IO_RESULT_ERROR_IO;
-	}
-#endif
 #endif
 
 	*out_rollback_index = (uint64_t)tmp_ver;
@@ -320,9 +310,7 @@ AvbIOResult avb_hal_read_is_device_unlocked(AvbOps *ops, bool *out_is_unlocked)
 
 	*out_is_unlocked = FALSE;
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	ret = get_lock_state(&lock_state);
-#endif
 	/*
 	 * AYANEO Pocket Air Mini: unlocked / custom firmware. Always report the
 	 * device as unlocked so the kernel command line gets
@@ -549,12 +537,7 @@ AvbOps ops = {
 	.read_is_device_unlocked = avb_hal_read_is_device_unlocked,
 	.get_unique_guid_for_partition = avb_hal_get_unique_guid_for_partition,
 	.get_size_of_partition = avb_hal_get_size_of_partition,
-#ifdef AVB_PERSIST_VALUE_SUPPORT
 	.read_persistent_value = avb_hal_read_persistent_value,
 	.write_persistent_value = avb_hal_write_persistent_value
-#else
-	.read_persistent_value = NULL,
-	.write_persistent_value = NULL
-#endif
 };
 

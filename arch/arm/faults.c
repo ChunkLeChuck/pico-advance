@@ -30,7 +30,6 @@ void mtk_wdt_restart(void);
 
 void dump_code_section(void)
 {
-#ifdef DEBUG
 #if (DEBUG >= SPEW)
 	// Dump 1 MB of the code section.
 	const char *code = (char*)MEMBASE;
@@ -43,7 +42,6 @@ void dump_code_section(void)
 		code += one_eigth_MB;
 	}
 #endif  // (DEBUG >= SPEW)
-#endif  // DEBUG
 }
 
 static inline uint32_t arch_read_dfsr(void)
@@ -139,7 +137,6 @@ static void exception_die(struct arm_fault_frame *frame, int pc_off, const char 
 	dprintf(CRITICAL, "%s", msg);
 	dump_fault_frame(frame);
 
-#if defined(AYANEO_GBA)
 	/* This device does not surface LK's UART, so paint the fault (type + faulting
 	 * PC + data-fault address) to the panel for the in-LK GBA emulator bring-up. */
 	{
@@ -154,15 +151,12 @@ static void exception_die(struct arm_fault_frame *frame, int pc_off, const char 
 		g_fault_regs[0] = frame->r[0]; g_fault_regs[1] = frame->r[1]; g_fault_regs[2] = frame->r[2];
 		g_fault_regs[3] = frame->r[3]; g_fault_regs[4] = svc_lr;
 		ayaneo_gba_fault_screen(msg, frame->pc, arch_read_dfar(), frame->spsr);
-#if defined(KONKR_KPA)
 		{	/* keep it for the next boot (oem blackbox): nobody may be watching the screen */
 			extern void ayaneo_bb_fault(const char *msg, unsigned pc, unsigned dfar, unsigned spsr,
 						    const unsigned *r4, unsigned lr, unsigned sp);
 			ayaneo_bb_fault(msg, frame->pc, arch_read_dfar(), frame->spsr, g_fault_regs, svc_lr, svc_sp);
 		}
-#endif
 	}
-#endif
 
 	halt();
 	for(;;);

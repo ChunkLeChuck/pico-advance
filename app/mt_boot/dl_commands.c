@@ -45,52 +45,32 @@
 #include <platform/mtk_wdt.h>
 #include <platform/mt_rtc.h>
 #include <bootimg.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
-#if !defined(MTK_EMMC_SUPPORT) && !defined(MTK_UFS_SUPPORT)
-#include <platform/mtk_nand.h>
-#endif
 #include <img_info.h>
 #include <part_interface.h>
 #include <block_generic_interface.h>
 
 /*For gpt update*/
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #if defined(PLATFORM_FASTBOOT_EMPTY_STORAGE) || defined(MTK_GPT_UPDATE_SUPPORT)
 extern part_t *partition;
 extern int gpt_partition_table_update(const char *arg, void *data, unsigned sz);
 extern int read_gpt(part_t *part);
 #endif
-#endif
 
 /*For image write*/
 #include "sparse_format.h"
 #include "dl_commands.h"
-#ifdef MTK_MMC_COMBO_DRV
 #include <mmc_core.h>
-#else
-#include <platform/mmc_core.h>
-#endif
 #include <platform/mt_gpt.h>
 #include <platform/errno.h>
-#ifdef FASTBOOT_WHOLE_FLASH_SUPPORT
-#include "partition_parser.h"
-#endif
 
 #include "fastboot.h"
 #include "mt_pmic.h"
 #include "blockheader.h"
 
-#ifdef MTK_ULTRA_FLASH
 #include "transfer.h"
-#endif
 
-#ifdef MBLOCK_LIB_SUPPORT
 #include <mblock.h>
-#endif
 
 
 #define MODULE_NAME "FASTBOOT_DOWNLOAD"
@@ -111,14 +91,7 @@ extern unsigned fastboot_state;
 #define INVALID_PTN -1
 //For test: Display info on boot screen
 #define DISPLAY_INFO_ON_LCM
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_EMMC_SUPPORT))  //use another macro.
 #define EMMC_TYPE
-#else
-#define NAND_TYPE
-#endif
-#if defined(MTK_SPI_NOR_SUPPORT)
-#define NOR_TYPE
-#endif
 extern void video_printf (const char *fmt, ...);
 extern int video_get_rows(void);
 extern void video_set_cursor(int row, int col);
@@ -296,7 +269,6 @@ bool power_check()
 	}
 }
 
-#ifdef MTK_ULTRA_FLASH
 bool g_ultra_flash_enable = true;
 char partition_name_history[MAX_PARTITION_NAME_LEN]={0};
 int partition_name_history_len = 0;
@@ -304,12 +276,10 @@ void switch_max_download_len(bool ultra_en);
 bool is_special_partition(const char* partition);
 bool cmd_download_ultra(const char *arg, void *data, unsigned sz);
 bool cmd_download_standard(const char *arg, void *data, unsigned sz);
-#endif
 
 void cmd_download(const char *arg, void *data, unsigned sz)
 {
 	bool result = false;
-#ifdef MTK_ULTRA_FLASH
 	if(g_ultra_flash_enable && (partition_name_history_len!=0) && (!is_special_partition(partition_name_history)))
 	{
 		result = cmd_download_ultra(arg, data, sz);
@@ -323,9 +293,6 @@ void cmd_download(const char *arg, void *data, unsigned sz)
 		//restore the default max download size.
 		switch_max_download_len(false);
 	}
-#else
-	cmd_download_standard(arg, data, sz);
-#endif
 	return;
 }
 
@@ -369,11 +336,7 @@ int get_nand_image_type(const char* arg)
 	if (!strncmp(arg, "system", strlen("system")) ||
 		!strcmp(arg, "userdata") ||
 		!strcmp(arg, "fat") ) {
-#if defined(MTK_NAND_UBIFS_SUPPORT) || defined(MTK_NAND_MTK_FTL_SUPPORT)
-			img_type = UBIFS_IMG;
-#else
 			img_type = YFFS2_IMG;
-#endif
 	} else {
 		img_type = RAW_DATA_IMG;
 	}
@@ -389,41 +352,15 @@ bool cmd_flash_mmc_img(const char* arg, void* data, unsigned sz)
 	part_dev_t *dev;
 	int index = INVALID_PTN;
 
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 	unsigned int part_id;
-#endif
 
 
-#ifdef MTK_SPI_NOR_SUPPORT
-	if (!strcmp(arg, "NOR")) {
-		ptn = 0;
-		part_id = 0; /* If need, example : NOR_PART_BOOT1 */
-		goto write_nor_part;
-	} else
-#endif
 
-#ifdef FASTBOOT_WHOLE_FLASH_SUPPORT
-		if (!strcmp(arg, "boot0")) {
-			ptn = 0;
-			part_id = EMMC_PART_BOOT1;
-			mmc_emmc_boot_prepare();
-			goto write_part;
-		} else if (!strcmp(arg,"boot1")) {
-			ptn = 0;
-			part_id  = EMMC_PART_BOOT2;
-			goto write_part;
-		} else if (!strcmp(arg, "partition")) {
-			ptn = 0;
-			part_id = EMMC_PART_USER;
-			goto write_part;
-		}
-#else
 		if (!strcmp(arg, "partition")) {
 			dprintf(ALWAYS, "Attempt to write partition image.\n");
             set_response_msg("Do not support this operation.");
             return false;
 		}
-#endif
 		else {
 			index = partition_get_index(arg);
 			if (index == INVALID_PTN) {
@@ -435,9 +372,7 @@ bool cmd_flash_mmc_img(const char* arg, void* data, unsigned sz)
                 set_response_msg("partition table doesn't exist");
                 return false;
 			}
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 			part_id = partition_get_region(index);
-#endif
 
 			/* NOTE: boot_b is EXCLUDED here - in the AYANEO GBA-from-SD flow it is
 			 * repurposed to hold the menu asset blob (anim + chime + SNES pack), not
@@ -452,7 +387,6 @@ bool cmd_flash_mmc_img(const char* arg, void* data, unsigned sz)
 			if (!strncmp(arg, "preloader", strlen("preloader"))) {
 				dev = mt_part_get_device();
 
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
 				if (dev->blkdev->type == BOOTDEV_SDMMC) {
 					int boot_wp = mmc_get_card(0)->raw_ext_csd[EXT_CSD_BOOT_WP];
 					if (boot_wp & EXT_CSD_BOOT_WP_EN_PERM_WP) {
@@ -460,7 +394,6 @@ bool cmd_flash_mmc_img(const char* arg, void* data, unsigned sz)
                         return false;
                     }
                 }
-#endif
 
 #ifdef PLATFORM_FASTBOOT_EMPTY_STORAGE
                 if (process_preloader(data, &sz)) {
@@ -491,17 +424,10 @@ bool cmd_flash_mmc_img(const char* arg, void* data, unsigned sz)
             }
         }
 
-#ifdef FASTBOOT_WHOLE_FLASH_SUPPORT
-write_part:
-#endif  // FASTBOOT_WHOLE_FLASH_SUPPORT
 
 #ifdef EMMC_TYPE
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 		dprintf (ALWAYS, "partid %d, addr 0x%llx, size 0x%x\n", part_id, ptn, sz);
 		if (emmc_write(part_id, ptn , (unsigned int *)data, sz) != sz)
-#else
-		if (emmc_write(ptn , (unsigned int *)data, sz) != sz)
-#endif
 #endif
 
 #ifdef NAND_TYPE
@@ -515,26 +441,10 @@ write_part:
                        set_response_msg("flash write failure");
                        return false;
 			}
-#ifdef FASTBOOT_WHOLE_FLASH_SUPPORT
-			if (!strcmp(arg, "partition")) {
-				mt_part_init(0);
-			}
-#endif
                //fastboot_okay("");
                return true;
 
 #ifdef NOR_TYPE
-#ifdef MTK_SPI_NOR_SUPPORT
-write_nor_part:
-
-			dprintf (ALWAYS, "partid %d, addr 0x%llx, size 0x%x\n", part_id, ptn, sz);
-			if (nor_write_part(part_id, ptn , (unsigned int *)data, (u64)sz) != sz) {
-                                  set_response_msg("SPI NOR flash write failure");
-                                  return false;
-			}
-                              //fastboot_okay("");
-                              return false;
-#endif
 #endif
 }
 
@@ -553,9 +463,7 @@ bool cmd_flash_mmc_sparse_img(const char* arg, void* data, unsigned sz)
 	unsigned long long ptn = 0;
 	unsigned long long size = 0;
 	int index = INVALID_PTN;
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 	unsigned int part_id;
-#endif
 
 	index = partition_get_index(arg);
 	if (INVALID_PTN == index) {
@@ -569,9 +477,7 @@ bool cmd_flash_mmc_sparse_img(const char* arg, void* data, unsigned sz)
         return false;
 	}
 	dprintf(ALWAYS, "partition(%s) index is %d, ptn is 0x%llx\n", arg, index, ptn);
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 	part_id = partition_get_region(index);
-#endif
 
 	size = partition_get_size(index);
 
@@ -655,12 +561,8 @@ bool cmd_flash_mmc_sparse_img(const char* arg, void* data, unsigned sz)
 				dprintf (ALWAYS, "Raw: start block addr: 0x%x\n", total_blocks);
 
 #ifdef EMMC_TYPE
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 				//dprintf (ALWAYS, "partid %d, addr 0x%llx, partsz 0x%x\n", part_id, ptn + ((unsigned long long)total_blocks*sparse_header->blk_sz) , chunk_data_sz);
 				if (emmc_write(part_id, ptn + ((unsigned long long)total_blocks*sparse_header->blk_sz) , data, chunk_data_sz) != chunk_data_sz)
-#else
-				if (emmc_write(ptn + ((unsigned long long)total_blocks*sparse_header->blk_sz) , data, chunk_data_sz) != chunk_data_sz)
-#endif
 #endif
 
 #ifdef NAND_TYPE
@@ -719,13 +621,8 @@ bool cmd_flash_mmc_sparse_img(const char* arg, void* data, unsigned sz)
 				while (left > 0) {
 
 					unsigned int todo = (left > FILL_BUF_BLOCK_CNT) ? FILL_BUF_BLOCK_CNT : left;
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 					size_wrote = emmc_write(part_id, ptn + ((uint64_t)total_blocks*sparse_header->blk_sz),
 						fill_buf, (u64)todo * sparse_header->blk_sz);
-#else
-					size_wrote = emmc_write(ptn + ((uint64_t)total_blocks*sparse_header->blk_sz),
-						fill_buf, (u64)todo * sparse_header->blk_sz);
-#endif
 
 					if (size_wrote != (unsigned long long)todo * sparse_header->blk_sz) {
                     set_response_msg("CHUNK_TYPE_FILL flash write failure");
@@ -804,11 +701,7 @@ int _virtual_partition_support(const char *arg, void *data, unsigned int* p_sz)
 	/* copy bootimg header content */
 	//clean space for img_hdr make the debug easier, 8k is enough for most case (page size < 8k)
 	memset(data, 0, 0x2000);
-#ifdef MTK_GPT_SCHEME_SUPPORT
 	ret = mboot_recovery_load_raw_part_offset("boot", (void *)t_bootimg_addr, 0, sizeof(struct bootimg_hdr));
-#else
-	ret = mboot_recovery_load_raw_part_offset(PART_BOOTIMG, (void *)t_bootimg_addr, 0, sizeof(struct bootimg_hdr));
-#endif
 	if (ret < 0) {
 		return ret;
 	}
@@ -822,13 +715,8 @@ int _virtual_partition_support(const char *arg, void *data, unsigned int* p_sz)
 		memcpy((void *)t_kernel_addr, new_data, sz);
 		/* copy ramdisk content from flash */
 		t_ramdisk_addr = ROUNDUP(t_kernel_addr + sz, p_boot_hdr->page_sz);
-#ifdef MTK_GPT_SCHEME_SUPPORT
 		ret = mboot_recovery_load_raw_part_offset("boot", (void *)t_ramdisk_addr,
 			ROUNDUP(p_boot_hdr->kernel_sz + p_boot_hdr->page_sz, p_boot_hdr->page_sz), p_boot_hdr->ramdisk_sz);
-#else
-		ret = mboot_recovery_load_raw_part_offset(PART_BOOTIMG, (void *)t_ramdisk_addr,
-			ROUNDUP(p_boot_hdr->kernel_sz + p_boot_hdr->page_sz, p_boot_hdr->page_sz), p_boot_hdr->ramdisk_sz);
-#endif
 
 		if (ret < 0) {
 			return ret;
@@ -838,11 +726,7 @@ int _virtual_partition_support(const char *arg, void *data, unsigned int* p_sz)
 		dprintf(INFO,"->kernel_sz %x\n", sz);
 	} else {
 		/* copy kernel content from flash*/
-#ifdef MTK_GPT_SCHEME_SUPPORT
 		ret = mboot_recovery_load_raw_part_offset("boot", (void *)t_kernel_addr, p_boot_hdr->page_sz, p_boot_hdr->kernel_sz);
-#else
-		ret = mboot_recovery_load_raw_part_offset(PART_BOOTIMG, (void *)t_kernel_addr, p_boot_hdr->page_sz, p_boot_hdr->kernel_sz);
-#endif
 		if (ret < 0) {
 			return ret;
 		}
@@ -894,7 +778,6 @@ int _virtual_partition_support(const char *arg, void *data, unsigned int* p_sz)
 bool cmd_flash_mmc_standard(const char *arg, void *data, unsigned sz);
 void cmd_flash_mmc(const char *arg, void *data, unsigned sz)
 {
-#ifdef MTK_ULTRA_FLASH
 	bool result = false;
 	if(g_ultra_flash_enable && (partition_name_history_len!=0) && (!is_special_partition(partition_name_history)))
 	{
@@ -911,9 +794,6 @@ void cmd_flash_mmc(const char *arg, void *data, unsigned sz)
 		//restore the default max download size.
 		switch_max_download_len(false);
 	}
-#else
-    flash_storage(arg, data, sz);
-#endif
 	return;
 }
 
@@ -989,14 +869,10 @@ bool flash_storage(const char* arg, void* data, unsigned sz)
 bool cmd_flash_mmc_standard(const char *arg, void *data, unsigned sz)
 {
     bool result = false;
-#ifdef MTK_SECURITY_SW_SUPPORT
 	unsigned int permitted = 0;
 	char msg[64];
-#endif
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #if defined(PLATFORM_FASTBOOT_EMPTY_STORAGE) || defined(MTK_GPT_UPDATE_SUPPORT)
 	int err;
-#endif
 #endif
 	union mkimg_hdr *part_hdr;
 	bool single_boot_loader = false;
@@ -1057,15 +933,12 @@ bool cmd_flash_mmc_standard(const char *arg, void *data, unsigned sz)
 
 		// security check here.
 		// ret = decrypt_scm((uint32 **) &data, &sz);
-#ifdef MTK_SECURITY_SW_SUPPORT
 		/* AYANEO dev bring-up: permit fastboot downloads to ANY partition. The stock
 		 * sec_dl_permission_chk denies non-unlocked partitions (e.g. lk_a), blocking
 		 * LK iteration. Query it (side effects/logging) but do not enforce the denial. */
 		(void)sec_dl_permission_chk(arg, &permitted);
 		permitted = 1;
 		(void)permitted;
-#endif
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #if defined(PLATFORM_FASTBOOT_EMPTY_STORAGE) || defined(MTK_GPT_UPDATE_SUPPORT)
 		if (!strcmp(arg, "gpt")) { //if arg == "gpt" , update pmbr, pgpt, and sgpt. Then re-init partition table for fastboot.
 			err = gpt_partition_table_update(arg, data, sz);
@@ -1077,7 +950,6 @@ bool cmd_flash_mmc_standard(const char *arg, void *data, unsigned sz)
             //fastboot_okay("");
 			return true;
 		}
-#endif
 #endif
 		TIME_START;
 
@@ -1138,44 +1010,17 @@ bool cmd_flash_mmc_standard(const char *arg, void *data, unsigned sz)
 
 void cmd_erase_mmc(const char *arg, void *data, unsigned sz)
 {
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 	unsigned int part_id;
-#endif
 	unsigned long long ptn = 0;
 	unsigned long long size = 0;
 	int index = INVALID_PTN;
 	int erase_ret = MMC_ERR_NONE;
-#ifdef MTK_SECURITY_SW_SUPPORT
 	unsigned int permitted = 0;
 	char msg[64];
-#endif
 
 	dprintf (ALWAYS, "cmd_erase_mmc\n");
 
-#ifdef MTK_SPI_NOR_SUPPORT
-	if (!strcmp(arg, "NOR")) {
-		ptn = 0;
-		size = nor_get_device_capacity();
-		part_id = 0;/* NOR_PART_BOOT1; */
-		goto erase_nor_part;
-	} else
-#endif
 
-#ifdef FASTBOOT_WHOLE_FLASH_SUPPORT
-		if (!strcmp(arg, "boot0")) {
-			ptn = 0;
-			size = mmc_get_region_size(EMMC_PART_BOOT1);
-			part_id = EMMC_PART_BOOT1;
-		} else if (!strcmp(arg, "boot1")) {
-			ptn = 0;
-			size = mmc_get_region_size(EMMC_PART_BOOT2);
-			part_id = EMMC_PART_BOOT2;
-		} else if (!strcmp(arg, "partition")) {
-			ptn = 0;
-			size = mmc_get_region_size(EMMC_PART_USER);
-			part_id = EMMC_PART_USER;
-		} else
-#endif
 		{
 			index = partition_get_index(arg);
 			if (index == -1) {
@@ -1183,7 +1028,6 @@ void cmd_erase_mmc(const char *arg, void *data, unsigned sz)
 				return;
 			}
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 			if (sec_format_permission_chk(arg, &permitted)) {
 				snprintf(msg, sizeof(msg), "failed to get format permission for partition '%s'\n", arg);
 				fastboot_fail(msg);
@@ -1195,22 +1039,15 @@ void cmd_erase_mmc(const char *arg, void *data, unsigned sz)
 				fastboot_fail(msg);
 				return;
 			}
-#endif
 
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 			part_id = partition_get_region(index);
-#endif
 			ptn = partition_get_offset(index);
 
 			size = partition_get_size(index);
 		}
 		TIME_START;
 #ifdef EMMC_TYPE
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_NEW_COMBO_EMMC_SUPPORT))
 		erase_ret = emmc_erase(part_id, ptn, size);
-#else
-		erase_ret = emmc_erase(ptn, size);
-#endif
 #endif
 
 #ifdef NAND_TYPE
@@ -1526,7 +1363,6 @@ exit:
 
 
 
-#ifdef MTK_ULTRA_FLASH
 
 #define MAX_SPECIAL_P 17
 char* special_partition[MAX_SPECIAL_P] = {
@@ -1690,6 +1526,5 @@ void* get_available_ram_base()
 	return download_base;
 }
 
-#endif
 
 /*LXO: END!Download related command*/

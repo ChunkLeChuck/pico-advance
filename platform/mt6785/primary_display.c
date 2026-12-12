@@ -429,9 +429,6 @@ void _dump_lcm_info_by_video_printf(void)
 		if (p->type == LCM_TYPE_DSI) {
 			video_printf("[LCM] LANE_NUM: %d, data_format: %d\n",
 				p->dsi.LANE_NUM, p->dsi.data_format.format);
-#ifdef MY_TODO
-#error
-#endif
 			video_printf("[LCM] vact: %d, vbp: %d, vfp: %d, vact_line: %d,"
 				"hact: %d, hbp: %d, hfp: %d, hblank: %d\n",
 				p->dsi.vertical_sync_active,
@@ -900,29 +897,10 @@ int primary_display_get_info(void *dispif_info)
 			break;
 	}
 
-#ifdef MY_TODO
-#error
-	if (disp_if_drv->get_panel_color_format()) {
-		switch (disp_if_drv->get_panel_color_format()) {
-			case PANEL_COLOR_FORMAT_RGB565:
-				dispif_info->displayFormat = DISPIF_FORMAT_RGB565;
-			case PANEL_COLOR_FORMAT_RGB666:
-				dispif_info->displayFormat = DISPIF_FORMAT_RGB666;
-			case PANEL_COLOR_FORMAT_RGB888:
-				dispif_info->displayFormat = DISPIF_FORMAT_RGB888;
-			default:
-				break;
-		}
-	}
-#endif
 
 	dispif_info->displayWidth = primary_display_get_width();
 	dispif_info->displayHeight = primary_display_get_height();
 
-#ifdef MY_TODO
-#error
-	dispif_info->vsyncFPS = lcd_fps;
-#endif
 
 	if (dispif_info->displayWidth * dispif_info->displayHeight <= 240*432) {
 		dispif_info->physicalHeight= dispif_info->physicalWidth= 0;
@@ -936,21 +914,6 @@ int primary_display_get_info(void *dispif_info)
 
 	dispif_info->isConnected = 1;
 
-#ifdef MY_TODO
-#error
-	{
-		LCM_PARAMS lcm_params_temp;
-		memset((void*)&lcm_params_temp, 0, sizeof(lcm_params_temp));
-		if (lcm_drv) {
-			lcm_drv->get_params(&lcm_params_temp);
-			dispif_info->lcmOriginalWidth = lcm_params_temp.width;
-			dispif_info->lcmOriginalHeight = lcm_params_temp.height;
-			DISPMSG("DISP Info: LCM Panel Original Resolution(For DFO Only): %d x %d\n", dispif_info->lcmOriginalWidth, dispif_info->lcmOriginalHeight);
-		} else {
-			DISPMSG("DISP Info: Fatal Error!!, lcm_drv is null\n");
-		}
-	}
-#endif
 
 #endif
 	return 0;

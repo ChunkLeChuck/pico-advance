@@ -37,9 +37,7 @@
 #define NULL    0
 #endif
 
-#ifndef BOOL
 typedef unsigned char  BOOL;
-#endif
 
 typedef volatile unsigned char  *UINT8P;
 typedef volatile unsigned short *UINT16P;

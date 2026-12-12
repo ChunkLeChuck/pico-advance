@@ -135,9 +135,7 @@ struct tag_ptp_info {
 extern unsigned *target_atag_nand_data(unsigned *ptr) __attribute__((weak));
 extern unsigned *target_atag_partition_data(unsigned *ptr) __attribute__((weak));
 extern unsigned *target_atag_boot(unsigned *ptr) __attribute__((weak));
-#if defined(MTK_DLPT_SUPPORT)
 extern unsigned *target_atag_imix_r(unsigned *ptr) __attribute__((weak));
-#endif
 extern unsigned *target_atag_devinfo_data(unsigned *ptr) __attribute__((weak));
 extern unsigned *target_atag_mem(unsigned *ptr) __attribute__((weak));
 extern unsigned *target_atag_meta(unsigned *ptr) __attribute__((weak));

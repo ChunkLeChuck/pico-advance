@@ -38,9 +38,7 @@
  * NO_WDT is defined in rules.mk if DEVELOP_STAGE is set
  * as FPGA.
  */
-#ifndef NO_WDT
 	#define WDT_ENABLED
-#endif
 
 #define MTK_WDT_BASE            TOPRGU_BASE
 

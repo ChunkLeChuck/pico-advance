@@ -183,13 +183,8 @@ BOOL mtk_detect_key(unsigned short key) /* key: HW keycode */
 #endif
 }
 
-#if defined(PMIC_CHIP_MT6355) /*--for MT6785P (MT6355)--*/
 #define KPD_PMIC_JUST_PWRKEY_RST PMIC_JUST_PWRKEY_RST
 #define KPD_PMIC_CLR_JUST_RST    PMIC_CLR_JUST_RST
-#else /*--for MT6785 (MT6351)--*/
-#define KPD_PMIC_JUST_PWRKEY_RST PMIC_JUST_PWRKEY_RST
-#define KPD_PMIC_CLR_JUST_RST    PMIC_CLR_JUST_RST
-#endif
 
 BOOL mtk_detect_pmic_just_rst(void)
 {

@@ -54,14 +54,10 @@
 #include <mt_scp_excep.h>
 #endif
 #include <mtk_mcdi.h>
-#ifdef MTK_SMC_ID_MGMT
 #include "mtk_secure_api.h"
-#endif
 
 
-#ifdef MTK_AB_OTA_UPDATER
 #include <mt_boot.h>
-#endif
 
 #include <plat_sram_flag.h>
 
@@ -86,47 +82,27 @@ unsigned long plt_get_cpu_power_status_at_wdt(void)
 
 void reset_snoop_filter_ctrl(void)
 {
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_RESET_SNOOP_FILTER_MAGIC, 0, 0, 0);
-#else
-	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_RESET_SNOOP_FILTER_MAGIC, 0, 0);
-#endif
 }
 
 static void setup_snoop_filter_ram_ctrl(void)
 {
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_SETUP_SNOOP_FILTER_MAGIC, 0,	0, 0);
-#else
-	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_SETUP_SNOOP_FILTER_MAGIC, 0, 0);
-#endif
 }
 
 static void return_snoop_filter_ram_ctrl(void)
 {
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_RETURN_SNOOP_FILTER_MAGIC, 0, 0, 0);
-#else
-	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_DFD_RETURN_SNOOP_FILTER_MAGIC, 0, 0);
-#endif
 }
 
 static void circular_buffer_lock(void)
 {
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_CIRCULAR_BUFFER_LOCK, 0, 0, 0);
-#else
-	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_CIRCULAR_BUFFER_LOCK, 0, 0);
-#endif
 }
 
 static void circular_buffer_unlock(void)
 {
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_CIRCULAR_BUFFER_UNLOCK, 0, 0, 0);
-#else
-	mt_secure_call(MTK_SIP_LK_PLAT_DEBUG, PLAT_MTK_CIRCULAR_BUFFER_UNLOCK, 0, 0);
-#endif
 }
 
 static bool dfd_valid = false;
@@ -195,7 +171,6 @@ static unsigned int save_dfd_data(u64 offset, int *len, CALLBACK dev_write)
 	return datasize;
 }
 
-#ifdef MTK_PICACHU_SUPPORT
 extern BOOT_ARGUMENT *g_boot_arg; //from platform.c
 
 static unsigned int save_picachu_log(u64 offset, int *len, CALLBACK dev_write)
@@ -238,7 +213,6 @@ static unsigned int save_picachu_log(u64 offset, int *len, CALLBACK dev_write)
 
 	return datasize;
 }
-#endif
 
 void platform_clear_all_on_mux(void)
 {
@@ -308,13 +282,9 @@ static int spm_dump_data(char *buf, int *wp)
 {
 	unsigned int i;
 	unsigned val;
-#ifdef SPM_FW_USE_PARTITION
 	char part_name[16] = "spmfw";
 
-#ifdef MTK_AB_OTA_UPDATER
 	get_AB_OTA_name((void *)&part_name, sizeof(part_name));
-#endif /* MTK_AB_OTA_UPDATER */
-#endif /* SPM_FW_USE_PARTITION */
 
 	if (buf == NULL || wp == NULL)
 		return -1;
@@ -326,9 +296,7 @@ static int spm_dump_data(char *buf, int *wp)
 				spm_wdt_latch_regs[i], val);
 	}
 
-#ifdef SPM_FW_USE_PARTITION
 	get_spmfw_version(part_name, "spmfw", buf, wp);
-#endif /* SPM_FW_USE_PARTITION */
 	val = readl(DVFSRC_LAST_L);
 	*wp += sprintf(buf + *wp,
 		"DVFSRC(0x%x) = 0x%08x\n", DVFSRC_LAST_L, val);
@@ -571,7 +539,6 @@ static unsigned int save_sspm_xfile(u64 offset, int *len, CALLBACK dev_write)
 	    };
 	*/
 
-#ifdef MTK_3LEVEL_PAGETABLE
 	ret = arch_mmu_map(ROUNDDOWN(*(uint64_t *)(SSPM_INFO), SECTION_SIZE),
 			ROUNDDOWN(*(uint32_t *)(SSPM_INFO), SECTION_SIZE),
 			MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
@@ -582,7 +549,6 @@ static unsigned int save_sspm_xfile(u64 offset, int *len, CALLBACK dev_write)
 		(unsigned long long)ROUNDDOWN(*(uint64_t *)(SSPM_INFO), SECTION_SIZE), ret);
 		return 0;
 	}
-#endif
 
 	sspm_info = *(unsigned int **)(SSPM_INFO);
 	buf = *(unsigned int **)(sspm_info + 4);
@@ -766,11 +732,7 @@ int dfd_set_base_addr(void *fdt)
 	if (ret < 0)
 		return ret;
 
-#ifdef MTK_DFD_ENABLE_CACHE_DUMP
 	cache_dump = 1;
-#else
-	cache_dump = 0;
-#endif
 	cache_dump = cpu_to_fdt32(cache_dump);
 	ret = fdt_setprop(fdt, offset, "dfd,cache_dump_support", &cache_dump, sizeof(cache_dump));
 	if (ret < 0)
@@ -811,9 +773,7 @@ int platform_debug_init(void)
 	plat_hvfs_get = save_hvfs_data;
 	plat_dur_lkdump_get = save_log_dur_lkdump;
 	plat_mcdi_get = save_mcdi_data;
-#ifdef MTK_PICACHU_SUPPORT
 	plat_picachu_log_get = save_picachu_log;
-#endif
 
 	plat_dfd20_get = save_dfd_data;
 	dfd_op.acquire_ram_control = setup_snoop_filter_ram_ctrl;

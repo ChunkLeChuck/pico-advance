@@ -54,9 +54,7 @@ extern void lk_scheduler(void);
 extern void lk_usb_scheduler(void);
 extern void lk_nand_irq_handler(unsigned int irq);
 extern void lk_msdc_irq_handler(unsigned int irq);
-#if defined(MTK_UFS_SUPPORT)
 extern void ufshcd_irq_handler(unsigned int irq);
-#endif
 extern void dummy_ap_irq_handler(unsigned int irq)__attribute__((weak)); /* this function is empty for normal load */
 
 extern BOOT_ARGUMENT    *g_boot_arg;
@@ -88,9 +86,6 @@ uint64_t mt_irq_get_affinity(void)
 
 uint32_t mt_interrupt_needed_for_secure(void)
 {
-#if defined(MACH_FPGA) && defined(FPGA_BOOT_FROM_LK)
-	return 1;
-#endif
 
 	if (g_boot_arg->boot_mode == DOWNLOAD_BOOT)
 		return 1;
@@ -106,24 +101,14 @@ enum handler_return platform_irq(struct arm_iframe *frame)
 		lk_scheduler();
 	else if (irq == MT_USB0_IRQ_ID)
 		lk_usb_scheduler();
-#if !(defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
-	else if (irq == MT_NFI_IRQ_ID)
-		lk_nand_irq_handler(irq);
-#endif
-#if defined(MTK_EMMC_SUPPORT)
 	else if (irq == MT_MSDC0_IRQ_ID || irq == MT_MSDC1_IRQ_ID)
 		lk_msdc_irq_handler(irq);
-#endif
-#if defined(MTK_UFS_SUPPORT)
 	else if (irq == MT_UFS_IRQ_ID)
 		ufshcd_irq_handler(irq);
-#endif
-#if defined(KONKR_KPA) && defined(AYANEO_GBA_SD)
 	else if (irq == 170) {		/* the Bluetooth byte pipe (pico_bt.inc) */
 		extern void pico_bt_irq(void);
 		pico_bt_irq();
 	}
-#endif
 	if (dummy_ap_irq_handler)
 		dummy_ap_irq_handler(irq);
 

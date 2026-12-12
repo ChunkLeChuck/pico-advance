@@ -39,12 +39,8 @@
 #include <printf.h>
 #include <platform/upmu_hw.h>
 #include <platform/upmu_common.h>
-#ifdef MTK_CHARGER_NEW_ARCH
 #include <mtk_charger.h>
-#endif
-#ifdef MTK_MT6360_PMIC_SUPPORT
 #include <mt6360_pmic.h>
-#endif /* MTK_MT6360_PMIC_SUPPORT */
 #include "log_store_lk.h"
 
 //==============================================================================
@@ -147,9 +143,7 @@ U32 upmu_set_reg_value(U32 reg, U32 reg_val)
 //==============================================================================
 void pmic_cold_reset(void)
 {
-#ifdef MTK_MT6360_PMIC_SUPPORT
 	mt6360_pmic_enable_poweroff_seq(true);
-#endif /* MTK_MT6360_PMIC_SUPPORT */
 	pmic_set_register_value(PMIC_RG_CRST, 1);
 }
 
@@ -181,9 +175,7 @@ const char *smart_reset_check(void)
 void mt_power_off(void)
 {
 	{ extern void pico_smp_before_reset(void); pico_smp_before_reset(); }   /* other cores off first */
-#ifdef MTK_MT6360_PMIC_SUPPORT
 	mt6360_pmic_enable_poweroff_seq(true);
-#endif /* MTK_MT6360_PMIC_SUPPORT */
 
 #ifndef NO_POWER_OFF
 	dprintf(CRITICAL, "mt_power_off new\n");
@@ -192,9 +184,7 @@ void mt_power_off(void)
 	/*save pl lk log to analyze exception power off case */
 	save_pllk_log();
 
-#ifdef MTK_CHARGER_NEW_ARCH
 	charger_enable_wdt(false);
-#endif
 	rtc_bbpu_power_down();
 #endif
 
@@ -283,14 +273,8 @@ int pmic_detect_powerkey(void)
 	if (ret != 0)
 		return 0;
 	if (val == 1) {
-#ifndef USER_BUILD
-		dprintf(INFO, "LK pmic powerkey Release\n");
-#endif
 		return 0;
 	} else {
-#ifndef USER_BUILD
-		dprintf(INFO, "LK pmic powerkey Press\n");
-#endif
 		return 1;
 	}
 }
@@ -308,14 +292,8 @@ int pmic_detect_homekey(void)
 		dprintf(INFO, "%d", ret);
 
 	if (val==1) {
-#ifndef USER_BUILD
-		dprintf(INFO, "LK pmic HOMEKEY Release\n");
-#endif
 		return 0;
 	} else {
-#ifndef USER_BUILD
-		dprintf(INFO, "LK pmic HOMEKEY Press\n");
-#endif
 		return 1;
 	}
 }

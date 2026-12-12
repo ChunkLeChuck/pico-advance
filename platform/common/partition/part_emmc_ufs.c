@@ -29,11 +29,7 @@
  * MEDIATEK FOR SUCH MEDIATEK SOFTWARE AT ISSUE.
  */
 #include <platform/mt_typedefs.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <platform/errno.h>
 #include <debug.h>
 #include <part_interface.h>
@@ -167,7 +163,6 @@ int32_t partition_erase(const char *part_name)
 
 	return storage_erase(0, erase_addr, size, part_id);
 }
-#ifdef MTK_PARTITION_COMMON
 u64 emmc_write(u32 part_id, u64 offset, void *data, u64 size)
 {
 	part_dev_t *dev = mt_part_get_device();
@@ -199,5 +194,4 @@ int emmc_erase(u32 part_id, u64 offset, u64 size)
 	}
 	return dev->erase(0, offset, size, part_id);
 }
-#endif // #ifdef MTK_PARTITION_COMMON
 

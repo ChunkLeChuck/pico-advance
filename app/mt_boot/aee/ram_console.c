@@ -164,13 +164,11 @@ static void ram_console_ptr_init_by_atag(void)
 	} else if (def_type == RAM_CONSOLE_DEF_DRAM) {
 		ram_console = (struct ram_console_buffer *)memory_info->dram_addr;
 		ram_console_size = memory_info->dram_size;
-#ifdef MTK_3LEVEL_PAGETABLE
 	{
 		uint32_t start = (uint32_t)ram_console;
 		arch_mmu_map(ROUNDDOWN((uint64_t)start, PAGE_SIZE), ROUNDDOWN((uint32_t)start, PAGE_SIZE),
 		             MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA, ROUNDUP(ram_console_size, PAGE_SIZE));
 	}
-#endif
 	} else {
 		ram_console_fatal("unknown def type");
 	}
@@ -218,9 +216,7 @@ void ram_console_init(void)
 #define RE_BOOT_BY_EINT 256/*we can find the definition from preloader ,this value should  sync with preloader incase issue happened*/
 #define RE_BOOT_BY_SYSRST 512/*we can find the definition from preloader ,this value should  sync with preloader incase issue happened*/
 
-#ifdef MTK_PMIC_FULL_RESET
 #define RE_BOOT_FULL_PMIC 0x800
-#endif
 
 #define U_VAR(type) rc_##type
 static unsigned int U_VAR(wdt_status), U_VAR(fiq_step), U_VAR(exp_type);
@@ -253,14 +249,12 @@ bool ram_console_should_restore(struct ram_console_buffer *tmp_ram_console)
 	return false;
 }
 
-#ifdef MTK_PMIC_FULL_RESET
 bool ram_console_reboot_by_cold_reset(void)
 {
 	unsigned int wdt_status;
 	wdt_status = ((struct reboot_reason_pl*)((void*)ram_console + ram_console->off_pl))->wdt_status;
 	return (wdt_status & RE_BOOT_FULL_PMIC) ? true : false;
 }
-#endif
 
 bool ram_console_get_wdt_status(unsigned int *wdt_status)
 {
@@ -354,11 +348,7 @@ bool ram_console_is_abnormal_boot(void)
 		U_VAR(exp_type) = RAM_CONSOLE_EXP_TYPE_DEC(exp_type);
 		U_VAR(set_flag) = true;
 		LOG("%s. set reboot reason info done\n", MOD);
-#ifdef MTK_PMIC_FULL_RESET
 		if ((fiq_step == 0 && (wdt_status == RE_BOOT_BY_WDT_SW || wdt_status == RE_BOOT_FULL_PMIC)) || (wdt_status == RE_BOOT_NORMAL_BOOT))
-#else
-		if ((fiq_step == 0 && wdt_status == RE_BOOT_BY_WDT_SW) || (wdt_status == RE_BOOT_NORMAL_BOOT))
-#endif
 			return false;
 		else
 			return true;

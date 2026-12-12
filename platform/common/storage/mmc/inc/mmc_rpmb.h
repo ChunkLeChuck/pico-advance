@@ -83,11 +83,7 @@ struct mmc_rpmb_req {
 	u8 *data_frame;
 };
 
-#if CFG_RPMB_KEY_PROGRAMED_IN_KERNEL
-extern int mmc_rpmb_set_key(u8 *key, int *rpmb_result);
-#else
 extern int mmc_rpmb_set_key(u8 *key);
-#endif
 #if defined(MMC_MSDC_DRV_LK)
 extern int init_rpmb_sharemem(void);
 #endif

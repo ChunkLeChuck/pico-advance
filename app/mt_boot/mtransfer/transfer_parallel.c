@@ -19,7 +19,6 @@
 #include "sparse_state_machine.h"
 #include "bulk_process.h"
 
-#if defined MTK_ULTRA_FLASH
 
 #define TIME_STAMP gpt4_tick2time_ms(gpt4_get_current_tick())
 
@@ -334,19 +333,12 @@ status_t download_data(uint64 data_length, partition_info_struct_t* part_info)//
 	download_data_context_t data_ctx;
 	engine_context_t engine_ctx;
 
-#ifdef DUMP_SPEED
-	uint32 time_start = 0;
-	uint32 time_end = 0;
-#endif
 
 	write_data_ctx = &data_ctx;
 	ctx = &engine_ctx;
 	init_engine_context(ctx);
 	init_download_data_context(write_data_ctx, data_length, part_info);
 
-#ifdef DUMP_SPEED
-	time_start = TIME_STAMP;
-#endif
 	thr = thread_create("write_storage_proc", write_storage_proc, 0, HIGHEST_PRIORITY, 16*1024);
 	if (!thr)
 	{
@@ -360,9 +352,6 @@ status_t download_data(uint64 data_length, partition_info_struct_t* part_info)//
 	event_wait(&ctx->thrR_end_ev);
 	event_wait(&ctx->thrW_end_ev);
 
-#ifdef DUMP_SPEED
-	time_end = TIME_STAMP;
-#endif
 
 	destroy_engine(ctx);
 
@@ -373,5 +362,4 @@ status_t download_data(uint64 data_length, partition_info_struct_t* part_info)//
 
 
 
-#endif
 

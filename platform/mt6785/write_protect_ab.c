@@ -93,7 +93,6 @@ void set_write_protect(void)
 #endif //MTK_SIM_LOCK_POWER_ON_WRITE_PROTECT
 	}
 
-#ifdef MTK_UFS_OTP
 	/* group 1, OTP must in 1st entry, cannot move */
 	if (ufs_lk_otp_lock_req("otp") == 1) {
 		pal_log_err("[%s] Lock OTP partition ... \n", __func__);
@@ -103,14 +102,12 @@ void set_write_protect(void)
 	} else {
 		pal_log_err("[%s] No Lock OTP partition ... \n", __func__);
 	}
-#endif /* MTK_UFS_OTP */
 	/* Set OTP only */
 	if (seclib_sec_boot_enabled(TRUE) == FALSE) {
 		pal_log_err("Bypass write protect! \n");
 		return;
 	}
 
-#if defined(MTK_POWER_ON_WRITE_PROTECT)
 	/* perform write protect operation */
 	/* group 2 */
 	if (pl_wp) {
@@ -160,25 +157,18 @@ void set_write_protect(void)
 	if (err != 0)
 			pal_log_err("[%s]: Lock %s->%s failed:%d\n",
 				    __func__, wp_start, wp_end, err);
-#endif
 }
 
 void write_protect_flow(void)
 {
 #if !defined(MACH_FPGA)
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 	int ret = 0;
 
 	set_write_protect();
 	pal_log_err("write protect Done! \n");
 
-#else
-	pal_log_err("Bypass write protect! \n");
-#endif // MTK_SECURITY_SW_SUPPORT
 
-#endif // defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
 #endif // !defined(MACH_FPGA)
 }
 

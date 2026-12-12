@@ -39,11 +39,7 @@
 
 #define PART_COMMON_TAG "[PART_COMMON_LK]"
 
-#if !defined MTK_PARTITION_COMMON && defined MTK_AVB20_SUPPORT
-#include <partition.h>
-#endif
 
-#ifdef MTK_PARTITION_COMMON
 #define PART_META_INFO_NAMELEN  64
 #define PART_META_INFO_UUIDLEN  37
 #define PART_ATTR_LEGACY_BIOS_BOOTABLE  (0x00000004UL) /* bit2 = active bit for OTA */
@@ -79,7 +75,6 @@ enum {
 	FAT_IMG,
 	UNKOWN_IMG,
 };
-#endif
 /* name collision with partition_get_size, so we add "by_name" */
 /* looking forward to fix this in the future */
 int partition_get_index_by_name(const char *part_name);
@@ -96,7 +91,6 @@ int partition_erase(const char *part_name);
 int partition_exists(const char *part_name);
 int partition_support_erase(const char *part_name);
 int partition_support_flash(const char *part_name);
-#ifdef MTK_PARTITION_COMMON
 int part_init(part_dev_t *dev);
 int partition_get_index(const char * name);
 u32 partition_get_region(int index);
@@ -115,5 +109,4 @@ int write_secondary_gpt(void *data, unsigned sz);
 int read_gpt(part_t *part);
 void mt_part_dump(void);
 u64 last_lba(u32 part_id);
-#endif
 #endif /* __PART_INTERFACE_H__ */

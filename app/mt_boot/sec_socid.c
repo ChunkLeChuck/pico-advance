@@ -60,7 +60,6 @@ uint32_t get_socid_chip(uint8_t *socid, uint32_t len)
 {
 	uint32_t ret = 0;
 
-#ifdef MTK_SEC_SOCID_SUPPORT
 
 	if (socid == NULL || g_boot_arg == NULL) {
 		ret = ERR_VB_INVALID_ADDR;
@@ -68,14 +67,6 @@ uint32_t get_socid_chip(uint8_t *socid, uint32_t len)
 	}
 
 	memcpy(socid, g_boot_arg->socid, len);
-#else
-	if (socid == NULL) {
-		ret = ERR_VB_INVALID_ADDR;
-		goto end;
-	}
-
-	memset(socid, 0x0, len);
-#endif
 
 end:
 	return ret;

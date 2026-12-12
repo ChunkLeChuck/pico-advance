@@ -34,11 +34,7 @@
 
 /* a 32KB buffer is sufficient for lastpc, lastbus, return stack */
 #define LATCH_BUF_LENGTH    0x8000
-#ifdef MTK_SMC_ID_MGMT
 #include "mtk_secure_api.h"
-#else
-#define MTK_SIP_LK_LASTBUS  0x82000107
-#endif
 #define LASTBSU_SMC_INIT    0
 #define LASTBSU_SMC_CHECK_HANG  1
 #define LASTBSU_SMC_MONITOR_GET 2

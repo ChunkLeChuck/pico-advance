@@ -100,9 +100,6 @@ struct tgpd *get_gpd(u8 dir, u32 num)
 		ptr = (struct tgpd *)tx_gpd_list[num].pnext;
 		DBG_I("(tx_gpd_list[%d].pnext: %p)\n", num, (void *)(tx_gpd_list[num].pnext));
 		tx_gpd_list[num].pnext++;
-#ifdef USB_QMU_GPDEXT
-		tx_gpd_list[num].pnext = (struct tbd *)((u8 *)tx_gpd_list[num].pnext + AT_GPD_EXT_LEN);
-#endif
 
 		if (tx_gpd_list[num].pnext >= tx_gpd_list[num].pend) {
 			tx_gpd_list[num].pnext = tx_gpd_list[num].pstart;
@@ -218,11 +215,7 @@ void init_bd_list(u8 dir, int num, struct tbd * ptr, struct tbd *io_ptr, u32 siz
 	if (dir == USB_DIR_OUT) {
 		rx_bd_list[num].pstart = io_ptr;
 		rx_bd_list[num].pend = (struct tbd *)(io_ptr + size);
-#if defined(SUPPORT_VA)
-		rx_bd_offset[num] = (u32)io_ptr - (u32)os_virt_to_phys(ptr);
-#else
 		rx_bd_offset[num] = (u32)io_ptr - (u32)ptr;
-#endif
 		io_ptr++;
 		rx_bd_list[num].pnext = io_ptr;
 
@@ -231,32 +224,20 @@ void init_bd_list(u8 dir, int num, struct tbd * ptr, struct tbd *io_ptr, u32 siz
 		DBG_I("rx_bd_list[%d].pend :  %p\n", num, rx_bd_list[num].pend);
 		DBG_I("rx_bd_offset[%d]: %p\n", num, (void *)rx_bd_offset[num]);
 
-#if defined(SUPPORT_VA)
-		DBG_I("phy: %p\n", os_virt_to_phys(ptr));
-#else
 		DBG_I("phy: %p\n", ptr);
-#endif
 		DBG_I("io_ptr: %p\n", io_ptr);
 		DBG_I("io_ptr end:%p\n", io_ptr+size);
 	} else {
 		tx_bd_list[num].pstart = io_ptr;
 		tx_bd_list[num].pend = (struct tbd *)((u8*)(io_ptr+size) + AT_BD_EXT_LEN * size);
-#if defined(SUPPORT_VA)
-		tx_bd_offset[num] = (u32)io_ptr-(u32)os_virt_to_phys(ptr);
-#else
 		tx_bd_offset[num] = (u32)io_ptr-(u32)ptr;
-#endif
 		io_ptr++;
 		tx_bd_list[num].pnext = (struct tbd *)((u8*)io_ptr + AT_BD_EXT_LEN);
 		DBG_I("tx_bd_list[%d].pstart: %p\n", num, tx_bd_list[num].pstart);
 		DBG_I("tx_bd_list[%d].pnext : %p\n", num, tx_bd_list[num].pnext);
 		DBG_I("tx_bd_list[%d].pend  : %p\n", num, tx_bd_list[num].pend);
 		DBG_I("tx_bd_offset[%d]: %p\n", num, (void *)tx_bd_offset[num]);
-#if defined(SUPPORT_VA)
-		DBG_I("phy: %p\n", os_virt_to_phys(ptr));
-#else
 		DBG_I("phy: %p\n", ptr);
-#endif
 		DBG_I("io_ptr: %p\n", io_ptr);
 		DBG_I("io_ptr end:%p\n", io_ptr+size);
 	}
@@ -271,55 +252,29 @@ void init_gpd_list(u8 dir, int num, struct tgpd *ptr, struct tgpd *io_ptr, u32 s
 	if (dir == USB_DIR_OUT) {
 		rx_gpd_list[num].pstart = (struct tbd *)io_ptr;
 		rx_gpd_list[num].pend = (struct tbd *)(io_ptr + size);
-#if defined(SUPPORT_VA)
-		rx_gpd_offset[num] = (u32)io_ptr - (u32)os_virt_to_phys(ptr);
-#else
 		rx_gpd_offset[num] = (u32)io_ptr - (u32)ptr;
-#endif
 		io_ptr++;
 		rx_gpd_list[num].pnext = (struct tbd *)io_ptr;
 		DBG_I("rx_gpd_list[%d].pstart: %p\n", num, rx_gpd_list[num].pstart);
 		DBG_I("rx_gpd_list[%d].pnext:  %p\n", num, rx_gpd_list[num].pnext);
 		DBG_I("rx_gpd_list[%d].pend:   %p\n", num, rx_gpd_list[num].pend);
 		DBG_I("rx_gpd_offset[%d]: %p\n", num, (void *)rx_gpd_offset[num]);
-#if defined(SUPPORT_VA)
-		DBG_I("phy: %p\n", os_virt_to_phys(ptr));
-		DBG_I("phy end: %p\n", os_virt_to_phys(ptr) + size);
-#else
 		DBG_I("phy: %p\n", ptr);
 		DBG_I("phy end: %p\n", ptr + size);
-#endif
 		DBG_I("io_ptr: %p\n", io_ptr);
 		DBG_I("io_ptr end: %p\n", io_ptr + size);
 	} else {
 		tx_gpd_list[num].pstart = (struct tbd *)io_ptr;
-#ifdef USB_QMU_GPDEXT
-		tx_gpd_list[num].pend = (struct tbd *)((u8 *)(io_ptr + size) + AT_GPD_EXT_LEN * size);
-#else
 		tx_gpd_list[num].pend = (struct tbd *)((u8 *)(io_ptr + size));
-#endif
-#if defined(SUPPORT_VA)
-		tx_gpd_offset[num] = (u32)io_ptr - (u32)os_virt_to_phys(ptr);
-#else
 		tx_gpd_offset[num] = (u32)io_ptr - (u32)ptr;
-#endif
 		io_ptr++;
-#ifdef USB_QMU_GPDEXT
-		tx_gpd_list[num].pnext = (struct tbd *)((u8 *)io_ptr + AT_GPD_EXT_LEN);
-#else
 		tx_gpd_list[num].pnext = (struct tbd *)((u8 *)io_ptr);
-#endif
 		DBG_I("tx_gpd_list[%d].pstart: %p\n", num, tx_gpd_list[num].pstart);
 		DBG_I("tx_gpd_list[%d].pnext:  %p\n", num, tx_gpd_list[num].pnext);
 		DBG_I("tx_gpd_list[%d].pend:   %p\n", num, tx_gpd_list[num].pend);
 		DBG_I("tx_gpd_offset[%d]: %p\n", num, (void *)tx_gpd_offset[num]);
-#if defined(SUPPORT_VA)
-		DBG_I("phy: %p\n", os_virt_to_phys(ptr));
-		DBG_I("phy end: %p\n", os_virt_to_phys(ptr)); /* no need to add size? */
-#else
 		DBG_I("phy: %p\n", ptr);
 		DBG_I("phy end: %p\n", ptr); /* no need to add size? */
-#endif
 		DBG_I("io_ptr: %p\n", io_ptr);
 		DBG_I("io_ptr end: %p\n", io_ptr+size);
 	}
@@ -359,12 +314,8 @@ void mu3d_hal_alloc_qmu_mem(void)
 		if (!ptr)
 			panic("%s: ptr rx memory allocate fail\n", __func__);
 		memset(ptr, 0 , size);
-#if defined(SUPPORT_VA)
-		io_ptr = (struct tgpd*)os_ioremap(os_virt_to_phys(ptr), size);
-#else
 		//io_ptr = (struct tgpd*)os_ioremap(ptr, size);
 		io_ptr = (struct tgpd*)ptr;
-#endif
 
 		init_gpd_list(USB_DIR_OUT, i, ptr, io_ptr, MAX_GPD_NUM);
 		rx_gpd_end[i] = io_ptr;
@@ -373,42 +324,23 @@ void mu3d_hal_alloc_qmu_mem(void)
 		TGPD_CLR_FLAGS_HWO(rx_gpd_end[i]);
 		rx_gpd_head[i] = rx_gpd_last[i] = rx_gpd_end[i];
 
-#if defined(SUPPORT_VA)
-		DBG_I("RQSAR[%d]: %p\n", i, mu3d_hal_gpd_virt_to_phys(rx_gpd_end[i], USB_DIR_OUT, i));
-#else
 		DBG_I("RQSAR[%d]: %p\n", i, rx_gpd_end[i]);
-#endif
 		/* alloc TX */
 		size = sizeof(struct tgpd);
-#ifdef USB_QMU_GPDEXT
-		size += AT_GPD_EXT_LEN;
-#endif
 		size *= MAX_GPD_NUM;
 		ptr = (struct tgpd*)memalign(32, size);
 
 		if (!ptr)
 			panic("%s: ptr tx memory allocate fail\n", __func__);
 		memset(ptr, 0, size);
-#if defined(SUPPORT_VA)
-		io_ptr = (struct tgpd*)os_ioremap(os_virt_to_phys(ptr), size);
-#else
 		io_ptr = (struct tgpd*)ptr;
-#endif
 		init_gpd_list(USB_DIR_IN, i, ptr, io_ptr, MAX_GPD_NUM);
 		tx_gpd_end[i] = io_ptr;
 		DBG_I("ALLOC TX GPD End [%d] Virtual Mem@%p\n", i, (void *)tx_gpd_end[i]);
-#ifdef USB_QMU_GPDEXT
-		memset(tx_gpd_end[i], 0 , sizeof(struct tgpd) + AT_GPD_EXT_LEN);
-#else
 		memset(tx_gpd_end[i], 0 , sizeof(struct tgpd));
-#endif
 		TGPD_CLR_FLAGS_HWO(tx_gpd_end[i]);
 		tx_gpd_head[i] = tx_gpd_last[i] = tx_gpd_end[i];
-#if defined(SUPPORT_VA)
-		DBG_I("TQSAR[%d]: %p\n", i, mu3d_hal_gpd_virt_to_phys(tx_gpd_end[i], USB_DIR_IN, i));
-#else
 		DBG_I("TQSAR[%d]: %p\n", i, tx_gpd_end[i]);
-#endif
 		size = (sizeof(struct tbd));
 		size *= MAX_BD_NUM;
 		bptr = (struct tbd*)memalign(32, size);
@@ -416,11 +348,7 @@ void mu3d_hal_alloc_qmu_mem(void)
 		if (!bptr)
 			panic("%s: bptr rx memory allocate fail\n", __func__);
 		memset(bptr, 0, size);
-#if defined(SUPPORT_VA)
-		io_bptr = (struct tbd*)os_ioremap(os_virt_to_phys(bptr), size);
-#else
 		io_bptr = (struct tbd*)bptr;
-#endif
 		init_bd_list(USB_DIR_OUT, i, bptr, io_bptr ,MAX_BD_NUM);
 		size = (sizeof(struct tbd));
 		size += AT_BD_EXT_LEN;
@@ -430,11 +358,7 @@ void mu3d_hal_alloc_qmu_mem(void)
 		if (!bptr)
 			panic("%s: bptr tx memory allocate fail\n", __func__);
 		memset(bptr, 0, size);
-#if defined(SUPPORT_VA)
-		io_bptr = (struct tbd*)os_ioremap(os_virt_to_phys(bptr),size);
-#else
 		io_bptr = (struct tbd*)bptr;
-#endif
 		init_bd_list(USB_DIR_IN, i, bptr, io_bptr ,MAX_BD_NUM);
 	}
 }
@@ -453,15 +377,10 @@ void mu3d_hal_init_qmu(void)
 		qcr |= QMU_RX_EN(i);
 		qcr |= QMU_TX_EN(i);
 
-#if defined(SUPPORT_VA)
-		writel(mu3d_hal_gpd_virt_to_phys(rx_gpd_head[i], USB_DIR_OUT, i), U3D_RXQSAR(i));
-		writel(mu3d_hal_gpd_virt_to_phys(tx_gpd_head[i], USB_DIR_IN, i), U3D_TXQSAR(i));
-#else
 		writel((u32)rx_gpd_head[i], U3D_RXQSAR(i));
 		writel((u32)tx_gpd_head[i], U3D_TXQSAR(i));
 		DBG_I("U3D_RXQSAR%d: %p, val: %x\n", i, (void *)U3D_RXQSAR(i), readl(U3D_RXQSAR(i)));
 		DBG_I("U3D_TXQSAR%d: %p, val: %x\n", i, (void *)U3D_TXQSAR(i), readl(U3D_TXQSAR(i)));
-#endif
 		arch_clean_invalidate_cache_range((addr_t) tx_gpd_head[i], MAX_GPD_NUM * sizeof(struct tgpd));
 		arch_clean_invalidate_cache_range((addr_t) rx_gpd_head[i], MAX_GPD_NUM * sizeof(struct tgpd));
 
@@ -506,9 +425,6 @@ void mu3d_hal_resume_qmu(int q_ep_num, u8 dir)
 {
 
 	DBG_I("%s\n", __func__);
-#if defined(USB_RISC_CACHE_ENABLED)
-	os_flushinvalidateDcache();
-#endif
 
 	if (dir == USB_DIR_IN) {
 		writel(QMU_Q_RESUME, U3D_TXQCSR(q_ep_num));
@@ -540,9 +456,6 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 	u8      *pbuffer;
 	u8      *_tmp;
 
-#if defined(SUPPORT_VA)
-	u8      *vbuffer;
-#endif
 
 	DBG_I("%s: ep_num: %d, pbuf: %x, data_len: %x, zlp: %x\n", __func__, (int)ep_num, (u32)pbuf, data_len, (u32)zlp);
 
@@ -587,16 +500,9 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 				TBD_SET_CHKSUM(bd, CHECKSUM_LENGTH);
 
 				if (bd_extension) {
-#if defined(SUPPORT_VA)
-					vbuffer = os_phys_to_virt(pbuffer);
-#endif
 					arch_clean_invalidate_cache_range((addr_t) pbuf, g_dma_buffer_size);
 					_tmp = TBD_GET_EXT(bd);
-#if defined(SUPPORT_VA)
-					memcpy(_tmp, vbuffer, bd_extension);
-#else
 					memcpy(_tmp, pbuffer, bd_extension);
-#endif
 					arch_clean_invalidate_cache_range((addr_t) pbuf, g_dma_buffer_size);
 				}
 				DBG_I("BD number %d\n", i + 1);
@@ -611,25 +517,14 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 				TBD_CLR_FLAGS_EOL(bd);
 				bd_next = (struct tbd*)get_bd(USB_DIR_IN, ep_num);
 				memset(bd_next, 0, sizeof(struct tbd) + bd_extension);
-#if defined(SUPPORT_VA)
-				TBD_SET_NEXT(bd, bd_virt_to_phys(bd_next, USB_DIR_IN, ep_num));
-#else
 				TBD_SET_NEXT(bd, bd_next);
-#endif
 				TBD_SET_CHKSUM(bd, CHECKSUM_LENGTH);
 
 				if (bd_extension) {
 
-#if defined(SUPPORT_VA)
-					vbuffer = os_phys_to_virt(pbuffer);
-#endif
 					arch_clean_invalidate_cache_range((addr_t) pbuf, g_dma_buffer_size);
 					_tmp = TBD_GET_EXT(bd);
-#if defined(SUPPORT_VA)
-					memcpy(_tmp, vbuffer, bd_extension);
-#else
 					memcpy(_tmp, pbuffer, bd_extension);
-#endif
 					arch_clean_invalidate_cache_range((addr_t) pbuf, g_dma_buffer_size);
 				}
 
@@ -639,11 +534,7 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 			}
 		}
 
-#if defined(SUPPORT_VA)
-		TGPD_SET_DATA(gpd, bd_virt_to_phys(bd_head, USB_DIR_IN, ep_num));
-#else
 		TGPD_SET_DATA(gpd, bd_head);
-#endif
 		TGPD_SET_FORMAT_BDP(gpd);
 	}
 
@@ -658,16 +549,9 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 	}
 
 	if (gpd_extension) {
-#if defined(SUPPORT_VA)
-		vbuffer = os_phys_to_virt(pbuf);
-#endif
 		arch_clean_invalidate_cache_range((addr_t) pbuf, g_dma_buffer_size);
 		_tmp = TGPD_GET_EXT(gpd);
-#if defined(SUPPORT_VA)
-		memcpy(_tmp, vbuffer, gpd_extension);
-#else
 		memcpy(_tmp, pbuf, gpd_extension);
-#endif
 		arch_clean_invalidate_cache_range((addr_t) pbuf, g_dma_buffer_size);
 	}
 
@@ -696,11 +580,7 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 	arch_clean_invalidate_cache_range((addr_t) tx_gpd_end[ep_num], sizeof(struct tgpd));
 	memset(tx_gpd_end[ep_num], 0 , sizeof(struct tgpd) + gpd_extension);
 	TGPD_CLR_FLAGS_HWO(tx_gpd_end[ep_num]);
-#if defined(SUPPORT_VA)
-	TGPD_SET_NEXT(gpd, mu3d_hal_gpd_virt_to_phys(tx_gpd_end[ep_num],USB_DIR_IN, ep_num));
-#else
 	TGPD_SET_NEXT(gpd, tx_gpd_end[ep_num]);
-#endif
 
 	if (ishwo) {
 		TGPD_SET_CHKSUM(gpd, CHECKSUM_LENGTH);
@@ -710,9 +590,6 @@ struct tgpd* mu3d_hal_prepare_tx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 		TGPD_SET_CHKSUM_HWO(gpd, CHECKSUM_LENGTH);
 	}
 
-#if defined(USB_RISC_CACHE_ENABLED)
-	os_flushinvalidateDcache();
-#endif
 
 	/* gpd end */
 	arch_clean_invalidate_cache_range((addr_t) gpd, sizeof(struct tgpd));
@@ -770,11 +647,7 @@ struct tgpd* mu3d_hal_prepare_rx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 				bd_next = (struct tbd*)get_bd(USB_DIR_OUT, ep_num);
 				memset(bd_next, 0, sizeof(struct tbd));
 
-#if defined(SUPPORT_VA)
-				TBD_SET_NEXT(bd, bd_virt_to_phys(bd_next,USB_DIR_OUT, ep_num));
-#else
 				TBD_SET_NEXT(bd, bd_next);
-#endif
 				TBD_SET_CHKSUM(bd, CHECKSUM_LENGTH);
 				pbuffer += offset;
 				length -= offset;
@@ -782,11 +655,7 @@ struct tgpd* mu3d_hal_prepare_rx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 			}
 		}
 
-#if defined(SUPPORT_VA)
-		TGPD_SET_DATA(gpd, bd_virt_to_phys(bd_head, USB_DIR_OUT, ep_num));
-#else
 		TGPD_SET_DATA(gpd, bd_head);
-#endif
 		TGPD_SET_FORMAT_BDP(gpd);
 	}
 
@@ -814,11 +683,7 @@ struct tgpd* mu3d_hal_prepare_rx_gpd(struct tgpd *gpd, u8 *pbuf, u32 data_len, u
 	DBG_I("Rx Next GPD 0x%x\n", (u32)rx_gpd_end[ep_num]);
 	TGPD_CLR_FLAGS_HWO(rx_gpd_end[ep_num]);
 
-#if defined(SUPPORT_VA)
-	TGPD_SET_NEXT(gpd, mu3d_hal_gpd_virt_to_phys(rx_gpd_end[ep_num], USB_DIR_OUT, ep_num));
-#else
 	TGPD_SET_NEXT(gpd, rx_gpd_end[ep_num]);
-#endif
 
 	if (ishwo) {
 		TGPD_SET_CHKSUM(gpd, CHECKSUM_LENGTH);
@@ -893,30 +758,17 @@ void mu3d_hal_start_qmu(int q_ep_num, u8 dir)
 			DBG_I("Tx %d Active Now!\n", q_ep_num);
 			return;
 		}
-#if defined(USB_RISC_CACHE_ENABLED)
-		os_flushinvalidateDcache();
-#endif
 		writel(QMU_Q_START, U3D_TXQCSR(q_ep_num));
 	} else if (dir == USB_DIR_OUT) {
 		USB_WRITECSR32(U3D_RX1CSR0, q_ep_num, USB_READCSR32(U3D_RX1CSR0, q_ep_num) |(RX_DMAREQEN));
 		qcr = readl(U3D_QCR0);
 		writel(qcr | QMU_RX_CS_EN(q_ep_num), U3D_QCR0);
 
-#ifdef CFG_RX_ZLP_EN
-		qcr = readl(U3D_QCR3);
-		writel(qcr | QMU_RX_ZLP(q_ep_num), U3D_QCR3);
-#else
 		qcr = readl(U3D_QCR3);
 		writel(qcr & ~(QMU_RX_ZLP(q_ep_num)), U3D_QCR3);
-#endif
 
-#ifdef CFG_RX_COZ_EN
-		qcr = readl(U3D_QCR3);
-		writel(qcr | QMU_RX_COZ(q_ep_num), U3D_QCR3);
-#else
 		qcr = readl(U3D_QCR3);
 		writel(qcr & ~(QMU_RX_COZ(q_ep_num)), U3D_QCR3);
-#endif
 
 		writel(readl(U3D_QEMIESR) | QMU_RX_EMPTY(q_ep_num), U3D_QEMIESR);
 		writel(QMU_RX_LEN_ERR(q_ep_num) | QMU_RX_CS_ERR(q_ep_num), U3D_RQERRIESR0);
@@ -927,9 +779,6 @@ void mu3d_hal_start_qmu(int q_ep_num, u8 dir)
 			return;
 		}
 
-#if defined(USB_RISC_CACHE_ENABLED)
-		os_flushinvalidateDcache();
-#endif
 		writel(QMU_Q_START, U3D_RXQCSR(q_ep_num));
 	}
 
@@ -1042,9 +891,6 @@ void mu3d_hal_flush_qmu(int q_ep_num,  u8 dir)
 			gpd_current = (struct tgpd*)(readl(U3D_TXQSAR(q_ep_num)));
 		}
 
-#if defined(SUPPORT_VA)
-		gpd_current = gpd_phys_to_virt(gpd_current, USB_DIR_IN, q_ep_num);
-#endif
 	if (gpd_current != 0)
 		tx_gpd_end[q_ep_num] = tx_gpd_last[q_ep_num] = gpd_current;
 
@@ -1053,11 +899,7 @@ void mu3d_hal_flush_qmu(int q_ep_num,  u8 dir)
 
 
 		arch_clean_invalidate_cache_range((addr_t) tx_gpd_list[q_ep_num].pstart, MAX_GPD_NUM * sizeof(struct tgpd));
-#if defined(SUPPORT_VA)
-		writel(mu3d_hal_gpd_virt_to_phys(tx_gpd_last[q_ep_num], USB_DIR_IN, q_ep_num), U3D_TXQSAR(q_ep_num));
-#else
 		writel((u32)tx_gpd_last[q_ep_num], U3D_TXQSAR(q_ep_num));
-#endif
 		urb->qmu_complete = true;
 		DBG_I("TxQ %d Flush Now!\n", q_ep_num);
 	} else if (dir == USB_DIR_OUT) {
@@ -1069,9 +911,6 @@ void mu3d_hal_flush_qmu(int q_ep_num,  u8 dir)
 			gpd_current = (struct tgpd *)(readl(U3D_RXQSAR(q_ep_num)));
 		}
 
-#if defined(SUPPORT_VA)
-		gpd_current = gpd_phys_to_virt(gpd_current, USB_DIR_OUT, q_ep_num);
-#endif
 		if (gpd_current != 0)
 			rx_gpd_end[q_ep_num] = rx_gpd_last[q_ep_num] = gpd_current;
 
@@ -1079,11 +918,7 @@ void mu3d_hal_flush_qmu(int q_ep_num,  u8 dir)
 		free_gpd(dir, q_ep_num);
 
 		arch_clean_invalidate_cache_range((addr_t) rx_gpd_list[q_ep_num].pstart, MAX_GPD_NUM * sizeof(struct tgpd));
-#if defined(SUPPORT_VA)
-		writel(mu3d_hal_gpd_virt_to_phys(rx_gpd_end[q_ep_num], USB_DIR_OUT, q_ep_num), U3D_RXQSAR(q_ep_num));
-#else
 		writel((u32)rx_gpd_end[q_ep_num], U3D_RXQSAR(q_ep_num));
-#endif
 		urb->qmu_complete = true;
 		DBG_I("RxQ %d Flush Now!\n", q_ep_num);
 	}

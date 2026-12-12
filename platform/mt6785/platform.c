@@ -76,13 +76,9 @@
 #include <platform/mtk_charger_intf.h>
 #include <rsc.h>
 #include <platform/gpio_init.h>
-#ifdef MTK_SMC_ID_MGMT
 #include "mtk_secure_api.h"
-#endif
 #include "mtk_dcm.h"		//for mt_dcm_init()
-#ifdef MTK_EMMC_SUPPORT
 #include "mmc_rpmb.h"
-#endif
 
 #define DEVAPC_TURN_ON 1
 
@@ -93,38 +89,20 @@
 #include <platform/mt_vpu.h>
 #endif
 
-#ifdef MTK_AB_OTA_UPDATER
 #include "bootctrl.h"
-#endif
 
-#if defined(MTK_SECURITY_SW_SUPPORT)
 #include "oemkey.h"
-#endif
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
 #include "ufs_aio_interface.h"
-#endif
 
-#ifdef MTK_CHARGER_NEW_ARCH
 #include <mtk_charger.h>
 #include <mtk_battery.h>
-#endif
 
-#ifdef MTK_MT6360_PMIC_SUPPORT
 #include <mt6360_pmic.h>
-#endif /* MTK_MT6360_PMIC_SUPPORT */
 
-#ifdef MTK_MT6360_LDO_SUPPORT
 #include <mt6360_ldo.h>
-#endif /* MTK_MT6360_LDO_SUPPORT */
 
-#ifdef MTK_SECURITY_SW_SUPPORT
 extern u8 g_oemkey[OEM_PUBK_SZ];
-#endif
 
-#ifdef LK_DL_CHECK
-/*block if check dl fail*/
-#undef LK_DL_CHECK_BLOCK_LEVEL
-#endif
 
 extern void platform_early_init_timer();
 extern void jump_da(u32 addr, u32 arg1, u32 arg2);
@@ -141,18 +119,10 @@ extern void platform_clear_all_on_mux(void);
 extern unsigned int crypto_hw_engine_disable(void);
 extern void msdc_spm_hw_res_req_en(void);
 extern void msdc_gpio_set_nc(void);
-#ifdef MTK_AEE_PLATFORM_DEBUG_SUPPORT
 extern void latch_lastbus_init(void);
-#endif
 
-#ifdef MTK_BATLOWV_NO_PANEL_ON_EARLY
-extern kal_bool is_low_battery(kal_int32 val);
-extern int hw_charging_get_charger_type(void);
-#endif
 
-#ifdef MTK_LK_REGISTER_WDT
 extern void lk_register_wdt_callback(void);
-#endif
 
 void platform_uninit(void);
 void config_shared_SRAM_size(void);
@@ -192,10 +162,6 @@ int g_nr_bank;
 BI_DRAM bi_dram[MAX_NR_BANK];
 unsigned int g_fb_base;
 unsigned int g_fb_size;
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-unsigned int g_ext_fb_base;
-unsigned int g_ext_fb_size;
-#endif
 static int g_dram_init_ret;
 static unsigned int bootarg_addr;
 static unsigned int bootarg_size;
@@ -405,79 +371,14 @@ u32 memory_size(void)
 
 void sw_env()
 {
-#ifdef LK_DL_CHECK
-#if defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT)
-	int dl_status = 0;
-	dl_status = mmc_get_dl_info();
-	dprintf(INFO, "mt65xx_sw_env--dl_status: %d\n", dl_status);
-	if (dl_status != 0) {
-		video_printf("=> TOOL DL image Fail!\n");
-		dprintf(CRITICAL, "TOOL DL image Fail\n");
-#ifdef LK_DL_CHECK_BLOCK_LEVEL
-		dprintf(CRITICAL, "uboot is blocking by dl info\n");
-		while (1) ;
-#endif
-	}
-#endif
-#endif
 
-#ifndef MACH_FPGA_NO_DISPLAY
-#ifndef USER_BUILD
-	switch (g_boot_mode) {
-		case META_BOOT:
-			video_printf(" => META MODE\n");
-			break;
-		case FACTORY_BOOT:
-			video_printf(" => FACTORY MODE\n");
-			break;
-		case RECOVERY_BOOT:
-			video_printf(" => RECOVERY MODE\n");
-			break;
-		case SW_REBOOT:
-			//video_printf(" => SW RESET\n");
-			break;
-		case NORMAL_BOOT:
-			//if(g_boot_arg->boot_reason != BR_RTC && get_env("hibboot") != NULL && atoi(get_env("hibboot")) == 1)
-			if (get_env("hibboot") != NULL && atoi(get_env("hibboot")) == 1)
-				video_printf(" => HIBERNATION BOOT\n");
-			else
-				video_printf(" => NORMAL BOOT\n");
-			break;
-		case ADVMETA_BOOT:
-			video_printf(" => ADVANCED META MODE\n");
-			break;
-		case ATE_FACTORY_BOOT:
-			video_printf(" => ATE FACTORY MODE\n");
-			break;
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
-		case KERNEL_POWER_OFF_CHARGING_BOOT:
-			video_printf(" => POWER OFF CHARGING MODE\n");
-			break;
-		case LOW_POWER_OFF_CHARGING_BOOT:
-			video_printf(" => LOW POWER OFF CHARGING MODE\n");
-			break;
-#endif
-		case ALARM_BOOT:
-			video_printf(" => ALARM BOOT\n");
-			break;
-		case FASTBOOT:
-			video_printf(" => FASTBOOT mode...\n");
-			break;
-		default:
-			video_printf(" => UNKNOWN BOOT\n");
-	}
-	return;
-#endif
 
-#ifdef USER_BUILD
 	/* it's ok to display META MODE since it already verfied by preloader */
 	if (g_boot_mode == META_BOOT)
 		video_printf(" => META MODE\n");
 	if (g_boot_mode == FASTBOOT)
 		video_printf(" => FASTBOOT mode...\n");
 	return;
-#endif
-#endif /* MACH_FPGA_NO_DISPLAY */
 }
 
 extern uint64_t ld_tt_l1[4];
@@ -505,16 +406,9 @@ void init_storage(void)
 {
 	PROFILING_START("NAND/EMMC/UFS init");
 
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
     #ifdef MACH_FPGA
-	#if defined(MTK_UFS_SUPPORT)
 	if (ufs_lk_init())
-	#endif
-	#if defined(MTK_EMMC_SUPPORT)
 		mmc_legacy_init(1);
-	#else
-		dprintf(CRITICAL, "[LK ERROR] eMMC not support!!!\n");
-	#endif
     #else
 	if ((DRV_Reg32(GPIO_BANK) & TRAP_UFS_FIRST) == 0){
 		ufs_lk_init();
@@ -524,17 +418,9 @@ void init_storage(void)
    #endif
 	/* Always enable MSDC SPM REQ bits, otherwise SPM will see msdc signal forever busy */
 	msdc_spm_hw_res_req_en();
-#else
-#ifndef MACH_FPGA
-	nand_init();
-	nand_driver_test();
-#endif  // MACH_FPGA
-#endif  // MTK_EMMC_SUPPORT || MTK_UFS_SUPPORT
 
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
 	if ((DRV_Reg32(GPIO_BANK) & TRAP_UFS_FIRST) == 0)
 		init_rpmb_sharemem();
-#endif
 
 	PROFILING_END(); /* NAND/EMMC/UFS init */
 }
@@ -550,9 +436,7 @@ void platform_early_init(void)
 	 * arch_mmu_maps the returned address, which hangs this early on this
 	 * device (watchdog reset before the console is up). Non-essential: it only
 	 * maps an ATF crash-dump region. */
-#ifdef MTK_LK_REGISTER_WDT
 	lk_register_wdt_callback();
-#endif
 #endif
 
 	/* initialize the uart */
@@ -565,9 +449,6 @@ void platform_early_init(void)
 	platform_init_interrupts();
 	platform_early_init_timer();
 
-#if !defined(USE_DTB_NO_DWS) && !defined(MACH_FPGA)
-	mt_gpio_set_default();
-#endif  // !defined(USE_DTB_NO_DWS) && !defined(MACH_FPGA)
 
 	dprintf(SPEW, "bootarg_addr: 0x%x, bootarg_size: 0x%x\n", platform_get_bootarg_addr(), platform_get_bootarg_size());
 
@@ -597,23 +478,18 @@ void platform_early_init(void)
 #endif  // !defined(MACH_FPGA) && !defined(NO_PMIC)
 	PROFILING_END(); /* platform_early_init */
 
-#ifdef MTK_MT6360_PMIC_SUPPORT
     PROFILING_START("mt6360_pmic");
 	mt6360_pmic_i2c_probe();
 	PROFILING_END();
-#endif /* MTK_MT6360_PMIC_SUPPORT */
 
-#ifdef MTK_MT6360_LDO_SUPPORT
 	PROFILING_START("mt6360_ldo");
 	mt6360_ldo_i2c_probe();
 	PROFILING_END();
-#endif /* MTK_MT6360_LDO_SUPPORT */
 
 }
 
 extern void mt65xx_bat_init(void);
 extern bool mtk_bat_allow_backlight_enable(void);
-#if defined (MTK_KERNEL_POWER_OFF_CHARGING)
 
 int kernel_charging_boot(void)
 {
@@ -626,11 +502,9 @@ int kernel_charging_boot(void)
 	} else
 		return 0;
 }
-#endif
 
 static void lk_vb_init(void)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	u64 pl_start_addr = 0;
 #ifdef MTK_VER_SIMPLE_TEST
 	u32 ret = 0;
@@ -650,12 +524,10 @@ static void lk_vb_init(void)
 	sec_func_init(pl_start_addr);
 	seclib_set_oemkey(g_oemkey, OEM_PUBK_SZ);
 	PROFILING_END();
-#endif
 }
 
 static void lk_vb_vfy_logo(void)
 {
-#ifdef MTK_SECURITY_SW_SUPPORT
 	/*  bypass logo vfy in fast meta mode */
 	if(g_boot_mode == META_BOOT)
 		return;
@@ -666,10 +538,8 @@ static void lk_vb_vfy_logo(void)
 		assert(0);
 
 	PROFILING_END();
-#endif
 }
 
-#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
 /* Fast emulator boot (Konkr). The battery steps the Android kernel wants (the PTIM software
  * OCV and the DLPT imix/R measurement, about 330 ms on a cold boot) and the charger start are
  * not needed for a picture: on a normal boot that goes to the emulator they run on a thread
@@ -724,13 +594,6 @@ void ayaneo_emu_boot_abandoned(void)
 	mtk_charger_start();
 	get_dlpt_imix_r();
 }
-#else
-void ayaneo_emu_boot_started(void) { }
-void ayaneo_emu_boot_abandoned(void) { }
-#endif
-#if defined(AYANEO_GBA_SD) && !defined(KONKR_KPA)
-int ayaneo_logo_defer(void) { return 0; }
-#endif
 
 void platform_init(void)
 {
@@ -747,10 +610,8 @@ void platform_init(void)
 	if (dummy_ap_entry)
 		dummy_ap_entry();
 
-#ifdef MTK_AB_OTA_UPDATER
 	/* get A/B system parameter before load dtb from boot image */
 	get_AB_OTA_param();
-#endif
 	/*
 	 * RSC initialize. It must be done before load device tree.
 	 * rsc_init will ectract DTBO index, which will be used in device
@@ -774,12 +635,10 @@ void platform_init(void)
 	PROFILING_END();
 #endif // MACH_FPGA
 
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	if ((g_boot_arg->boot_reason == BR_USB) && (upmu_is_chr_det() == KAL_FALSE)) {
 		dprintf(INFO, "[%s] Unplugged Charger/Usb between Pre-loader and Uboot in Kernel Charging Mode, Power Off \n", __func__);
 		mt_power_off();
 	}
-#endif // MTK_KERNEL_POWER_OFF_CHARGING
 
 	PROFILING_START("ENV init");
 	env_init();
@@ -789,56 +648,29 @@ void platform_init(void)
 
 	/* initialize the frame buffet information */
 	g_fb_size = mt_disp_get_vram_size();
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-	g_ext_fb_size = mt_disp_get_ext_vram_size();
-#endif
 	g_fb_base = mblock_reserve_ext(&g_boot_arg->mblock_info, g_fb_size, 0x10000, 0x80000000, 0, "framebuffer");
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-	g_ext_fb_base = mblock_reserve_ext(&g_boot_arg->mblock_info, g_ext_fb_size, 0x10000, 0x80000000, 0, "framebuffer_ext");
-
-	if (!g_fb_base) {
-		dprintf(CRITICAL, "reserve framebuffer failed\n");
-	}
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-	if (!g_ext_fb_base) {
-		dprintf(CRITICAL, "reserve framebuffer_ext failed\n");
-	}
-#endif
-#endif
 
 	dprintf(CRITICAL, "FB base = 0x%x, FB size = 0x%x (%d)\n", g_fb_base, g_fb_size, g_fb_size);
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-	dprintf(CRITICAL, "EXT_FB base = 0x%x, EXT_FB size = 0x%x (%d)\n", g_ext_fb_base, g_ext_fb_size, g_ext_fb_size);
-#endif
 
 #ifndef MACH_FPGA
-#ifdef MTK_SMI_SUPPORT
 	/* write SMI non on-the-fly register before DISP init */
 	smi_apply_register_setting();
 #endif
-#endif
 
-#ifndef MACH_FPGA_NO_DISPLAY
-#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
 	if (emu_boot_expected()) {   /* the amps' bring-up runs under the panel init (see above) */
 		extern void ayaneo_gbc_audio_init(void);
 		ayaneo_gbc_audio_init();
 		s_audio_early = 1;
 	}
-#endif
 	PROFILING_START("disp init");
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(1); }   /* oem boottime: panel init begins */
 	mt_disp_init((void *)g_fb_base);
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(2); }   /* oem boottime: panel init done */
-#if (MTK_DUAL_DISPLAY_SUPPORT == 2)
-	mt_ext_disp_init((void *)g_ext_fb_base);
-#endif
 	PROFILING_END();
 
 	PROFILING_START("vedio init");
 	drv_video_init();
 	PROFILING_END();
-#endif /* MACH_FPGA_NO_DISPLAY */
 
 	/*for kpd pmic mode setting*/
 	set_kpd_pmic_mode();
@@ -850,33 +682,19 @@ void platform_init(void)
 	boot_mode_select();
 #endif
 
-#ifdef MTK_USB2JTAG_SUPPORT
 	if (g_boot_mode != FASTBOOT) {
 		extern void usb2jtag_init(void);
 		usb2jtag_init();
 	}
-#endif
 
-#ifdef MTK_AEE_PLATFORM_DEBUG_SUPPORT
 	/* init lastbus: MUST call after kedump (in boot_mode_select) */
 	latch_lastbus_init();
-#endif
 
 	PROFILING_END(); /* boot mode select */
 #endif /*MACH_FPGA */
 
-#if !defined(AYANEO_GBC) && !defined(AYANEO_GBA)
-	/* AVB-verify the boot logo. Skipped for the GBC build: we replace the logo
-	 * with our own video animation and never boot the kernel, so this security
-	 * check is unnecessary - and it mallocs a buffer up to LK_LOGO_MAX_SIZE (16 MB)
-	 * which exhausted the ~1.2 MB LK heap and panicked (img_utils.c:58). The
-	 * animation still loads the logo partition data separately. */
-	lk_vb_vfy_logo();
-#else
 	(void)lk_vb_vfy_logo;	/* silence unused-function warning */
-#endif
 
-#ifndef MACH_FPGA_NO_DISPLAY
 	/*  fast meta mode */
 	if(g_boot_mode != META_BOOT){
 	PROFILING_START("load_logo");
@@ -887,17 +705,14 @@ void platform_init(void)
 		/* Indicate logo lib that logo partition is not loaded */
 		enable_logo(0);
 	}
-#endif // MACH_FPGA_NO_DISPLAY
 
 	/*Show download logo & message on screen */
 	if (g_boot_arg->boot_mode == DOWNLOAD_BOOT) {
 		dprintf(CRITICAL, "[LK] boot mode is DOWNLOAD_BOOT\n");
 
-#ifndef MACH_FPGA_NO_DISPLAY
 		PROFILING_START("show logo");
 		mt_disp_show_boot_logo();
 		PROFILING_END();
-#endif
 		video_printf(" => Downloading...\n");
 		dprintf(CRITICAL, "enable backlight after show bootlogo! \n");
 #ifndef MACH_FPGA
@@ -905,12 +720,10 @@ void platform_init(void)
 		mt65xx_backlight_on();
 		PROFILING_END();
 #endif
-#ifndef MACH_FPGA_NO_DISPLAY
 		/* pwm need display sof */
 		PROFILING_START("disp update");
 		mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
 		PROFILING_END();
-#endif
 		logo_lk_t = ((unsigned int)get_timer(boot_time));
 		PROFILING_START("disable wdt, l2, cache, mmu");
 		mtk_wdt_disable(); //Disable wdt before jump to DA
@@ -920,22 +733,16 @@ void platform_init(void)
 #endif
 		arch_disable_cache(UCACHE);
 		arch_disable_mmu();
-#ifdef ENABLE_L2_SHARING
-		config_shared_SRAM_size();
-#endif
 		PROFILING_END();
 		jump_da(g_boot_arg->da_info.addr, g_boot_arg->da_info.arg1, g_boot_arg->da_info.arg2);
 	}
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	else if (g_boot_mode != ALARM_BOOT && g_boot_mode != FASTBOOT && g_boot_mode != KERNEL_POWER_OFF_CHARGING_BOOT && g_boot_mode != LOW_POWER_OFF_CHARGING_BOOT && mtk_bat_allow_backlight_enable()) {
-#ifndef MACH_FPGA_NO_DISPLAY
 		/*  fast meta mode */
 		if(g_boot_mode != META_BOOT){
 			PROFILING_START("show logo");
 			mt_disp_show_boot_logo();
 			PROFILING_END();
 		}
-#endif // MACH_FPGA_NO_DISPLAY
 
 #ifndef MACH_FPGA
 		PROFILING_START("backlight");
@@ -943,32 +750,25 @@ void platform_init(void)
 		PROFILING_END(); /* backlight */
 #endif // MACH_FPGA
 
-#ifndef MACH_FPGA_NO_DISPLAY
 	/*  fast meta mode */
 		if(g_boot_mode != META_BOOT){
 			PROFILING_START("disp update");
 			mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
 			PROFILING_END();
 		}
-#endif // MACH_FPGA_NO_DISPLAY
 		bearly_backlight_on = true;
 		dprintf(INFO, "backlight enabled before battery init\n");
 		logo_lk_t = ((unsigned int)get_timer(boot_time));
 	}
-#endif  // MTK_KERNEL_POWER_OFF_CHARGING
 
 	PROFILING_START("battery init");
 #ifndef MACH_FPGA
-#if !defined(NO_PLL_TURN_OFF)
-	mt_pll_turn_off();
-#endif  // !defined(NO_PLL_TURN_OFF)
 #if !defined(NO_DCM)
 	if (mt_dcm_init())
 		dprintf(CRITICAL, "mt_dcm_init fail\n");
 #endif  // !defined(NO_DCM)
 
 #if !defined(NO_BAT_INIT)
-#ifdef MTK_CHARGER_NEW_ARCH
 	PROFILING_START("charger init");
 	mtk_charger_init();
 	PROFILING_END(); /* charger init */
@@ -979,11 +779,9 @@ void platform_init(void)
 	PROFILING_END(); /* dlpt init */
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(13); }   /* oem boottime: dlpt init done */
 
-#if defined(AYANEO_GBA_SD) && defined(KONKR_KPA)
 	if (emu_boot_expected()) {
 		s_bat_late = 1;   /* after the emulator starts, or before the kernel (see above) */
 	} else
-#endif
 	{
 	PROFILING_START("check sw_ocv");
 	check_sw_ocv();
@@ -1000,9 +798,6 @@ void platform_init(void)
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(15); }   /* oem boottime: imix done */
 	}
 
-#else
-	mt65xx_bat_init();
-#endif  // MTK_CHARGER_NEW_ARCH
 #endif  // !defined(NO_BAT_INIT)
 #endif  // MACH_FPGA
 	PROFILING_END(); /* battery init */
@@ -1014,9 +809,7 @@ void platform_init(void)
 	PROFILING_END();
 #endif // CFG_POWER_CHARGING
 
-#ifdef MTK_KERNEL_POWER_OFF_CHARGING
 	if (kernel_charging_boot() == 1) {
-#if defined(AYANEO_GBC) || defined(AYANEO_GBA)
 		/* Offline charging: the charger woke the SoC (unavoidable). Show OUR
 		 * charging screen here at platform init (this is where mt6785 handles
 		 * KPOC; it never reaches the emulator boot hook). It blocks until the
@@ -1025,66 +818,27 @@ void platform_init(void)
 		mt_disp_power(TRUE);
 		ayaneo_gbc_charging_screen();
 		g_boot_mode = NORMAL_BOOT;
-#else
-		PROFILING_START("show logo");
-#ifdef MTK_BATLOWV_NO_PANEL_ON_EARLY
-		CHARGER_TYPE CHR_Type_num = CHARGER_UNKNOWN;
-		CHR_Type_num = hw_charging_get_charger_type();
-		if ((g_boot_mode != LOW_POWER_OFF_CHARGING_BOOT) ||
-		        ((CHR_Type_num != STANDARD_HOST) && (CHR_Type_num != NONSTANDARD_CHARGER))) {
-#endif // MTK_BATLOWV_NO_PANEL_ON_EARLY
-			mt_disp_power(TRUE);
-#ifndef MACH_FPGA_NO_DISPLAY
-			mt_disp_show_low_battery();
-#endif
-			mt65xx_leds_brightness_set(6, 110);
-#ifdef MTK_BATLOWV_NO_PANEL_ON_EARLY
-		}
-#endif
-		PROFILING_END();
-#endif /* AYANEO_GBC */
 	} else if (g_boot_mode != KERNEL_POWER_OFF_CHARGING_BOOT && g_boot_mode != LOW_POWER_OFF_CHARGING_BOOT) {
 	/*  fast meta mode */
 		if(g_boot_mode != META_BOOT)
 			if (g_boot_mode != ALARM_BOOT && (g_boot_mode != FASTBOOT) && !bearly_backlight_on) {
-#ifndef MACH_FPGA_NO_DISPLAY
 				PROFILING_START("show logo");
 				mt_disp_show_boot_logo();
 				PROFILING_END();
-#endif
 			}
 	}
-#else // MTK_KERNEL_POWER_OFF_CHARGING
-	/*  fast meta mode */
-	if(g_boot_mode != META_BOOT)
-		if (g_boot_mode != ALARM_BOOT && (g_boot_mode != FASTBOOT) && !bearly_backlight_on) {
-#ifndef MACH_FPGA_NO_DISPLAY
-			PROFILING_START("show logo");
-			mt_disp_show_boot_logo();
-			PROFILING_END(); /* show logo */
-#endif
-	}
-#endif // MTK_KERNEL_POWER_OFF_CHARGING
 
-#ifdef MTK_BATLOWV_NO_PANEL_ON_EARLY
-	if (!is_low_battery(0)) {
-#endif
 #ifndef MACH_FPGA
 		PROFILING_START("backlight");
 		mt65xx_backlight_on();
 		PROFILING_END(); /* backlight */
 #endif
 		//pwm need display sof
-#ifndef MACH_FPGA_NO_DISPLAY
 		PROFILING_START("display update");
 		mt_disp_update(0, 0, CFG_DISPLAY_WIDTH, CFG_DISPLAY_HEIGHT);
 		PROFILING_END();
 		if (!bearly_backlight_on)
 			logo_lk_t = ((unsigned int)get_timer(boot_time));
-#endif
-#ifdef MTK_BATLOWV_NO_PANEL_ON_EARLY
-	}
-#endif
 
 #if ILDO_ENABLE
 	ildo_init();
@@ -1102,13 +856,11 @@ void platform_init(void)
 
 void platform_uninit(void)
 {
-#if defined(KONKR_KPA) && defined(AYANEO_GBA_SD)
 	{	/* Bluetooth, if a Pico screen left it on: off before the kernel, whose own driver
 		 * expects CONNSYS powered down (kpa_bt.c) */
 		extern void pico_bt_power_off_if_on(void);
 		pico_bt_power_off_if_on();
 	}
-#endif
 #ifndef MACH_FPGA
 	leds_deinit();
 	platform_clear_all_on_mux();
@@ -1117,104 +869,6 @@ void platform_uninit(void)
 	return;
 }
 
-#ifdef ENABLE_L2_SHARING
-#define ADDR_CA7L_CACHE_CONFIG_MP(x) (CA7MCUCFG_BASE + 0x200 * x)
-#define L2C_SIZE_CFG_OFFSET  8
-#define L2C_SHARE_EN_OFFSET  12
-/* 4'b1111: 2048KB(not support)
- * 4'b0111: 1024KB(not support)
- * 4'b0011: 512KB
- * 4'b0001: 256KB
- * 4'b0000: 128KB (not support)
- */
-
-int is_l2_need_config(void)
-{
-	volatile unsigned int cache_cfg, addr;
-
-	addr = ADDR_CA7L_CACHE_CONFIG_MP(0);
-	cache_cfg = DRV_Reg32(addr);
-	cache_cfg = cache_cfg >> L2C_SIZE_CFG_OFFSET;
-
-	/* only read 256KB need to be config.*/
-	if ((cache_cfg &(0x7)) == 0x1) {
-		return 1;
-	}
-	return 0;
-}
-
-void cluster_l2_share_enable(int cluster)
-{
-	volatile unsigned int cache_cfg, addr;
-
-	addr = ADDR_CA7L_CACHE_CONFIG_MP(cluster);
-	/* set L2C size to 256KB */
-	cache_cfg = DRV_Reg32(addr);
-	cache_cfg &= (~0x7) << L2C_SIZE_CFG_OFFSET;
-	cache_cfg |= 0x1 << L2C_SIZE_CFG_OFFSET;
-
-	/* enable L2C_share_en. Sram only for other to use*/
-	cache_cfg |= (0x1 << L2C_SHARE_EN_OFFSET);
-	DRV_WriteReg32(addr, cache_cfg);
-}
-
-void cluster_l2_share_disable(int cluster)
-{
-	volatile unsigned int cache_cfg, addr;
-
-	addr = ADDR_CA7L_CACHE_CONFIG_MP(cluster);
-	/* set L2C size to 512KB */
-	cache_cfg = DRV_Reg32(addr);
-	cache_cfg &= (~0x7) << L2C_SIZE_CFG_OFFSET;
-	cache_cfg |= 0x3 << L2C_SIZE_CFG_OFFSET;
-	DRV_WriteReg32(addr, cache_cfg);
-
-	/* disable L2C_share_en. Sram only for cpu to use*/
-	cache_cfg &= ~(0x1 << L2C_SHARE_EN_OFFSET);
-	DRV_WriteReg32(addr, cache_cfg);
-}
-
-/* config L2 cache and sram to its size */
-void config_L2_size(void)
-{
-	int cluster;
-
-	if (is_l2_need_config()) {
-		/*
-		 * Becuase mcu config is protected.
-		 * only can write in secutity mode
-		 */
-
-		if (dev_info_nr_cpu() == 6) {
-			cluster_l2_share_disable(0);
-			cluster_l2_share_enable(1);
-		}
-
-		else {
-			for (cluster = 0; cluster < 2; cluster++) {
-				cluster_l2_share_disable(cluster);
-			}
-		}
-	}
-}
-
-/* config SRAM back from L2 cache for DA relocation */
-void config_shared_SRAM_size(void)
-{
-	int cluster;
-
-	if (is_l2_need_config()) {
-		/*
-		 * Becuase mcu config is protected.
-		 * only can write in secutity mode
-		 */
-
-		for (cluster = 0; cluster < 2; cluster++) {
-			cluster_l2_share_enable(cluster);
-		}
-	}
-}
-#endif
 
 
 void platform_sec_post_init(void)
@@ -1229,11 +883,7 @@ void platform_sec_post_init(void)
 
 #if DEVAPC_TURN_ON
 	dprintf(CRITICAL, "[DEVAPC] platform_sec_post_init - SMC call to ATF from LK\n");
-#ifdef MTK_SMC_ID_MGMT
 	mt_secure_call(MTK_SIP_LK_DAPC_INIT, 0, 0, 0, 0);
-#else
-	mt_secure_call(0x82000101, 0, 0, 0);
-#endif
 #endif
 
 }

@@ -46,7 +46,7 @@
 
 #if defined(TYPEC_MT6370)
 #define MT6370_REG_IDLE_CTRL		(0x9B)
-#elif defined(TYPEC_MT6360)
+#else
 #define MT6360_REG_MODE_CTRL2		(0x8F)
 #endif
 
@@ -137,7 +137,7 @@ int pd_reset_adapter(void)
 #if defined(TYPEC_MT6370)
 	/* CK_300K from 320K, SHIPPING off, AUTOIDLE enable, TIMEOUT = 32ms */
 	ret = subpmic_typec_write_byte(&g_sti, MT6370_REG_IDLE_CTRL, 0x3A);
-#elif defined(TYPEC_MT6360)
+#else
 	/* SHIPPING off, AUTOIDLE off */
 	ret = subpmic_typec_write_byte(&g_sti, MT6360_REG_MODE_CTRL2, 0x22);
 #endif
@@ -155,7 +155,7 @@ int pd_reset_adapter(void)
 	/* SHIPPING on */
 #if defined(TYPEC_MT6370)
 	ret = subpmic_typec_write_byte(&g_sti, MT6370_REG_IDLE_CTRL, 0xC0);
-#elif defined(TYPEC_MT6360)
+#else
 	ret = subpmic_typec_write_byte(&g_sti, MT6360_REG_MODE_CTRL2, 0x52);
 #endif
 	if (ret < 0)

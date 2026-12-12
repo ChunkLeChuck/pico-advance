@@ -331,26 +331,16 @@ int init_cust_data_from_dt(void)
 
 void chr_power_off(void)
 {
-#ifdef MTK_PMIC_POWER_OFF
 	mt_power_off();
-#else
-	mt6575_power_off();
-#endif
 }
 
 int get_chr_volt(void)
 {
 	unsigned int val = 0;
 
-#if defined(MACH_TYPE_MT6779) || defined(MACH_TYPE_MT6785) || defined(MACH_TYPE_MT6885)
 	mtk_charger_get_vbus(primary_mchr, &val);
 	val /= 1000;
 	dprintf(CRITICAL, "%s: vbus = %d mV\n", __func__, val);
-#else
-	val = pmic_get_auxadc_value(AUXADC_LIST_VCDT);
-	val = (((chr_cust_data.r_charger_1 + chr_cust_data.r_charger_2) * 100 * val)
-		/ chr_cust_data.r_charger_2) / 100;
-#endif
 	return val;
 }
 
@@ -380,11 +370,7 @@ bool is_battery_on(void)
 {
 	/* FIXME: Need to replace with general PMIC interface */
 	pmic_set_register_value(PMIC_RG_BATON_EN, 1);
-#if defined(MACH_TYPE_MT6765) || defined(MACH_TYPE_MT6761) || defined(MACH_TYPE_MT8168)
-	if (pmic_get_register_value(PMIC_RGS_BATON_UNDET) == 1)
-#else
 	if (pmic_get_register_value(PMIC_AD_BATON_UNDET) == 1)
-#endif
 		return false;
 	else
 		return true;

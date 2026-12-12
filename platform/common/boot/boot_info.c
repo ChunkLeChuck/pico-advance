@@ -58,20 +58,8 @@ char *get_bootimg_partition_name(uint32_t bootimg_type)
 
 	switch (bootimg_type) {
 	case BOOTIMG_TYPE_RECOVERY:
-#ifndef RECOVERY_AS_BOOT
-#ifdef MTK_GPT_SCHEME_SUPPORT
-		result = "recovery";
-#else
-		result = "RECOVERY";
-#endif
-		break;
-#endif
 	case BOOTIMG_TYPE_BOOT:
-#ifdef MTK_GPT_SCHEME_SUPPORT
 		result = "boot";
-#else
-		result = "BOOTIMG";
-#endif
 		break;
 	default:
 		break;
@@ -191,10 +179,8 @@ int load_bootinfo_bootimg(void *bootimg_addr)
 			pal_log_err("%s:zimage_size=0x%08x, g_boot_info.dtb_img_size=0x%08x\n", __func__,
 					zimage_size, g_boot_info.dtb_img_size);
 		}
-#ifdef LK_MAIN_DTB_BUILT_IN
 		/* main dtb may not be 4 byte alignment */
 		memcpy((void *)g_bootimg_hdr.tags_addr, (void *)g_boot_info.dtb_load_addr, g_boot_info.dtb_img_size);
-#endif
 		g_boot_info.dtb_load_addr = g_bootimg_hdr.tags_addr;
 	}
 	/* extract dtbo addr from recovery */

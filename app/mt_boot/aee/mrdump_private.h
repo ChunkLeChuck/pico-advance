@@ -37,9 +37,7 @@
 #include <platform/mt_reg_base.h>
 #include <dev/mrdump.h>
 
-#ifdef MTK_MRDUMP_SRAM_CB
 #include <platform/mtk_mrdump.h>
-#endif
 
 /* for LPAE (MTK_3LEVEL_PAGETABLE) */
 #include <compiler.h>
@@ -250,8 +248,6 @@ extern void mtk_wdt_init(void);
 int aee_mrdump_get_info(struct mrdump_control_block *mcb);
 int mrdump_get_default_output_device(void);
 
-#ifdef MTK_3LEVEL_PAGETABLE
 vaddr_t scratch_addr(void);
-#endif
 
 #endif

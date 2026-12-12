@@ -42,9 +42,7 @@
 #include <part_interface.h>
 #include <part_status.h>
 #include <block_generic_interface.h>
-#if defined(MTK_UFS_SUPPORT)
 #include <ufs_aio_core.h>
-#endif
 #include <storage_api.h>
 #include <error.h>
 #include <storage_error.h>

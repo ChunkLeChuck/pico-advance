@@ -115,7 +115,6 @@ u64 last_lba(u32 part_id)
 	}
 
 	/* Only support USER region now */
-#if (defined(MTK_EMMC_SUPPORT) || defined(MTK_UFS_SUPPORT))
 	if (dev->blkdev->type == BOOTDEV_SDMMC) {
 		return g_emmc_user_size / dev->blkdev->blksz - 1;
 	} else if (dev->blkdev->type == BOOTDEV_UFS) {
@@ -127,7 +126,6 @@ u64 last_lba(u32 part_id)
 		else
 			return 0;
 	}
-#endif
 	return 0;
 }
 

@@ -139,10 +139,8 @@ static int read_write_partition_info(AvbABData *bctrl, int mode)
 			}
 		}
 	} else if (mode == WRITE_PARTITION) {
-#ifdef MTK_AVB20_SUPPORT
 		bctrl->crc32 = avb_htobe32(
 				       avb_crc32((const uint8_t *)bctrl, sizeof(AvbABData) - sizeof(uint32_t)));
-#endif
 		ret = partition_write(BOOTCTR_PARTITION, (off_t)OFFSETOF_SLOT_SUFFIX,
 				      (u8 *)bctrl, (size_t)boot_ctrl_size);
 		if (ret < 0) {
@@ -227,37 +225,25 @@ static int set_boot_region(int slot)
     }
 
     if(slot == 0) {
-#if defined(MTK_EMMC_SUPPORT)
         if (dev->blkdev->type == BOOTDEV_SDMMC)
             boot_part = EMMC_PART_BOOT1;
-#endif
-#if defined(MTK_UFS_SUPPORT)
         if (dev->blkdev->type == BOOTDEV_UFS)
             boot_part = ATTR_B_BOOT_LUN_EN_BOOT_LU_A;
-#endif
     } else if(slot == 1) {
-#if defined(MTK_EMMC_SUPPORT)
         if (dev->blkdev->type == BOOTDEV_SDMMC)
             boot_part = EMMC_PART_BOOT2;
-#endif
-#if defined(MTK_UFS_SUPPORT)
         if (dev->blkdev->type == BOOTDEV_UFS)
             boot_part = ATTR_B_BOOT_LUN_EN_BOOT_LU_B;
-#endif
     }
 
-#if defined(MTK_EMMC_SUPPORT)
         if (dev->blkdev->type == BOOTDEV_SDMMC) {
             ret = mmc_set_boot_part(boot_part);
             return ret;
         }
-#endif
 
-#if defined(MTK_UFS_SUPPORT)
          extern struct ufs_hba g_ufs_hba;
          struct ufs_hba *hba = &g_ufs_hba;
          ret = ufs_aio_set_boot_lu(hba, boot_part);
-#endif
 
     return ret;
 }

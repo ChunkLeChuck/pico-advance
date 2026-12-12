@@ -38,11 +38,9 @@
 #include "mt_gpt.h"
 #include "storage_api.h"
 #endif
-#ifdef MTK_EMMC_SUPPORT_OTP
 #include <platform/errno.h>
 #include <part_interface.h>
 #include <part_status.h>
-#endif
 
 #if !defined(MMC_MSDC_DRV_CTP)
 #define MMC_HOST_ID                 0
@@ -75,7 +73,6 @@ int mmc_switch_part(u32 part_id)
 {
 	int err = MMC_ERR_NONE;
 
-#ifdef MTK_EMMC_SUPPORT
 	struct mmc_card *card;
 	struct mmc_host *host;
 	u8 cfg;
@@ -118,7 +115,6 @@ int mmc_switch_part(u32 part_id)
 out:
 	if (err)
 		msdc_pr_err("[%s]: failed to switch part_id:%d, err=%d\n", __func__, part_id, err);
-#endif
 
 	return err;
 }
@@ -244,9 +240,6 @@ u32 mmc_init_device(void)
 			return ret;
 		}
 
-		#if defined(SLT)
-		msdc_apply_timing(MMC_HOST_ID);
-		#endif
 
 		memset(&g_mmc_bdev, 0, sizeof(blkdev_t));
 
@@ -393,10 +386,8 @@ unsigned long mmc_wrap_bread(int dev_num, unsigned long blknr, lbaint_t blkcnt, 
 {
 	unsigned long ret;
 
-	#ifdef LK_PROFILING
 	unsigned long t1, t2;
 	t1 = get_timer(0);
-	#endif
 
 	mmc_switch_part(part_id);
 	if (mmc_block_read(dev_num, blknr, blkcnt, (unsigned long *)dst) == MMC_ERR_NONE)
@@ -404,10 +395,8 @@ unsigned long mmc_wrap_bread(int dev_num, unsigned long blknr, lbaint_t blkcnt, 
 	else
 		ret = (unsigned long) -1;
 
-	#ifdef LK_PROFILING
 	t2 = get_timer(t1);
 	msdc_pr_err("[PROFILE] mmc read %lu blks in %lu ms: %luKB/s\n", blkcnt, t2, blkcnt * 500 / t2);
-	#endif
 
 	return ret;
 }
@@ -415,10 +404,8 @@ unsigned long mmc_wrap_bwrite(int dev_num, unsigned long blknr, lbaint_t blkcnt,
 {
 	unsigned long ret;
 
-	#ifdef LK_PROFILING
 	unsigned long t1, t2;
 	t1 = get_timer(0);
-	#endif
 
 	mmc_switch_part(part_id);
 	if (mmc_block_write(dev_num, blknr, blkcnt, (unsigned long *)src) == MMC_ERR_NONE)
@@ -426,10 +413,8 @@ unsigned long mmc_wrap_bwrite(int dev_num, unsigned long blknr, lbaint_t blkcnt,
 	else
 		ret = (unsigned long) -1;
 
-	#ifdef LK_PROFILING
 	t2 = get_timer(t1);
 	msdc_pr_err("[PROFILE] mmc write %lu blks in %lu ms: %luKB/s\n", blkcnt, t2, blkcnt * 500 / t2);
-	#endif
 
 	return ret;
 }
@@ -441,7 +426,6 @@ u32 mmc_wrap_blocks(int dev_num)
 	return (u32)((u64)card->nblks * card->blklen / MMC_BLOCK_SIZE);
 }
 
-#ifdef MTK_EMMC_SUPPORT_OTP
 /* there are atmost 4 write protectioin groups in current OTP solution.
    each wp group size denpends on emmc device, but usually it is 8MB or 4MB.
    OTP partition total size is 43MB,plus the extra 8MB aligned space.
@@ -676,7 +660,6 @@ int mmc_wrap_otp_read(u32 group_id, u64 offset, uchar *buf, u64 size)
 
 	return dev->read(dev, addr, buf, size, partition_get_region_by_name("otp"));
 }
-#endif  /* MTK_EMMC_SUPPORT_OTP */
 int mmc_legacy_init(int verbose)
 {
 	int id = verbose - 1;
@@ -715,12 +698,6 @@ int mmc_legacy_init(int verbose)
 		bdev->block_read  = mmc_wrap_bread;
 		bdev->block_write = mmc_wrap_bwrite;
 
-#if defined(MEM_PRESERVED_MODE_ENABLE)
-		if (id==1) {
-			host->boot_type = NON_BOOTABLE;
-			return err;
-		}
-#endif
 
 		host->boot_type   = RAW_BOOT;
 
@@ -734,18 +711,10 @@ int mmc_legacy_init(int verbose)
 			boot_dev_found = 1;
 			msdc_pr_info("[SD%d] boot device found\n", id);
 		} else if (host->boot_type == FAT_BOOT) {
-#if (CONFIG_COMMANDS & CFG_CMD_FAT)
-			if (0 == fat_register_device(bdev, 1)) {
-				boot_dev_found = 1;
-				msdc_pr_info("[SD%d] FAT partition found\n", id);
-			}
-#endif
 		}
 	}
-#ifdef MTK_EMMC_SUPPORT_OTP
 	/* uncomment for otp UT, WARNING: MUST BE HERE BECAUSE OF PARTITION INFO HAVING INITED HERE. */
         //mmc_otp_test();
-#endif
 
 	return err;
 }

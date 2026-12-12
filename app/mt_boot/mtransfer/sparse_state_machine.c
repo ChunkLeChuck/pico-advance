@@ -1,4 +1,3 @@
-#if (defined(MTK_UFS_SUPPORT) || defined(MTK_EMMC_SUPPORT))
 #include <debug.h>
 
 #include "sparse_format.h"
@@ -311,5 +310,4 @@ inline bool support_sparse_image(void)
 	return true;
 }
 
-#endif
 

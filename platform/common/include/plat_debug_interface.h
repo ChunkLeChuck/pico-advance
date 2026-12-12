@@ -31,13 +31,7 @@
 
 #ifndef __PLAT_DEBUG_INTERFACE_H__
 #define __PLAT_DEBUG_INTERFACE_H__
-#ifdef MTK_SMC_ID_MGMT
 #include "mtk_secure_api.h"
-#else
-#define MTK_SIP_LK_PLAT_DEBUG (0x82000108)
-#define MTK_SIP_LK_LASTPC_AARCH32 (0x82000109)
-#define MTK_SIP_LK_LASTPC_FOR_BIG (0x82000116)
-#endif
 #define PLAT_MTK_DFD_SETUP_SNOOP_FILTER_MAGIC   (0xefab4130)
 #define PLAT_MTK_DFD_RESET_SNOOP_FILTER_MAGIC   (0xefab4131)
 #define PLAT_MTK_DFD_RETURN_SNOOP_FILTER_MAGIC  (0xefab4132)
@@ -57,7 +51,4 @@ void dfd_put(void **data);
 int etb_get(void **data, int *len);
 void etb_put(void **data);
 
-#ifndef MTK_SMC_ID_MGMT
-extern unsigned long mt_secure_call(unsigned long, unsigned long, unsigned long, unsigned long);
-#endif
 #endif

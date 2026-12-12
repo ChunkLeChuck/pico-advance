@@ -32,12 +32,5 @@
  * have been modified by MediaTek Inc. All revisions are subject to any receiver's
  * applicable license agreements with MediaTek Inc.
  */
-#ifndef MTK_SMC_ID_MGMT
-#define MTK_SIP_LK_AMMS_MD_BASE_ADDR_AARCH32 0x82000112
-#define MTK_SIP_LK_AMMS_GET_MD_BASE_ADDR_AARCH32 0x82000113
-
-extern unsigned long mt_secure_call(unsigned long , unsigned long , unsigned long , unsigned long );
-#else
 #include "mtk_secure_api.h"
-#endif
 

@@ -37,10 +37,8 @@
 #include <platform/mt_pmic.h>
 #include <platform/upmu_common.h>
 #include <debug.h>
-#ifdef DEVICE_TREE_SUPPORT
 #include <libfdt.h>
 #include <lk_builtin_dtb.h>
-#endif
 
 #define WDTTAG                "[WDT] "
 #define WDTLOG(fmt, arg...)   dprintf(INFO, WDTTAG fmt, ##arg)
@@ -67,7 +65,6 @@ void mtk_wdt_disable(void)
 void mtk_wdt_doe_setup(void)
 {
 	int apwdt_en = 1;
-#if defined(DEVICE_TREE_SUPPORT)
 	int len = 0, offset = 0;
 	const void *data = NULL;
 	void *lk_drv_fdt = get_lk_overlayed_dtb();
@@ -86,10 +83,6 @@ void mtk_wdt_doe_setup(void)
 		else
 			apwdt_en = 1;
 	}
-#else
-	apwdt_en = 1;
-	WDTLOG("DEVICE_TREE_SUPPORT disabled, \n");
-#endif
 	if (apwdt_en == 0) {
 		mtk_wdt_disable();
 		WDTLOG("apwdt is disabled by doe\n");
@@ -455,7 +448,6 @@ void mtk_arch_reset(char mode)
 
 void mtk_arch_full_reset(void)
 {
-#ifdef MTK_PMIC_FULL_RESET
 
 	WDTCRI("mtk_arch_full_reset\n");
 
@@ -464,11 +456,6 @@ void mtk_arch_full_reset(void)
 
 	while (1);
 
-#else
-
-	WDTCRI("mtk_arch_full_reset: PMIC full reset is not supported.\n");
-
-#endif
 }
 
 void rgu_swsys_reset(WD_SYS_RST_TYPE reset_type)

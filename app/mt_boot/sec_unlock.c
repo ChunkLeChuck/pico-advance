@@ -32,11 +32,7 @@
 #include <platform/mt_typedefs.h>
 #include <platform/sec_status.h>
 #include <platform/mt_reg_base.h>
-#ifdef MTK_PARTITION_COMMON
 #include <env.h>
-#else
-#include <platform/env.h>
-#endif
 #include "sec_unlock.h"
 #include "fastboot.h"
 #include <target/cust_key.h>
@@ -46,11 +42,7 @@
 #include <debug.h>
 #include <platform/mtk_key.h>
 #include <printf.h>
-#ifdef MTK_GPT_SCHEME_SUPPORT
 #include <platform/partition.h>
-#else
-#include <mt_partition.h>
-#endif
 #include <part_interface.h>
 #include <part_status.h>
 #include <verified_boot_common.h>
@@ -73,14 +65,8 @@ static void fastboot_boot_menu(void)
 	video_set_cursor(video_get_rows()/2, 0);
 	video_printf("Select Boot Mode:\n[VOLUME_UP to select.  VOLUME_DOWN is OK.]\n\n");
 	video_printf("[Recovery    Mode]             \n");
-#ifdef MTK_FASTBOOT_SUPPORT
 	video_printf("[Fastboot    Mode]         <<==\n");
-#endif
 	video_printf("[Normal      Boot]             \n");
-#ifndef USER_BUILD
-	video_printf("[Normal      Boot +ftrace]    \n");
-	video_printf("[Normal      slub debug off]     \n");
-#endif
 	video_printf(" => FASTBOOT mode...\n");
 }
 

@@ -397,13 +397,11 @@ void mt65xx_backlight_on(void)
 {
 	{ extern void ayaneo_boot_stamp(int i); ayaneo_boot_stamp(3); }   /* oem boottime: backlight on */
 	enum led_brightness backlight_level = get_cust_led_default_level();
-#if defined(AYANEO_GBC) || defined(AYANEO_RAINBOW_BOOT)
 	/* Honour the user's persisted brightness so the several boot-time
 	 * backlight-on calls (platform.c / boot_mode.c) don't snap the panel to
 	 * full and override the saved level during the animation. */
 	extern int ayaneo_backlight_level_for_boot(void);
 	backlight_level = ayaneo_backlight_level_for_boot();
-#endif
 	LEDS_INFO("[LEDS]LK: mt65xx_backlight_on:level =  %d\n\r",backlight_level);
 	mt65xx_leds_brightness_set(MT65XX_LED_TYPE_LCD, backlight_level);
 }
@@ -424,7 +422,6 @@ struct cust_mt65xx_led *get_cust_led_dtsi(void)
 	if (lk_drv_fdt == NULL)
 		panic("lk driver fdt is NULL!\n");
 
-#if defined(DEVICE_TREE_SUPPORT)
 	if ( isDTinited == true )
 		goto out;
 	for (i = 0; i < MT65XX_LED_TYPE_TOTAL; i++) {
@@ -460,7 +457,6 @@ struct cust_mt65xx_led *get_cust_led_dtsi(void)
 			          i,offset,pled_dtsi[i].mode,pled_dtsi[i].data);
 		}
 	}
-#endif
 	if ( isDTinited == false )
 		return NULL;
 out:
