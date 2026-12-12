@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An independent reference for emu/gba/pa_cc_lut.c (test_pa.sh): Pokefan531's two shaders written out
+"""An independent reference for emu/gba/pa_cc_lut.c (test_pa.sh): Pokefan531's four shaders written out
 by hand, row by row, in 64 bit float, from the shader text (columns of the mat4 = input channels):
 
   sp101-color.slang, SP1_sRGB, lum 0.935
@@ -10,6 +10,14 @@ by hand, row by row, in 64 bit float, from the shader text (columns of the mat4 
     R' = 0.905  R + 0.195 G - 0.10 B
     G' = 0.10   R + 0.65  G + 0.25 B
     B' = 0.1575 R + 0.1425 G + 0.70 B
+  gbMicro-color.slang, GBM_sRGB, lum 0.90
+    R' = 0.8025 R + 0.31   G - 0.1125 B
+    G' = 0.10   R + 0.6875 G + 0.2125 B
+    B' = 0.1225 R + 0.1125 G + 0.765  B
+  dslite-color.slang, DSL_sRGB, lum 0.935
+    R' = 0.93  R + 0.14 G - 0.07  B
+    G' = 0.025 R + 0.90 G + 0.075 B
+    B' = 0.008 R - 0.03 G + 1.022 B
 
 Compares every entry of the generated tables with it. The generator's numpy pow and Python's pow
 may differ in the last bit and so round a value that sits on a .5 boundary apart, so a difference
@@ -27,6 +35,8 @@ import zlib
 ROWS = {
     "sp101": (((0.96, 0.11, -0.07), (0.0325, 0.89, 0.0775), (0.001, -0.03, 1.029)), 0.935),
     "agb001": (((0.905, 0.195, -0.10), (0.10, 0.65, 0.25), (0.1575, 0.1425, 0.70)), 0.91),
+    "oxy001": (((0.8025, 0.31, -0.1125), (0.10, 0.6875, 0.2125), (0.1225, 0.1125, 0.765)), 0.90),
+    "dslite": (((0.93, 0.14, -0.07), (0.025, 0.90, 0.075), (0.008, -0.03, 1.022)), 0.935),
 }
 
 

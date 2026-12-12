@@ -51,6 +51,7 @@ extern int _dprintf(const char *fmt, ...);
 #define tr_igm(s) (s)
 #endif
 #include "../ayaneo_rewind.h"
+#include "pa_cc.h"   /* PA_SCREEN_*: the Screen row's choices */
 
 static const struct gba_core_exports *g_core;
 static int s_gba_np;	/* a netplay session runs (see gba_np_begin) */
@@ -2087,7 +2088,11 @@ static const char *menu_value(int item, char *buf)
 	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
 #endif
 #if defined(KONKR_KPA)   /* the screen profiles of emu/gba/pa_cc.c */
-	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "GBA" : "GBA SP"); break;
+	case MI_COLORCORRECT: {
+		static const char *const scr[PA_SCREENS] = { "GBA SP", "GBA", "Micro", "DS Lite", "None" };
+		int s = ayaneo_get_color_correct();
+		p = mi_puts(p, scr[s >= 0 && s < PA_SCREENS ? s : 0]);
+	} break;
 #else
 	case MI_COLORCORRECT: p = mi_puts(p, ayaneo_get_color_correct() ? "On" : "Off"); break;
 #endif
@@ -2260,7 +2265,11 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 #endif
 	case MI_COLORCORRECT: if (dir || act) {
+#if defined(KONKR_KPA)
+		ayaneo_set_color_correct((ayaneo_get_color_correct() + (dir < 0 ? PA_SCREENS - 1 : 1)) % PA_SCREENS);
+#else
 		ayaneo_set_color_correct(!ayaneo_get_color_correct());
+#endif
 #if defined(PICO_ADVANCE)
 		gba_screen_keep();
 #endif
@@ -3663,22 +3672,25 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
  * game starts calls it (the first game of a session and every one after it). */
 static unsigned int s_cur_romsz;	/* the running game's cartridge as loaded (the Netplay page's start) */
 #if defined(PICO_ADVANCE)
-/* The screen (GBA SP or GBA): each game keeps its own once it was switched in it
- * (/saves/gba/<game>.scr, '0' or '1'); a game never switched starts with the last switch made.
+/* The screen (PA_SCREEN_*): each game keeps its own once it was switched in it
+ * (/saves/gba/<game>.scr, '0' to '4'); a game never switched starts with the last switch made.
  * The setting itself holds the running game's, so the last switch is kept apart. */
 static int s_scr_last = -1;	/* -1: not read yet (the setting as loaded) */
 static void gba_screen_keep(void)
 {
+	char c[1];	/* (the card writer keeps its own copy) */
 	s_scr_last = ayaneo_get_color_correct();
+	c[0] = (char)('0' + s_scr_last);
 	if (s_sel_rom >= 0)
-		gba_sd_write_named_bg(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "scr", s_scr_last ? "1" : "0", 1);
+		gba_sd_write_named_bg(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "scr", c, 1);
 }
 static void gba_screen_load(void)
 {
 	unsigned char b[1];
 	if (s_scr_last < 0) s_scr_last = ayaneo_get_color_correct();
-	if (gba_sd_read_named(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "scr", b, 1) == 1 && (b[0] == '0' || b[0] == '1'))
-		ayaneo_set_color_correct(b[0] == '1');
+	if (gba_sd_read_named(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "scr", b, 1) == 1 &&
+	    b[0] >= '0' && b[0] < '0' + PA_SCREENS)
+		ayaneo_set_color_correct(b[0] - '0');
 	else
 		ayaneo_set_color_correct(s_scr_last);
 }

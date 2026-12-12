@@ -1,7 +1,8 @@
 /* Host test of emu/gba/pa_cc.c (test_pa.sh): built natively with zlib standing in for the LK's zunzip.
  *  1. pa_cc_lut() for each profile equals the planes of pa_cc_lut.c inflated here, in ARGB8888 with
  *     alpha 255, also after switching profiles back and forth, and pure red, green and blue each
- *     strongest in their own byte;
+ *     strongest in their own byte; None is each 5 bit level widened (c << 3 | c >> 2); a value out
+ *     of range is the SP's;
  *  2. pa_cc_index() gets back every GBA colour from the core's RGB565 (armGBA toRgb565, copied).
  * PA_BREAK=1 uses a wrong index (green's low bit kept) as the negative control: test 2 must fail. */
 #include <stdio.h>
@@ -11,8 +12,8 @@
 
 #include "../../emu/gba/pa_cc.h"
 
-extern const unsigned char pa_cc_sp101_z[], pa_cc_agb001_z[];
-extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen;
+extern const unsigned char pa_cc_sp101_z[], pa_cc_agb001_z[], pa_cc_oxy001_z[], pa_cc_dslite_z[];
+extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen, pa_cc_oxy001_zlen, pa_cc_dslite_zlen;
 
 static int s_profile;
 int ayaneo_get_color_correct(void) { return s_profile; }
@@ -50,16 +51,29 @@ static unsigned short toRgb565(unsigned color)
 	return (unsigned short)(((color & 0x1F) << 11) | (g << 6) | ((g >> 4) << 5) | ((color >> 10) & 0x1F));
 }
 
-static int check_profile(int p)
+/* p: the setting's value; want: the profile its table must be (4 = None) */
+static int check_profile(int p, int want_p)
 {
+	static const unsigned char *const z[4] = { pa_cc_sp101_z, pa_cc_agb001_z, pa_cc_oxy001_z, pa_cc_dslite_z };
+	const unsigned int *const zl[4] = { &pa_cc_sp101_zlen, &pa_cc_agb001_zlen, &pa_cc_oxy001_zlen, &pa_cc_dslite_zlen };
 	static unsigned char planes[3 * 32768];
-	unsigned long len = p ? pa_cc_agb001_zlen : pa_cc_sp101_zlen;
+	unsigned long len;
 	const unsigned int *lut;
 	unsigned i, bad = 0;
 	s_profile = p;
 	lut = pa_cc_lut();
 	if (!lut) { printf("profile %d: no table\n", p); return 1; }
-	if (zunzip((unsigned char *)(p ? pa_cc_agb001_z : pa_cc_sp101_z), &len, planes, sizeof(planes), 0) || len != sizeof(planes)) {
+	if (want_p == 4) {	/* None: each 5 bit level as the core widens it (8 c + c / 4) */
+		for (i = 0; i < 32768u; i++) {
+			unsigned r = i >> 10, g = (i >> 5) & 31u, b = i & 31u;
+			unsigned w = 0xFF000000u | (r * 8 + r / 4) << 16 | (g * 8 + g / 4) << 8 | (b * 8 + b / 4);
+			if (lut[i] != w && bad++ < 4) printf("profile %d: [%u] %08x, want %08x\n", p, i, lut[i], w);
+		}
+		printf("profile %d (None): %u of 32768 entries wrong\n", p, bad);
+		return bad != 0;
+	}
+	len = *zl[want_p];
+	if (zunzip((unsigned char *)z[want_p], &len, planes, sizeof(planes), 0) || len != sizeof(planes)) {
 		printf("profile %d: inflate failed\n", p);
 		return 1;
 	}
@@ -87,10 +101,16 @@ int main(void)
 {
 	int fail = 0, brk = getenv("PA_BREAK") != 0;
 	unsigned r, g, b, bad = 0;
-	fail |= check_profile(0);
-	fail |= check_profile(1);
-	fail |= check_profile(0);   /* back again: the table is rebuilt, not left on the last profile */
-	fail |= check_profile(1);
+	fail |= check_profile(0, 0);
+	fail |= check_profile(1, 1);
+	fail |= check_profile(2, 2);
+	fail |= check_profile(3, 3);
+	fail |= check_profile(4, 4);
+	fail |= check_profile(0, 0);   /* back again: the table is rebuilt, not left on the last profile */
+	fail |= check_profile(4, 4);
+	fail |= check_profile(1, 1);
+	fail |= check_profile(5, 0);   /* out of range: the SP's */
+	fail |= check_profile(-1, 0);
 	for (r = 0; r < 32; r++)
 		for (g = 0; g < 32; g++)
 			for (b = 0; b < 32; b++) {

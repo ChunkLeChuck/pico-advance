@@ -57,7 +57,7 @@ static volatile int s_lcd_filter[3] = { 0, 0, 0 };	/* per core [0]=SNES [1]=GBA 
  * into the FREE high bits of the b+24 filter word (bits 6-7 GBA, 8-9 GBC) so the 64-byte blob LAYOUT
  * is unchanged and old blobs (those bits 0) read back as Pixel. */
 extern volatile int g_gba_aspect, g_gbc_aspect;
-static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, 0 GBA SP AGS-101, 1 GBA AGB-001 (emu/gba/pa_cc.c); else colour correction on/off */
+static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, PA_SCREEN_* (emu/gba/pa_cc.h); else colour correction on/off */
 static volatile int s_ghosting = 0;		/* Pico Advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194] */
 static volatile int s_dark_filter = 0;		/* 0-5 dark filter level */
 static volatile int s_skip_gba_intro = 0;	/* skip the GBA BIOS boot-logo intro (SD flow) */
@@ -432,7 +432,11 @@ void ayaneo_set_lcd_filter(int v)   { s_lcd_filter[0] = (v < 0) ? 0 : (v > 5 ? 5
 int ayaneo_get_lcd_filter_core(int c)      { if (c < 0 || c > 2) c = 0; return s_lcd_filter[c]; }
 void ayaneo_set_lcd_filter_core(int c, int v) { if (c < 0 || c > 2) c = 0; s_lcd_filter[c] = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_color_correct(void)  { return s_color_correct; }
+#if defined(KONKR_KPA)	/* the Screen row: PA_SCREEN_SP .. PA_SCREEN_NONE (emu/gba/pa_cc.h), else the SP */
+void ayaneo_set_color_correct(int v){ s_color_correct = v >= 0 && v < 5 ? v : 0; }
+#else
 void ayaneo_set_color_correct(int v){ s_color_correct = v ? 1 : 0; }
+#endif
 int ayaneo_get_ghosting(void)       { return s_ghosting; }
 void ayaneo_set_ghosting(int v)     { s_ghosting = v ? 1 : 0; }
 int ayaneo_get_dark_filter(void)    { return s_dark_filter; }
@@ -628,7 +632,7 @@ void ayaneo_settings_load(void)
 		  disp_pwm_strobe_mode(s_strobe);
 		  if (ver >= 10) s_overdrive = (int)((pk >> 19) & 0xF);   /* ver<10: keep k=3 default (migration) */
 		  ayaneo_set_overdrive_level(s_strobe ? 1 : 0); }   /* overdrive follows BFI */
-		s_color_correct = rd32(b + 28) ? 1 : 0;
+		ayaneo_set_color_correct((int)rd32(b + 28));
 		ayaneo_set_dark_filter((int)rd32(b + 32));
 	}
 	if (ver >= 3)
@@ -722,7 +726,7 @@ void ayaneo_settings_deserialize(const unsigned char *b, int len)
 		  disp_pwm_strobe_mode(s_strobe);
 		  if (ver >= 10) s_overdrive = (int)((pk >> 19) & 0xF);   /* ver<10: keep k=3 default (migration) */
 		  ayaneo_set_overdrive_level(s_strobe ? 1 : 0); }   /* overdrive follows BFI */
-		s_color_correct = rd32(b + 28) ? 1 : 0;
+		ayaneo_set_color_correct((int)rd32(b + 28));
 		ayaneo_set_dark_filter((int)rd32(b + 32));
 	}
 	if (ver >= 3)

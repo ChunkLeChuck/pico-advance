@@ -1393,9 +1393,10 @@ void ayaneo_gbc_show_frame(const unsigned short *pix)
 		pico_view_of(0, g_gba_aspect == 2 ? 2 : g_gba_aspect == 1 ? 1 : 0, 0, GBC_SRC_W, GBC_SRC_H, &v);
 		/* Pico Advance: the colour in 24 bits from the measured profile (pa_prescale); the old
 		 * 12 bit table stays only as the fallback (no 24 bit table built, or a scale pa_prescale
-		 * does not take), so no path ever shows uncorrected colour */
+		 * does not take), so no path ever shows uncorrected colour (but None: the game's own) */
 		s_pa_lut = pa_cc_lut();
-		pico_view_present(&v, pix, GBC_SRC_W, ayaneo_get_lcd_filter_core(1), 0, gba_cc_lut444);
+		pico_view_present(&v, pix, GBC_SRC_W, ayaneo_get_lcd_filter_core(1), 0,
+				  ayaneo_get_color_correct() == PA_SCREEN_NONE ? 0 : gba_cc_lut444);
 		s_pa_lut = 0;
 		g_dbg_blit_us = g_rsz_show_us;
 		return;
@@ -2768,7 +2769,7 @@ static void pa_prescale(unsigned int *vbuf, unsigned fbpitch, const unsigned sho
 		if (live && ayaneo_get_ghosting() && (gh = pa_ghost_hist(sw * sh)) != 0) {
 			greset = s_gh_n != sw * sh || now - s_gh_tick > 13000000u / 4u;
 			s_gh_n = sw * sh; s_gh_tick = now;
-			ga = ayaneo_get_color_correct() ? PA_GHOST_AGB : PA_GHOST_SP;
+			ga = ayaneo_get_color_correct() == PA_SCREEN_GBA ? PA_GHOST_AGB : PA_GHOST_SP;   /* (the backlit ones: the SP's) */
 		} else s_gh_n = 0;
 	}
 #endif
@@ -3041,7 +3042,7 @@ void ayaneo_rsz_present(const unsigned short *pix, unsigned int sw, unsigned int
 #if defined(PICO_ADVANCE)
 		/* Grid On (any saved filter) is the GBA screen's own grid, the SP's or the GBA's as the Screen row */
 		extern int ayaneo_get_color_correct(void);
-		if (pf) pf = ayaneo_get_color_correct() ? PA_GRID_AGB : PA_GRID_SP;
+		if (pf) pf = ayaneo_get_color_correct() == PA_SCREEN_GBA ? PA_GRID_AGB : PA_GRID_SP;
 #endif
 		pa_prescale(vbuf, fbpitch, pix, sw, sh, spitch_px, ph, pv, pf, PICO_TURN ? 1 : 0, 1);
 	} else
@@ -3731,7 +3732,7 @@ static int pa_punch_prerender(const unsigned short *pix)
 		return 0;
 	ph = CW / GBC_SRC_W; pv = CH / GBC_SRC_H;
 	if (ph * GBC_SRC_W != CW || pv * GBC_SRC_H != CH || ph > 8u || pv > 8u) return 0;
-	pf = pf >= 1 && pf <= 5 ? (ayaneo_get_color_correct() ? PA_GRID_AGB : PA_GRID_SP) : 0;   /* as the live frame */
+	pf = pf >= 1 && pf <= 5 ? (ayaneo_get_color_correct() == PA_SCREEN_GBA ? PA_GRID_AGB : PA_GRID_SP) : 0;   /* as the live frame */
 	s_pa_lut = lut;
 	pa_prescale((unsigned int *)(uintptr_t)GBA_PUNCH_GAME_FULL_PA, CW, pix, GBC_SRC_W, GBC_SRC_H, GBC_SRC_W,
 		    ph, pv, pf, 0, 0);
