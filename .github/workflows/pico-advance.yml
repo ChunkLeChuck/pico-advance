@@ -58,7 +58,7 @@ jobs:
           # every file the LK build read (the compiler's .d files), every object, and every symbol
           # an object defines that the linked LK does not have (dropped by --gc-sections)
           b=build-k85v1_64_kpa
-          find $b -name '*.d' -exec cat {} + | tr ' \\' '\n\n' | grep -v ':$' | grep -v '^$' |
+          find $b \( -name '*.d' -o -name '*.Ad' \) -exec cat {} + | tr ' \\' '\n\n' | grep -v ':$' | grep -v '^$' |
             grep -v '^/' | sed 's|^\./||' | sort -u > out/inv-deps.txt
           find $b -name '*.o' | sort > out/inv-objs.txt
           arm-none-eabi-nm --defined-only $b/lk | awk '{print $3}' | sort -u > /tmp/kept.txt
