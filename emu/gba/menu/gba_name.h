@@ -1,8 +1,5 @@
-/* Shared GBA ROM display-name cleanup, used by BOTH the on-device driver
- * (emu/gba/gba_snes_menu.c) and the host validation harness (host_render.c) so the
- * off-device render reflects the real on-device title (strips a trailing ".gba" and
- * any trailing No-Intro tag groups like " (USA, Australia)" / " [!]"). Keep this the
- * single source of truth: a title-cleanup change must show up in host validation. */
+/* GBA ROM display-name cleanup for the shelf (emu/gba/pico_current.c): strips a trailing
+ * ".gba" and any trailing No-Intro tag groups like " (USA, Australia)" / " [!]". */
 #ifndef GBA_NAME_H
 #define GBA_NAME_H
 

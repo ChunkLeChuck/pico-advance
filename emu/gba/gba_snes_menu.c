@@ -20,7 +20,6 @@
 #include "menu/snes_render.h"
 #include "menu/snes_menu.h"
 #include "menu/snes_audio.h"
-#include "menu/gba_name.h"          /* gba_clean_name (shared with host_render) */
 #include "sd_fat.h"                 /* gba_rom_entry */
 #include "pico_fold.h"              /* names in the themes' ASCII fonts */
 #include "pico_names.h"             /* names in any script: the card's names pack */
@@ -397,11 +396,6 @@ unsigned int gba_menu_theme(void)
 	return snes_hash("current");   /* one look: its in-game menu is the one-page Pico Advance menu */
 }
 
-/* Clean a ROM file name for the title: drop the ".gba" extension and the trailing
- * No-Intro region/dump tag groups " (USA)", " (Rev 1)", " [!]" ... (the SNES title
- * font also lacks '(' ')' ',' glyphs, so these would render as gaps). Trailing
- * spaces are trimmed. dst holds up to 128 chars. */
-/* Build the display-name table from the SD roster (cleaned titles). */
 /* The tables are taken by whoever asks first: the listing's thread (its box art, during the intro)
  * or a menu. Both may ask at once, so one takes them under a lock and the other waits for it:
  * unguarded, the listing's thread (low priority, often halfway when the menu came) went on to take
