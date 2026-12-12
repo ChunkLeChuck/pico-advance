@@ -3735,17 +3735,20 @@ static void gba_dpad_keep(int four)
 /* The battery save a game starts with, kept when it differs from the one kept last:
  * /saves/gba/backup the newest, backup/older the one before (copy either into /saves/gba to go
  * back to it). A save written over in play, or blanked by a wrong save type, is then still on the
- * card. n: the bytes the start read into the core (0: none); scratch: free until the state read. */
-static void gba_sav_backup(uint32_t n, unsigned char *scratch)
+ * card. Run after the start's last card read: a read waits for the card writer, so the two writes
+ * queued here would hold the start. The game's scratch is free then (the state is in the core). */
+static void gba_sav_backup(void)
 {
 	const char *nm = s_roms[s_sel_rom].name;
-	const unsigned char *live = (const unsigned char *)gba_core_backup_ptr();
-	uint32_t m;
-	if (!n || g_gba_test_noio) return;
-	m = gba_sd_read_named(&s_sd_vol, "/saves/gba/backup", nm, "sav", scratch, GBA_DRV_RESERVE);
-	if (m == n && !memcmp(scratch, live, n)) return;
-	if (m) gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup/older", nm, "sav", scratch, m);
-	gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup", nm, "sav", live, n);	/* (copied: queued) */
+	unsigned char *cur = GBA_SCRATCH, *kept = GBA_SCRATCH + GBA_DRV_RESERVE / 2;
+	uint32_t n, m;
+	if (g_gba_test_noio) return;
+	n = gba_sd_load_sav(&s_sd_vol, nm, cur, GBA_DRV_RESERVE / 2);
+	if (!n) return;
+	m = gba_sd_read_named(&s_sd_vol, "/saves/gba/backup", nm, "sav", kept, GBA_DRV_RESERVE / 2);
+	if (m == n && !memcmp(cur, kept, n)) return;
+	if (m) gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup/older", nm, "sav", kept, m);
+	gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup", nm, "sav", cur, n);	/* (copied: queued) */
 }
 static void gba_dpad_load(void)
 {
@@ -3781,6 +3784,9 @@ static void gba_ra_core_ready(unsigned int romsz)
 	lui_game_begin(GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, s_roms[s_sel_rom].uname, s_roms[s_sel_rom].size,
 		       g_core && s_core_is_sd && g_core->version >= GBA_CORE_ABI_V5 && g_core->pair_open && g_core->pair_rom_ptr);
 	if (s_gba_np) lui_game_armed_session();
+#if defined(PICO_ADVANCE)
+	gba_sav_backup();	/* last: no card read after it at the start */
+#endif
 }
 
 /* the cheats the player has on, back in force (a session runs without them) */
@@ -4379,15 +4385,9 @@ static int emu_thread(void *arg)
 				}
 				s_game_live = 1;
 				gov_game_start();
-				if (!g_gba_test_noio) {
-					uint32_t sn = gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-								      (unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
-#if defined(PICO_ADVANCE)
-					gba_sav_backup(sn, scratch);
-#else
-					(void)sn;
-#endif
-				}
+				if (!g_gba_test_noio)
+					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
+							(unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
 				{	char ext[4];   /* the state picked in the Suspend Point List, or the suspend point */
 					if (!PRESSED(GPIO_B) && gba_launch_state(ext))
 						state_read_open(scratch, ext);
@@ -4888,16 +4888,10 @@ static int emu_thread(void *arg)
 						return 0;
 					s_game_live = 1;
 					gov_game_start();
-					if (!g_gba_test_noio) {
-						uint32_t sn = gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-									      (unsigned char *)gba_core_backup_ptr(),
-									      gba_core_backup_size());
-#if defined(PICO_ADVANCE)
-						gba_sav_backup(sn, scratch);
-#else
-						(void)sn;
-#endif
-					}
+					if (!g_gba_test_noio)
+					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
+							(unsigned char *)gba_core_backup_ptr(),
+							gba_core_backup_size());
 					{	char ext[4];   /* the state picked in the Suspend Point List, or the suspend point */
 						if (!PRESSED(GPIO_B) && gba_launch_state(ext))
 							state_read_open(scratch, ext);
