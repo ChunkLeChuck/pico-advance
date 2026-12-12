@@ -3256,10 +3256,9 @@ static int ns_thread(void *arg)
 		event_wait_timeout(&s_ns_wake, s_ns_quiet ? 1000 : s_ns_st.state == NETSVC_ONLINE ? 10 : 100);
 		if (s_ns_off_due) {	/* (a game's quiet time too) */
 			mutex_acquire(&s_wf_radio);
-			if (s_ns_off_due) {
-				s_ns_off_due = 0;
-				ns_wifi_off_held();	/* (releases the radio) */
-			} else
+			if (s_ns_off_due)
+				ns_wifi_off_held();	/* (pending until it is off; releases the radio) */
+			else
 				mutex_release(&s_wf_radio);
 			continue;
 		}
@@ -3359,7 +3358,11 @@ void netsvc_wifi(int on)
 {
 	ns_ready();
 	if (on) {
-		s_ns_off_due = 0;			/* (an off asked for and not yet done: it stays on) */
+		if (s_ns_off_due) {	/* an off asked for: cancelled, or waited for when the service's thread runs it */
+			mutex_acquire(&s_wf_radio);
+			s_ns_off_due = 0;
+			mutex_release(&s_wf_radio);
+		}
 		if (s_wf_up) return;
 		ns_set_state(NETSVC_STARTING, "");
 		mutex_acquire(&s_wf_radio);		/* the start reads the card: the caller's thread */
@@ -3400,7 +3403,6 @@ void netsvc_wifi(int on)
 		return;
 	}
 	mutex_acquire(&s_wf_radio);
-	s_ns_off_due = 0;
 	ns_wifi_off_held();
 }
 
@@ -3416,8 +3418,9 @@ static void ns_wifi_off_held(void)
 		if (s_svc_state == SVC_OFF || s_svc_state == SVC_FAILED)	/* the Bluetooth link not using CONNSYS */
 			pico_bt_off();
 	}
+	ns_set_state(NETSVC_OFF, "");	/* (s_ns_info only: under the radio, so a start after this sees it first) */
+	s_ns_off_due = 0;		/* (netsvc_wifi_off_pending: 1 until the state says OFF) */
 	mutex_release(&s_wf_radio);
-	ns_set_state(NETSVC_OFF, "");
 }
 
 /* Wi-Fi off by the service's thread, as soon as its turn under way ends: the caller does not wait
