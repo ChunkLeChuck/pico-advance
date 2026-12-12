@@ -424,8 +424,9 @@ int ayaneo_get_lcd_filter(void)     { return s_lcd_filter[0]; }           /* leg
 int ayaneo_get_lcd_filter_core(int c)      { if (c < 0 || c > 2) c = 0; return s_lcd_filter[c]; }
 void ayaneo_set_lcd_filter_core(int c, int v) { if (c < 0 || c > 2) c = 0; s_lcd_filter[c] = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_color_correct(void)  { return s_color_correct; }
-#if defined(KONKR_KPA)	/* the Screen row: PA_SCREEN_SP .. PA_SCREEN_NONE (emu/gba/pa_cc.h), else the SP */
-void ayaneo_set_color_correct(int v){ s_color_correct = v >= 0 && v < 5 ? v : 0; }
+#if defined(KONKR_KPA)	/* the Screen row: PA_SCREEN_* (emu/gba/pa_cc.h); the gone Micro and DS Lite as the GBA and the SP */
+#include "../../../emu/gba/pa_cc.h"
+void ayaneo_set_color_correct(int v){ s_color_correct = pa_screen_norm(v); }
 #else
 void ayaneo_set_color_correct(int v){ s_color_correct = v ? 1 : 0; }
 #endif

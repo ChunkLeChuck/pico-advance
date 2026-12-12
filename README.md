@@ -17,7 +17,7 @@ card out and the console starts its stock Android, untouched. Pico Advance is bu
 - **A shelf of real carts.** Every game shows its real label, on a cart in the colour of the real
   one. Press the top button and the cart drops into the slot with a click.
 - **On in seconds.** Hold Power to save and switch off; the next power on takes you straight back.
-- **The screen of a GBA SP, the original GBA, a Game Boy Micro or a DS Lite**, or the game's own
+- **The screen of a GBA SP or the original GBA**, or the game's own
   colours (None), with an optional LCD grid and the LCD's ghosting (some games use it for
   see-through effects).
 - **Low input lag.** One frame of run-ahead, always on.
@@ -128,7 +128,7 @@ The cart labels then come from `make_labels.py` (see [cart labels](documentation
 | Menu | Settings | the game menu |
 | L2 / R2 | jump a letter back / forward | rewind (hold) / fast forward on or off |
 | X / Y | | turbo A / turbo B (when Turbo is on) |
-| K | | the next screen (GBA SP, GBA, Micro, DS Lite, None) |
+| K | | the next screen (GBA SP, GBA, None) |
 | Power (hold) | switch off | save and switch off |
 
 Hold SELECT + START at power on to start Android instead.
@@ -188,7 +188,7 @@ open, and opens when you go back to the shelf.
 - [armGBA](https://github.com/TheGammaSqueeze/armGBA-pico): the emulator.
 - [slot](https://github.com/slot-cfw/slot): the shelf's design and art (by Markus), its cart
   sounds and the label scans.
-- Pokefan531: the GBA SP, GBA, Game Boy Micro and DS Lite colour tables.
+- Pokefan531: the GBA SP and GBA colour tables.
 - [libretro-database](https://github.com/libretro/libretro-database): the GBA carts' game codes
   (CC-BY-SA 4.0), read by Pico Advance Setup.
 - [svoboda18/lk](https://github.com/svoboda18/lk): the MediaTek LK.

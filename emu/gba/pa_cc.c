@@ -1,8 +1,8 @@
 /* Pico Advance: the GBA screen's colour in 24 bits.
  *
  * Pokefan531's measured LCD profiles (emu/gba/pa_cc_lut.c, made by tools/pico_advance/gen_cc_lut.py):
- * the GBA SP AGS-101 (the default), the GBA AGB-001, the Game Boy Micro OXY-001 and the DS Lite. The
- * persisted Screen setting picks one (ayaneo_get_color_correct, PA_SCREEN_*), or None: the game's
+ * the GBA SP AGS-101 (the default) and the GBA AGB-001. The persisted Screen setting picks one
+ * (ayaneo_get_color_correct, PA_SCREEN_*), or None: the game's
  * own colour, as an identity table (no table at all would be the old 12 bit correction's fallback).
  *
  * The profile in use is inflated once into a 32768 entry ARGB8888 table, indexed by the GBA's own
@@ -14,8 +14,8 @@
  * own (ayaneo_pacc_arena, platform/common/pico/ayaneo_rewind.c), not the LK heap (466 KB in all). */
 #include "pa_cc.h"
 
-extern const unsigned char pa_cc_sp101_z[], pa_cc_agb001_z[], pa_cc_oxy001_z[], pa_cc_dslite_z[];
-extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen, pa_cc_oxy001_zlen, pa_cc_dslite_zlen;
+extern const unsigned char pa_cc_sp101_z[], pa_cc_agb001_z[];
+extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen;
 extern int zunzip(unsigned char *src, unsigned long *lenp, void *dst, int dstlen, int offset);
 extern int ayaneo_get_color_correct(void);
 extern void *ayaneo_pacc_arena(unsigned int *size);
@@ -36,14 +36,12 @@ static const unsigned int *pa_cc_fail(int p)
 
 const unsigned int *pa_cc_lut(void)
 {
-	static const unsigned char *const z[] = { pa_cc_sp101_z, pa_cc_agb001_z, pa_cc_oxy001_z, pa_cc_dslite_z };
-	const unsigned int *const zl[] = { &pa_cc_sp101_zlen, &pa_cc_agb001_zlen, &pa_cc_oxy001_zlen, &pa_cc_dslite_zlen };
-	int p = ayaneo_get_color_correct();
+	static const unsigned char *const z[] = { pa_cc_sp101_z, pa_cc_agb001_z };	/* PA_SCREEN_SP, _GBA */
+	const unsigned int *const zl[] = { &pa_cc_sp101_zlen, &pa_cc_agb001_zlen };
+	int p = pa_screen_norm(ayaneo_get_color_correct());
 	const unsigned char *pl;
 	unsigned long zlen;
 	unsigned i;
-
-	if (p < 0 || p >= PA_SCREENS) p = PA_SCREEN_SP;
 
 	if (p == s_lut_profile)
 		return s_lut;

@@ -1,9 +1,10 @@
 /* Host test of emu/gba/pa_cc.c (test_pa.sh): built natively with zlib standing in for the LK's zunzip.
  *  1. pa_cc_lut() for each profile equals the planes of pa_cc_lut.c inflated here, in ARGB8888 with
  *     alpha 255, also after switching profiles back and forth, and pure red, green and blue each
- *     strongest in their own byte; None is each 5 bit level widened (c << 3 | c >> 2); a value out
- *     of range is the SP's;
- *  2. pa_cc_index() gets back every GBA colour from the core's RGB565 (armGBA toRgb565, copied).
+ *     strongest in their own byte; None is each 5 bit level widened (c << 3 | c >> 2); the gone
+ *     Micro (2) is the GBA's, the gone DS Lite (3) and a value out of range the SP's;
+ *  2. pa_cc_index() gets back every GBA colour from the core's RGB565 (armGBA toRgb565, copied);
+ *  3. pa_screen_step() goes SP, GBA, None and back, from any saved value.
  * PA_BREAK=1 uses a wrong index (green's low bit kept) as the negative control: test 2 must fail. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,8 +13,8 @@
 
 #include "../../emu/gba/pa_cc.h"
 
-extern const unsigned char pa_cc_sp101_z[], pa_cc_agb001_z[], pa_cc_oxy001_z[], pa_cc_dslite_z[];
-extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen, pa_cc_oxy001_zlen, pa_cc_dslite_zlen;
+extern const unsigned char pa_cc_sp101_z[], pa_cc_agb001_z[];
+extern const unsigned int pa_cc_sp101_zlen, pa_cc_agb001_zlen;
 
 static int s_profile;
 int ayaneo_get_color_correct(void) { return s_profile; }
@@ -51,11 +52,11 @@ static unsigned short toRgb565(unsigned color)
 	return (unsigned short)(((color & 0x1F) << 11) | (g << 6) | ((g >> 4) << 5) | ((color >> 10) & 0x1F));
 }
 
-/* p: the setting's value; want: the profile its table must be (4 = None) */
+/* p: the setting's value; want: the profile its table must be (0 SP, 1 GBA, 4 None) */
 static int check_profile(int p, int want_p)
 {
-	static const unsigned char *const z[4] = { pa_cc_sp101_z, pa_cc_agb001_z, pa_cc_oxy001_z, pa_cc_dslite_z };
-	const unsigned int *const zl[4] = { &pa_cc_sp101_zlen, &pa_cc_agb001_zlen, &pa_cc_oxy001_zlen, &pa_cc_dslite_zlen };
+	static const unsigned char *const z[2] = { pa_cc_sp101_z, pa_cc_agb001_z };
+	const unsigned int *const zl[2] = { &pa_cc_sp101_zlen, &pa_cc_agb001_zlen };
 	static unsigned char planes[3 * 32768];
 	unsigned long len;
 	const unsigned int *lut;
@@ -103,14 +104,25 @@ int main(void)
 	unsigned r, g, b, bad = 0;
 	fail |= check_profile(0, 0);
 	fail |= check_profile(1, 1);
-	fail |= check_profile(2, 2);
-	fail |= check_profile(3, 3);
+	fail |= check_profile(2, 1);   /* the gone Micro: the GBA's */
+	fail |= check_profile(3, 0);   /* the gone DS Lite: the SP's */
 	fail |= check_profile(4, 4);
 	fail |= check_profile(0, 0);   /* back again: the table is rebuilt, not left on the last profile */
 	fail |= check_profile(4, 4);
 	fail |= check_profile(1, 1);
 	fail |= check_profile(5, 0);   /* out of range: the SP's */
 	fail |= check_profile(-1, 0);
+	{	/* the Screen row: SP > GBA > None > SP, and back; a saved 2 or 3 steps from its new value */
+		static const int v[7] = { 0, 1, 4, 2, 3, 5, -1 }, up[7] = { 1, 4, 0, 4, 1, 1, 1 }, down[7] = { 4, 0, 1, 0, 4, 4, 4 };
+		int k, n = 0;
+		for (k = 0; k < 7; k++)
+			if (pa_screen_step(v[k], 1) != up[k] || pa_screen_step(v[k], -1) != down[k]) {
+				printf("step from %d: %d / %d, want %d / %d\n", v[k], pa_screen_step(v[k], 1), pa_screen_step(v[k], -1), up[k], down[k]);
+				n++;
+			}
+		printf("screen step: %d of 7 wrong\n", n);
+		fail |= n != 0;
+	}
 	for (r = 0; r < 32; r++)
 		for (g = 0; g < 32; g++)
 			for (b = 0; b < 32; b++) {
