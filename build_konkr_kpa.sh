@@ -1,17 +1,17 @@
 #!/bin/bash
 # Build + sign the Konkr Pocket Advance LK (Pico Advance: GBA games from the microSD card)
-# and build the SD card template (menu pack, cores, boot.cfg).
+# and build the SD card template (boot.cfg, the cores, the shelf's packs).
 #
 #   ./build_konkr_kpa.sh [clean]
 #
 # Output:
 #   out/lk_a_kpa_signed.img    flash to lk_a (2 MB, signed with the MTK test key the board uses);
 #                              the only eMMC partition GammaOS Pico writes
-#   out/sdcard/                the SD card template: gammaos/ (boot.cfg, menu.pack), cores/,
+#   out/sdcard/                the SD card template: gammaos/ (boot.cfg, the shelf's packs), cores/,
 #                              bios/, roms/; copy its contents to the root of the card
 #
-# The cores are git submodules under cores/ (each its own -pico repository), fetched and built by
-# tools/ayaneo/gba/make_sdcard.sh as needed; CORE_REPOS=<dir> uses other checkouts instead.
+# armGBA is a git submodule (cores/armGBA-pico), fetched and built by tools/ayaneo/gba/make_sdcard.sh
+# as needed; CORE_REPOS=<dir> uses another checkout instead.
 # Nothing here touches a device.
 set -e
 
@@ -42,8 +42,7 @@ mkdir -p out
 echo ">> Signing LK with the Konkr cert partitions + stock lk_main_dtb"
 python3 tools/ayaneo/sign_lk.py --device konkr "$BUILT" out/lk_a_kpa_signed.img
 
-# PA_SLOT: this LK is Pico Advance's (PICO_ADVANCE), its menu the cart shelf: its art in the card pack
-PA_SLOT=1 tools/ayaneo/gba/make_sdcard.sh || echo "!! LK built and signed; no card template" >&2
+tools/ayaneo/gba/make_sdcard.sh || echo "!! LK built and signed; no card template" >&2
 
 echo
 echo ">> Done: out/lk_a_kpa_signed.img and out/sdcard/"

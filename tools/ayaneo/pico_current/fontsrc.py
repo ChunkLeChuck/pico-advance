@@ -1,6 +1,5 @@
 """
-Where the menu fonts' glyphs come from, for the Current theme's packs (build_pack.py) and the
-language packs (build_lang.py).
+Where the menu fonts' glyphs come from, for the shelf's packs (build_pack.py).
 
 Inter draws Latin, Greek and Cyrillic. What it lacks comes from the Noto subsets in art/fonts
 (subset_fonts.py makes them from the full Noto fonts, keeping only the characters the menus use):

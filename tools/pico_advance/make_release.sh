@@ -29,7 +29,7 @@ SPFT_ZIP=out/gammaos-pico-kpa-windows-tools.zip
 SPFT_DIR="SP Flash Tool v5.1924"
 
 [ -f out/lk_a_kpa_signed.img ] || { echo "!! no out/lk_a_kpa_signed.img: run ./build_konkr_kpa.sh first" >&2; exit 1; }
-for f in gammaos/menu.pack gammaos/current-960x640.pack gammaos/current-igm-960x640.pack \
+for f in gammaos/current-960x640.pack gammaos/current-igm-960x640.pack \
 	 gammaos/names.pack cores/armgba-pico.blob; do
 	[ -s "out/sdcard/$f" ] || { echo "!! the card template has no $f" >&2; exit 1; }
 done

@@ -1,6 +1,6 @@
 /*
  * Per-ROM box art for the GBA menu. Tiles live on the SD card as compact .ART
- * files (/roms/gba/boxart/<romstem>.ART, see tools/ayaneo/gba/BOXART.md): a 12-byte
+ * files (/roms/gba/boxart/<romstem>.ART): a 12-byte
  * "GART" header + 2-byte-per-pixel RGB565. The menu engine draws RGB565 images as
  * 3 bytes per pixel (565 low, 565 high, a8), so loading expands 2 -> 3 bytes.
  */

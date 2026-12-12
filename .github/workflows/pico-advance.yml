@@ -116,7 +116,7 @@ jobs:
       - name: The card template is whole
         run: |
           # build_konkr_kpa.sh signs the LK even when the card template fails (it only says so).
-          # names.pack is the last file make_sdcard.sh writes for Pico Advance (PA_SLOT=1).
+          # names.pack is the last file make_sdcard.sh writes.
           for f in gammaos/current-960x640.pack gammaos/current-igm-960x640.pack gammaos/names.pack \
                    cores/armgba-pico.blob bios/README.txt licences/slot/COPYING \
                    cores/ra-pico.blob bios/certs/roots.der bios/connsys/WIFI_RAM_CODE_soc1_0_2a_1.bin; do
@@ -124,7 +124,7 @@ jobs:
           done
           # nothing Pico Advance does not read (the 1a_1 Wi-Fi firmware included)
           for f in bios/connsys/WIFI_RAM_CODE_soc1_0_1a_1.bin cores/gpsp-pico.blob gammaos/cheats gammaos/current-960x720.pack \
-                   gammaos/lang-fr-960x640.pack roms/snes; do
+                   gammaos/lang-fr-960x640.pack gammaos/menu.pack roms/snes; do
             [ ! -e "out/sdcard/$f" ] || { echo "!! out/sdcard/$f is on the card"; exit 1; }
           done
           ls -l out/sdcard/gammaos

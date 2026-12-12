@@ -1,98 +1,61 @@
 #!/bin/bash
-# Build the SD card template in out/sdcard: the menu pack, the cores and boot.cfg (build_sdcard.py).
-# Run from the LK tree root by build_konkr_kpa.sh and build_ayaneo_gba_sd.sh.
+# Build Pico Advance's SD card template in out/sdcard: boot.cfg, the cores (build_sdcard.py), the
+# shelf's packs, the trusted roots and the Wi-Fi and Bluetooth firmware. Run from the LK tree root
+# by build_konkr_kpa.sh.
 #
-# The cores are git submodules under cores/, each its own repository (upstream emulator as a
-# submodule + GammaOS Pico patches + glue): armGBA-pico, gpsp-pico, gambatte-pico, snes9x-pico,
-# genesis-plus-gx-pico. A core that is not checked out yet is fetched (with its upstream); a core
-# whose checkout differs from the commit this tree pins is built as it is, with a note. Each core
-# is built with its build.sh whenever its blob is missing, its commit changed since the last build
-# or its tree has local changes, so the template never carries a stale blob. CORE_REPOS=<dir> takes
-# the cores from other checkouts (core development); SNES_ASSETS overrides the menu asset tree.
-# Returns 1 (and builds nothing) when the menu assets are missing.
+# armGBA is a git submodule (cores/armGBA-pico, its upstream emulator as a submodule + the Pico
+# patches and glue). A checkout that is missing is fetched (with its upstream); one that differs
+# from the commit this tree pins is built as it is, with a note. It is built with its build.sh
+# whenever its blob is missing, its commit changed since the last build or its tree has local
+# changes, so the template never carries a stale blob. CORE_REPOS=<dir> takes it from another
+# checkout (core development).
 set -e
 ROOT="$(pwd)"
-SNES_ASSETS="${SNES_ASSETS:-$ROOT/tools/ayaneo/snes/assets}"
-if [ ! -d "$SNES_ASSETS" ]; then
-	echo "!! SNES_ASSETS dir not found: $SNES_ASSETS (no card template)" >&2
-	exit 1
-fi
 mkdir -p out
-
-echo ">> Generating GBA cartridge placeholder"
-python3 tools/ayaneo/gba/gen_gba_cart.py out/gba_cart.png
-
-# Menu themes (tools/ayaneo/snes/themes/<name>/): classic first, its atlas is the asset tree's own,
-# then every other theme folder in name order, each with its own UI atlas. Picked on the Display page.
-THEMES_DIR="$ROOT/tools/ayaneo/snes/themes"
-THEME_ARGS=(--theme "classic=$THEMES_DIR/classic")
-for t in "$THEMES_DIR"/*/; do
-	t="${t%/}"; n="$(basename "$t")"
-	[ "$n" = classic ] || THEME_ARGS+=(--theme "$n=$t")
-done
-
-echo ">> Packing menu assets"
-python3 tools/ayaneo/snes/pack_snes.py "$SNES_ASSETS" out/snes_pack.bin \
-	--rgb565 --gba-cart out/gba_cart.png "${THEME_ARGS[@]}" \
-	--logo-gb      tools/ayaneo/snes/logos/gb.png \
-	--logo-gbc     tools/ayaneo/snes/logos/gbc.png \
-	--logo-gba     tools/ayaneo/snes/logos/gba.png \
-	--logo-snes    tools/ayaneo/snes/logos/snes.png \
-	--logo-genesis tools/ayaneo/snes/logos/genesis.png \
-	--logo-sms     tools/ayaneo/snes/logos/sms.png \
-	--logo-gg      tools/ayaneo/snes/logos/gg.png \
-	--logo-sg      tools/ayaneo/snes/logos/sg.png \
-	--logo-nes     tools/ayaneo/snes/logos/nes.png
 
 echo ">> Building the SD card template (out/sdcard)"
 CORE_ARGS=()
-CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico gambatte-pico:gambatte-pico snes9x-pico:snes9x-pico
-	    armsnes-pico:armSNES-pico genesis-plus-gx-pico:genesis-plus-gx-pico armnes-pico:armNES-pico"
-# Pico Advance's LK (PA_SLOT=1) plays only GBA games, on armGBA only (it loads no gpSP)
-[ "${PA_SLOT:-}" = 1 ] && CORE_SPECS="armgba-pico:armGBA-pico"
-for spec in $CORE_SPECS; do
-	name="${spec%%:*}"; dir="${spec#*:}"
-	if [ -n "$CORE_REPOS" ]; then
-		repo="$CORE_REPOS/$dir"
+name=armgba-pico; dir=armGBA-pico
+if [ -n "$CORE_REPOS" ]; then
+	repo="$CORE_REPOS/$dir"
+else
+	repo="$ROOT/cores/$dir"
+	if [ ! -x "$repo/build.sh" ]; then
+		echo "   fetching cores/$dir"
+		git -C "$ROOT" submodule update --init --recursive -- "cores/$dir" ||
+			{ echo "!! cores/$dir could not be fetched" >&2; }
 	else
-		repo="$ROOT/cores/$dir"
-		if [ ! -x "$repo/build.sh" ]; then
-			echo "   fetching cores/$dir"
-			git -C "$ROOT" submodule update --init --recursive -- "cores/$dir" ||
-				{ echo "!! cores/$dir could not be fetched" >&2; }
+		pinned=$(git -C "$ROOT" ls-tree HEAD "cores/$dir" | awk '{print $3}')
+		have=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
+		[ -n "$pinned" ] && [ "$pinned" != "$have" ] &&
+			echo "   note: cores/$dir is at ${have:0:7}, this tree pins ${pinned:0:7} (git submodule update --recursive to follow)"
+		[ -e "$repo/upstream/.git" ] ||
+			git -C "$repo" submodule update --init --recursive >/dev/null 2>&1 || true
+	fi
+fi
+blob="$repo/out/$name.blob"
+if [ -x "$repo/build.sh" ]; then
+	head=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
+	dirty=$(git -C "$repo" status --porcelain --ignore-submodules=none 2>/dev/null | head -1)
+	stamp="$repo/out/.built-commit"
+	if [ ! -f "$blob" ] || [ -n "$dirty" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$head" ]; then
+		echo "   building $name (${head:0:7}${dirty:+, local changes})"
+		if (cd "$repo" && ./build.sh >/dev/null 2>&1); then
+			[ -z "$dirty" ] && echo "$head" > "$stamp" || rm -f "$stamp"
 		else
-			pinned=$(git -C "$ROOT" ls-tree HEAD "cores/$dir" | awk '{print $3}')
-			have=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
-			[ -n "$pinned" ] && [ "$pinned" != "$have" ] &&
-				echo "   note: cores/$dir is at ${have:0:7}, this tree pins ${pinned:0:7} (git submodule update --recursive to follow)"
-			[ -e "$repo/upstream/.git" ] ||
-				git -C "$repo" submodule update --init --recursive >/dev/null 2>&1 || true
+			echo "!! $name: build.sh failed (run it in $repo to see why)" >&2
+			rm -f "$blob" "$stamp"
 		fi
 	fi
-	blob="$repo/out/$name.blob"
-	if [ -x "$repo/build.sh" ]; then
-		head=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
-		dirty=$(git -C "$repo" status --porcelain --ignore-submodules=none 2>/dev/null | head -1)
-		stamp="$repo/out/.built-commit"
-		if [ ! -f "$blob" ] || [ -n "$dirty" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$head" ]; then
-			echo "   building $name (${head:0:7}${dirty:+, local changes})"
-			if (cd "$repo" && ./build.sh >/dev/null 2>&1); then
-				[ -z "$dirty" ] && echo "$head" > "$stamp" || rm -f "$stamp"
-			else
-				echo "!! $name: build.sh failed (run it in $repo to see why)" >&2
-				rm -f "$blob" "$stamp"
-			fi
-		fi
-	fi
-	if [ -f "$blob" ]; then
-		CORE_ARGS+=(--core "$name=$blob")
-	else
-		echo "!! $name: no $blob (core left off the card template)" >&2
-	fi
-done
+fi
+if [ -f "$blob" ]; then
+	CORE_ARGS+=(--core "$name=$blob")
+else
+	echo "!! $name: no $blob (core left off the card template)" >&2
+fi
 # RetroAchievements (cores/ra-pico): in this tree, not a submodule; built from its sources each time
-# (libretro.h comes from cores/armNES-pico, fetched above; Pico Advance fetches it only for this)
-if [ "${PA_SLOT:-}" = 1 ] && [ -z "$CORE_REPOS" ] && [ ! -d "$ROOT/cores/armNES-pico/upstream/armulators" ]; then
+# (libretro.h comes from cores/armNES-pico, fetched for this file only)
+if [ -z "$CORE_REPOS" ] && [ ! -d "$ROOT/cores/armNES-pico/upstream/armulators" ]; then
 	echo "   fetching cores/armNES-pico (libretro.h for ra-pico)"
 	git -C "$ROOT" submodule update --init --recursive -- cores/armNES-pico ||
 		echo "!! cores/armNES-pico could not be fetched" >&2
@@ -102,14 +65,11 @@ if (cd "$ROOT/cores/ra-pico" && ./build.sh >/dev/null 2>&1); then
 else
 	echo "!! ra-pico: build.sh failed (run it in cores/ra-pico to see why)" >&2
 fi
-PA_ARGS=()
-[ "${PA_SLOT:-}" = 1 ] && PA_ARGS=(--gba-only)
-python3 tools/ayaneo/gba/build_sdcard.py out/snes_pack.bin out/sdcard "${CORE_ARGS[@]}" "${PA_ARGS[@]}"
+python3 tools/ayaneo/gba/build_sdcard.py out/sdcard "${CORE_ARGS[@]}"
 
-# HTTPS's trusted roots for the consoles with Wi-Fi (pico_tls): this PC's root bundle as DER. The LK
-# keeps at most 128 KB of them (WF_ROOTS_AREA_LEN) and trusts none from a file cut short, so a
-# bundle that has grown past that stops the template here instead of shipping a card that trusts
-# nothing.
+# HTTPS's trusted roots (pico_tls): this PC's root bundle as DER. The LK keeps at most 128 KB of
+# them (WF_ROOTS_AREA_LEN) and trusts none from a file cut short, so a bundle that has grown past
+# that stops the template here instead of shipping a card that trusts nothing.
 ROOTS_SRC=${ROOTS_SRC:-/etc/ssl/certs/ca-certificates.crt}
 mkdir -p out/sdcard/bios/certs
 python3 tools/ayaneo/pico_current/make_roots.py "$ROOTS_SRC" out/sdcard/bios/certs/roots.der
@@ -132,51 +92,14 @@ for v in $CONNSYS_SETS; do
 done
 (cd tools/release/connsys && sha256sum -c --quiet SHA256SUMS) || { echo "!! the connsys firmware does not match SHA256SUMS" >&2; exit 1; }
 
-# Pico Advance has no cheats: no packs on its card (to the "fi" after them)
-if [ "${PA_SLOT:-}" != 1 ]; then
-# The cheat packs (gammaos/cheats/<system>.gcd, and their licence under licences/cheats): made from
-# libretro-database at the commit tools/cheats/build_cheats.py pins, fetched once into
-# out/cheats-cache. Without them the card works, with only the cheats players put there themselves.
-echo ">> Building the cheat packs"
-python3 tools/cheats/build_cheats.py out/sdcard out/cheats-cache ||
-	echo "!! the cheat packs could not be made (the card has none)" >&2
-fi   # PA_SLOT != 1
-
-# A theme with a menu of its own (a 'layout' file in its folder) brings its card packs, one per
-# screen it was drawn for: the Current theme's are built from tools/ayaneo/pico_current. 960x640
-# is the Konkr Pocket Advance's screen, 1280x960 the Pocket Air Mini's. Pico Advance's card
-# (PA_SLOT=1) is the KPA's alone.
-SIZES="960x640 1280x960"
-[ "${PA_SLOT:-}" = 1 ] && SIZES=960x640
-if [ -f "$THEMES_DIR/current/layout" ]; then
-	echo ">> Building the Current theme's packs"
-	for size in $SIZES; do
-		# Pico Advance's LK (PA_SLOT=1, from build_konkr_kpa.sh; the KPA's screen): the cart shelf's
-		# art and sounds, slot's (tools/pico_advance/slot). The other 960x640 LKs have no shelf.
-		SLOT_ARGS=()
-		[ "$size" = 960x640 ] && [ "${PA_SLOT:-}" = 1 ] && SLOT_ARGS=(--slot tools/pico_advance/slot)
-		python3 tools/ayaneo/pico_current/build_pack.py "$size" "out/sdcard/gammaos/current-$size.pack" \
-			--igm "out/sdcard/gammaos/current-igm-$size.pack" \
-			"${THEME_ARGS[@]}" "${SLOT_ARGS[@]}" || exit 1
-	done
-	if [ "${PA_SLOT:-}" = 1 ]; then	# slot's art and sounds ship with their licence
-		mkdir -p out/sdcard/licences/slot
-		cp tools/pico_advance/slot/COPYING tools/pico_advance/slot/README.md out/sdcard/licences/slot/ || exit 1
-	fi
-fi
+# The shelf's packs for the KPA's 960x640 screen (tools/ayaneo/pico_current), with the cart shelf's
+# art and sounds from slot (tools/pico_advance/slot) and their licence. No theme list: one look.
+echo ">> Building the shelf's packs"
+python3 tools/ayaneo/pico_current/build_pack.py 960x640 out/sdcard/gammaos/current-960x640.pack \
+	--igm out/sdcard/gammaos/current-igm-960x640.pack --slot tools/pico_advance/slot || exit 1
+mkdir -p out/sdcard/licences/slot
+cp tools/pico_advance/slot/COPYING tools/pico_advance/slot/README.md out/sdcard/licences/slot/ || exit 1
 # Game names in any script: the glyphs past the menu fonts' own, drawn once at a master size that the
 # LK scales to each font that shows names (tools/ayaneo/pico_current/build_names.py)
 echo ">> Building the names glyph pack"
 python3 tools/ayaneo/pico_current/build_names.py out/sdcard/gammaos/names.pack || exit 1
-# The menus' languages: a pack per language and screen, its words and the glyphs the fonts lack
-# (tools/ayaneo/pico_current/i18n). Any theme reads them; English needs none. The Classic themes'
-# letters go only to the Konkr screen: the Pocket Air Mini's LK has no Classic themes (emu/pico.mk).
-# Pico Advance is in English only (pico_i18n.c): no language packs.
-if [ "${PA_SLOT:-}" != 1 ]; then
-echo ">> Building the language packs"
-for size in 960x640 1280x960; do
-	classic=
-	[ "$size" = 1280x960 ] && classic=--no-classic
-	python3 tools/ayaneo/pico_current/build_lang.py "$size" out/sdcard/gammaos $classic || exit 1
-done
-fi

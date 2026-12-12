@@ -5195,7 +5195,7 @@ void ayaneo_gbc_start(void);   /* defined just below; spawns emu_thread */
  */
 #define GAMMAOS_DIR    "/gammaos"
 #define BOOTCFG_NAME   "boot.cfg"
-#define MENU_PACK_PATH "/gammaos/menu.pack"
+#define MENU_PACK_PATH "/gammaos/current-960x640.pack"	/* the shelf's pack: a Pico Advance card */
 enum { BOOTCFG_NONE = 0, BOOTCFG_SD, BOOTCFG_ANDROID };
 
 static int cfg_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
@@ -5281,10 +5281,9 @@ void ayaneo_boot_to_os(void)
  *  - two watchdog resets in a row inside this path: Android (the never-brick guard).
  *  - no card, a card that does not mount, no /gammaos/boot.cfg with a valid boot line, or
  *    boot=android: Android.
- *  - the menu needs /gammaos/menu.pack; missing: Android. The GBA cores are optional: armGBA
- *    (/cores/armgba-pico.blob) plays the intro and is the default for GBA games, gpSP
- *    (/cores/gpsp-pico.blob) plays the BIOS intro and runs them when armGBA is missing and the
- *    card has a BIOS; with neither the menu runs without GBA games.
+ *  - the menu needs /gammaos/current-960x640.pack (the shelf); missing: Android. armGBA
+ *    (/cores/armgba-pico.blob) plays the intro and the games; without it the shelf runs and a
+ *    game does not start.
  * Then the settings, the BIOS (optional: /bios/gba_bios.bin or /gba_bios.bin; without it the
  * intro is armGBA's own splash) and the cart header file are read, and the emulator thread starts.
  */
@@ -5396,9 +5395,8 @@ void ayaneo_gbc_start(void)
 	ayaneo_gba_force_uart();
 	GBA_ATRACE("GBA: ayaneo_gbc_start (GBA build) - spawning emu thread\n");
 #endif
-	/* emu_thread only orchestrates (menu + SD + display); both cores emulate on their
-	 * OWN threads (gpSP on gba_cpu, gambatte on gbc_emu, each with its own large stack),
-	 * so 64 KB is enough here. See emu/gbc/gbc_sd_run.c and documentation/development/core-porting-notes.md. */
+	/* emu_thread only orchestrates (menu + SD + display); the core emulates on its own
+	 * thread (gba_cpu, with its own large stack), so 64 KB is enough here. */
 	thread_t *t = thread_create("ayaneo_gba", &emu_thread, NULL,
 				    DEFAULT_PRIORITY, 65536);
 	if (t)

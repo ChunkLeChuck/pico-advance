@@ -2,11 +2,9 @@
 """
 Build the card pack of the Current menu theme for one screen size.
 
-    build_pack.py <W>x<H> <out.pack> --theme NAME=DIR [--theme NAME=DIR ...]
+    build_pack.py <W>x<H> <out.pack> [--igm <igm.pack>] [--slot <dir>]
 
-The --theme list is the card's theme list in menu order (the same as pack_snes.py gets); the
-pack carries their names so the theme's own Settings can switch to any of them. Needs Pillow and
-NumPy.
+Needs Pillow and NumPy.
 
 The layout is drawn in design units, 720 units tall (pico_current.c works in the same units),
 so everything here is rendered at the exact pixel size the LK draws it at, for this screen.
@@ -187,18 +185,10 @@ def pill(w, h, rad, stroke, scale=4):
     return big.resize((w, h), Image.LANCZOS)
 
 
-def label_of(name, tdir):
-    p = os.path.join(tdir, "label.txt")
-    if os.path.exists(p):
-        return open(p, encoding="utf-8").read().strip()
-    return " ".join(w.capitalize() for w in name.split("-"))
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("size")
     ap.add_argument("out")
-    ap.add_argument("--theme", dest="themes", action="append", default=[])
     ap.add_argument("--igm", help="also write the in-game menu's pack here")
     ap.add_argument("--slot", help="Pico Advance's cart shelf: slot's art and sounds (tools/pico_advance/slot)")
     a = ap.parse_args()
@@ -247,13 +237,6 @@ def main():
     for name, size, weight in FONTS:
         write_font(pack, "f_" + name, os.path.join(fdir, "Inter-%s.ttf" % weight), u(size), weight)
 
-    lines = []
-    for spec in a.themes:
-        name, tdir = spec.split("=", 1)
-        # a third field marks a theme still being finished (a 'beta' file in its folder)
-        beta = "|beta" if os.path.exists(os.path.join(tdir, "beta")) else ""
-        lines.append("%s|%s%s" % (name, label_of(name, tdir), beta))
-    pack.text("themes", "\n".join(lines))
     if a.slot:
         slot_art(pack, a.slot, W, H)
 

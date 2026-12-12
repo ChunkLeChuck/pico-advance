@@ -1,6 +1,6 @@
 /*
  * pico_i18n.h - the menus' languages. The words are English in the code; a language's pack on the
- * card (/gammaos/lang-<code>-<W>x<H>.pack, tools/ayaneo/pico_current/build_lang.py) holds what
+ * card (/gammaos/lang-<code>-<W>x<H>.pack; Pico Advance's card has none: English) holds what
  * each one reads in that language, keyed by a hash of the English, and the glyphs the menu fonts
  * lack for it. The pack is read once into memory of its own and kept for the whole power on, so
  * the in-game menu finds it with a game running.

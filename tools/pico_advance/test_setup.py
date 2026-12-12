@@ -36,7 +36,7 @@ def read(root, rel):
 def release(root, ver):
     put(root, "README.txt", b"Pico Advance: the microSD card, release %s (commit abc1234)\n" % ver.encode())
     put(root, "gammaos/boot.cfg", b"boot=sd\n")
-    put(root, "gammaos/menu.pack", b"menu " + ver.encode() * 1000)
+    put(root, "gammaos/current-960x640.pack", b"shelf " + ver.encode() * 1000)
     put(root, "cores/armgba-pico.blob", b"core " + ver.encode())
     put(root, "bios/README.txt", b"bios readme " + ver.encode())
     put(root, "bios/connsys/WIFI_RAM_CODE_soc1_0_2a_1.bin", b"wifi")
