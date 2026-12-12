@@ -52,13 +52,13 @@ static volatile int s_gbc_vol = AYANEO_AUDIO_VOLUME;	/* audio level, 0-100 */
 static volatile int s_brightness = AYANEO_BL_DEFAULT;	/* LCD level, 0-255 */
 static volatile int s_load_on_boot = 1;		/* resume save state after boot */
 static volatile int s_skip_boot = 0;		/* skip the animation + chime */
-static volatile int s_lcd_filter[3] = { 0, 0, 0 };	/* per core [0]=SNES [1]=GBA [2]=GBC; each 0 off,1 scanlines,2 grid,3 both */
+static volatile int s_lcd_filter[3] = { 0, 2, 0 };	/* per core [0]=SNES [1]=GBA [2]=GBC; each 0 off,1 scanlines,2 grid,3 both; the GBA's Grid on for a new card */
 /* GBA/GBC display aspect (0=Pixel,1=Fit,2=Stretch) live in mt_disp_drv.c; persisted here by packing
  * into the FREE high bits of the b+24 filter word (bits 6-7 GBA, 8-9 GBC) so the 64-byte blob LAYOUT
  * is unchanged and old blobs (those bits 0) read back as Pixel. */
 extern volatile int g_gba_aspect, g_gbc_aspect;
 static volatile int s_color_correct = 0;	/* KONKR: the GBA screen profile, PA_SCREEN_* (emu/gba/pa_cc.h); else colour correction on/off */
-static volatile int s_ghosting = 0;		/* Pico Advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194] */
+static volatile int s_ghosting = 1;		/* Pico Advance: the GBA screen's ghosting (emu/gba/pa_lcd.c), kept in b[194]; on for a new card */
 static volatile int s_dark_filter = 0;		/* 0-5 dark filter level */
 static volatile int s_skip_gba_intro = 0;	/* skip the GBA BIOS boot-logo intro (SD flow) */
 static volatile int s_mute_bios = 0;		/* mute the LK boot chime (boot_audio_lk) */

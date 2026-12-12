@@ -2,18 +2,11 @@ Pico Advance replaces the bootloader of the KONKR Pocket Advance and runs GBA ga
 
 **New in this release**
 
-- **Cart labels made on the console.** Copy games over the USB drive, eject, and the console makes each new game's label itself
-- **New Screen option: None.**
-- **The game menu now folds when looking at the different screen options to give a better picture of what changes**
-- **D-pad: 8-way or 4-way**, separately configurable per game.
-- **Save backups.** At each game's start, a changed battery save is copied to `saves/gba/backup`, and the copy before it to `saves/gba/backup/older`.
-- **Sun for the Boktai games**, from Dark to Full sun, in the game menu.
-- **Play time is now displayed in the cart shelf**
-- **flash.bat writes both bootloader slots.** A console that a KONKR system update left on slot B now starts Pico Advance after the flash, not Android.
-- **Smaller.** armGBA is the only emulator (gpSP is gone), cleaned up a lot of unused code.
-- Fix: starting linked play from a game no longer crashes when the card cannot be read.
+- Grid and Ghosting are now on by default for new installs.
 
-To update from 1.0.0, open the new setup and run only step 3 (Console). Your games, saves and labels won't be harmed.
+For everything new in 1.1, see the [1.1.0 release notes](https://github.com/ChunkLeChuck/pico-advance/releases/tag/v1.1.0).
+
+To update, open the new setup and run only step 3 (Console). Your games, saves and labels won't be harmed.
 
 **Which file to download**
 
