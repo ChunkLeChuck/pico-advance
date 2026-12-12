@@ -1,4 +1,4 @@
-Pico Advance turns the KONKR Pocket Advance into a dedicated Game Boy Advance: your games as carts on a shelf, on in seconds, and the stock Android untouched when the card is out.
+Pico Advance replaces the bootloader of the KONKR Pocket Advance and runs GBA games from the microSD card. Take the card out and the console boots its stock Android as normal.
 
 **New in this release**
 
