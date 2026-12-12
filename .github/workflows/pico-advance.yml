@@ -78,17 +78,22 @@ jobs:
           sudo apt-get install -y unifdef > /dev/null
           b=build-k85v1_64_kpa
           cp $b/config.h out/inv-config.h
-          grep -v '^build-' out/inv-deps.txt | grep -E '\.(c|h)$' > /tmp/files.txt
+          # (the files the LK compiles, but not the libraries kept as their authors ship them)
+          grep -v '^build-' out/inv-deps.txt | grep -E '\.(c|h)$' |
+            grep -vE '^(lib/zlib|lib/libfdt|lib/libufdt|platform/common/avb/libavb)' > /tmp/files.txt
           sed -n 's/^#define \([A-Za-z_][A-Za-z0-9_]*\)\( \(-\?[0-9][0-9a-fA-FxXuUlL]*\)\)\?$/\1 \3/p' $b/config.h |
             awk '{print $2 == "" ? "-D"$1 : "-D"$1"="$2}' | sort -u > out/inv-unifdef-D.txt
-          sed 's/^#define *//' $b/config.h | awk '{print $1}' | sed 's/(.*//' > /tmp/cfg-names.txt
-          cat out/inv-deps.txt | xargs grep -ohE '^\s*#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null |
-            awk '{print $NF}' | sed 's/^define//' > /tmp/defined.txt
-          git ls-files '*.sh' '*.mk' '*.yml' makefile '*.py' | xargs grep -ohE '\-D[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null |
-            sed 's/^-D//' >> /tmp/defined.txt
-          cat /tmp/cfg-names.txt >> /tmp/defined.txt
+          # defined anywhere: a #define in any tracked file or the build's own, a -D in any tracked
+          # file, a name a .mk adds to DEFINES, config.h's
+          { git ls-files -z | xargs -0 grep -ohIE '^\s*#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null
+            grep -rhoE '^\s*#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' $b --include='*.h' 2>/dev/null
+          } | awk '{print $NF}' | sed 's/^define//' > /tmp/defined.txt
+          git ls-files -z | xargs -0 grep -ohIE '\-D[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null | sed 's/^-D//' >> /tmp/defined.txt
+          git ls-files -z '*.mk' makefile | xargs -0 grep -hE '^\s*DEFINES\s*[+:]?=' |
+            sed -E 's/^\s*DEFINES\s*[+:]?=//' | grep -oE '[A-Za-z_][A-Za-z0-9_]*' >> /tmp/defined.txt
+          sed 's/^#define *//' $b/config.h | awk '{print $1}' | sed 's/(.*//' >> /tmp/defined.txt
           sort -u /tmp/defined.txt -o /tmp/defined.txt
-          xargs grep -hE '^\s*#\s*(if|ifdef|ifndef|elif)\b' < /tmp/files.txt | sed -E 's/^\s*#\s*[a-z]+//' |
+          xargs grep -hE '^\s*#\s*(if|ifdef|ifndef|elif)\b' < /tmp/files.txt | sed -E 's/^\s*#\s*[a-z]+//; s#/\*.*##; s#//.*##' |
             grep -oE '[A-Za-z_][A-Za-z0-9_]*' | grep -v '^defined$' | grep -v '^_' | sort -u > /tmp/tested.txt
           comm -23 /tmp/tested.txt /tmp/defined.txt | sed 's/^/-U/' > out/inv-unifdef-U.txt
           wc -l out/inv-unifdef-D.txt out/inv-unifdef-U.txt
