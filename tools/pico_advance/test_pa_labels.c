@@ -106,10 +106,12 @@ static int label(const char *in, const char *out)
 {
 	unsigned int n;
 	unsigned char *b = slurp(in, &n), *rgb;
-	int w, h;
+	int w, h, r;
 	FILE *f;
 	if (!b) return 2;
-	if (pl_webp(b, n, s_arena, sizeof s_arena, &rgb, &w, &h)) { printf("decode failed\n"); return 1; }
+	r = pl_webp(b, n, s_arena, sizeof s_arena, &rgb, &w, &h);
+	free(b);	/* the pixels are in the arena, not in the scan */
+	if (r) { printf("decode failed\n"); return 1; }
 	if (pl_label(rgb, w, h, 3, s_art, s_work, sizeof s_work)) { printf("label failed\n"); return 1; }
 	f = fopen(out, "wb");
 	if (!f) return 2;
@@ -160,8 +162,8 @@ static int fuzz(int iters, uint32_t seed, int nf, char **files)
 		}
 	}
 	/* the list readers on broken copies of the fixtures */
-	lists_init(&l);
 	t = (char *)malloc(sizeof k_index + sizeof k_serials);
+	if (!t) return 2;
 	for (k = 0; k < iters; k++) {
 		unsigned int n;
 		lists_init(&l);
@@ -171,6 +173,8 @@ static int fuzz(int iters, uint32_t seed, int nf, char **files)
 		pl_lists_serials(&l, t, n);
 		for (i = 0; i < 4; i++) { char p[64]; pl_lookup(&l, rnd() % 16, (const unsigned char *)"AXVE", p, sizeof p); }
 	}
+	free(t);
+	for (k = 0; k < nf; k++) free(src[k]);
 	printf("   %d broken scans: %d still decoded, %d labels failed\n", iters, ok, bad);
 	return bad ? 1 : 0;
 }
