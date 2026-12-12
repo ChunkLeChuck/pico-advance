@@ -69,11 +69,44 @@ jobs:
           arm-none-eabi-nm -S --size-sort $b/lk > out/inv-nm.txt
           wc -l out/inv-*.txt
 
+      - name: Sweep unifdef patch (temporary, branch sweep)
+        run: |
+          # the #if branches this LK never builds, as a patch (the tree is put back after):
+          # -D every macro config.h gives a number or nothing; -U every macro an #if tests that
+          # nothing defines (no #define in any file the build read, generated ones included, no
+          # -D in any script); anything else is left as it is
+          sudo apt-get install -y unifdef > /dev/null
+          b=build-k85v1_64_kpa
+          cp $b/config.h out/inv-config.h
+          grep -v '^build-' out/inv-deps.txt | grep -E '\.(c|h)$' > /tmp/files.txt
+          sed -n 's/^#define \([A-Za-z_][A-Za-z0-9_]*\)\( \(-\?[0-9][0-9a-fA-FxXuUlL]*\)\)\?$/\1 \3/p' $b/config.h |
+            awk '{print $2 == "" ? "-D"$1 : "-D"$1"="$2}' | sort -u > out/inv-unifdef-D.txt
+          sed 's/^#define *//' $b/config.h | awk '{print $1}' | sed 's/(.*//' > /tmp/cfg-names.txt
+          cat out/inv-deps.txt | xargs grep -ohE '^\s*#\s*define\s+[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null |
+            awk '{print $NF}' | sed 's/^define//' > /tmp/defined.txt
+          git ls-files '*.sh' '*.mk' '*.yml' makefile '*.py' | xargs grep -ohE '\-D[A-Za-z_][A-Za-z0-9_]*' 2>/dev/null |
+            sed 's/^-D//' >> /tmp/defined.txt
+          cat /tmp/cfg-names.txt >> /tmp/defined.txt
+          sort -u /tmp/defined.txt -o /tmp/defined.txt
+          xargs grep -hE '^\s*#\s*(if|ifdef|ifndef|elif)\b' < /tmp/files.txt | sed -E 's/^\s*#\s*[a-z]+//' |
+            grep -oE '[A-Za-z_][A-Za-z0-9_]*' | grep -v '^defined$' | grep -v '^_' | sort -u > /tmp/tested.txt
+          comm -23 /tmp/tested.txt /tmp/defined.txt | sed 's/^/-U/' > out/inv-unifdef-U.txt
+          wc -l out/inv-unifdef-D.txt out/inv-unifdef-U.txt
+          while read -r f; do
+            unifdef -m -x 2 $(cat out/inv-unifdef-D.txt out/inv-unifdef-U.txt) "$f" || echo "!! unifdef $f"
+          done < /tmp/files.txt
+          git diff > out/inv-unifdef.patch
+          git diff --stat | tail -1
+          git checkout -- .
+
       - name: Upload the sweep inventory
         uses: actions/upload-artifact@v4
         with:
           name: sweep-inventory
-          path: out/inv-*.txt
+          path: |
+            out/inv-*.txt
+            out/inv-config.h
+            out/inv-unifdef.patch
 
       - name: The card template is whole
         run: |
