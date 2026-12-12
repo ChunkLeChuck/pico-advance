@@ -70,6 +70,11 @@ unsigned int pico_input_pad(void);
 unsigned int pico_input_gba_keys(void);
 /* the same in gambatte's (A 1, B 2, Select 4, Start 8, Right 0x10, Left 0x20, Up 0x40, Down 0x80) */
 unsigned int pico_input_gb_keys(void);
+/* the D-pad four ways only (a game's own choice, the in-game menu's D-pad row): of two directions
+ * held, the one held first plays, and when it is let go the other; two pressed at once, the
+ * sideways one. Off at every game's start and end */
+void pico_input_four_way(int on);
+int  pico_input_four_way_on(void);
 
 /* once a frame on the game's thread (menu_open: the in-game menu is up): the hotkeys pressed now run */
 void pico_input_frame(int menu_open);

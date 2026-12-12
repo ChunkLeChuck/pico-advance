@@ -271,6 +271,8 @@ static struct {
 	unsigned int note_until;	/* a hotkey's status line is awaited until then */
 	int note_job;			/* (its hotkey) */
 	int mapped;			/* the map holds something (the defaults before any game) */
+	int four;			/* the D-pad four ways (pico_input_four_way) */
+	unsigned int dir4;		/* (its direction playing now, a PJ_ bit, or 0) */
 } S = { .job = k_gba, .nj = (int)(sizeof k_gba / sizeof k_gba[0]), .special = -1 };
 
 static const char *sys_tok(int system)
@@ -497,6 +499,7 @@ void pico_input_game_end(void)
 	S.igm = 0;
 	S.special = -1;
 	S.note_until = 0;
+	S.four = 0; S.dir4 = 0;
 	Lst.on = 0;
 	/* the menus and the next game's start keep the buttons as they always were */
 	S.job = k_gba; S.nj = (int)(sizeof k_gba / sizeof k_gba[0]);
@@ -554,8 +557,17 @@ unsigned int pico_input_pad(void)
 			if (beat) out |= 1u << S.job[i].out;
 		}
 	}
+	if (S.four) {	/* of the directions held, the one held first; two pressed at once: the sideways one */
+		const unsigned int h = 1u << PJ_LEFT | 1u << PJ_RIGHT;
+		unsigned int d = out & (h | 1u << PJ_UP | 1u << PJ_DOWN), n = d & h ? d & h : d;
+		if (!(d & S.dir4)) S.dir4 = n & (0u - n);	/* (its lowest bit: one direction) */
+		out = (out & ~d) | S.dir4;
+	}
 	return out;
 }
+
+void pico_input_four_way(int on) { S.four = on ? 1 : 0; S.dir4 = 0; }
+int pico_input_four_way_on(void) { return S.four; }
 
 unsigned int pico_input_gba_keys(void)
 {

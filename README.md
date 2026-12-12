@@ -127,8 +127,9 @@ The cart labels then come from `make_labels.py` (see [cart labels](documentation
 
 Hold SELECT + START at power on to start Android instead.
 
-**The game menu** has the screen, grid, ghosting and brightness, save and load state, reset and
-exit.
+**The game menu** has the screen, grid and ghosting (on these the menu folds down to one row at the
+bottom, so the whole game shows as it changes), the D-pad (8-way or 4-way, kept for each game),
+save and load state, reset and exit. The console's own brightness buttons set the brightness.
 
 **Settings** (Menu on the shelf):
 

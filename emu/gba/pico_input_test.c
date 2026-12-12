@@ -8,7 +8,8 @@
  * remapped button and two jobs on one button, turbo's beat, a hotkey's buttons kept from the game,
  * the buttons that closed the menu held back, the Controls page listening for a button and for a
  * hotkey's three, Left / Right stepping past the menu key, the system's map and a game's own
- * written and read back, a game put back to the system's map, and hotkeys running the core's items.
+ * written and read back, a game put back to the system's map, hotkeys running the core's items,
+ * and the D-pad four ways (the direction held first plays).
  */
 #include "pico_input.h"
 #include "pico_igm.h"
@@ -324,6 +325,35 @@ int main(int argc, char **argv)
 		s_lines = B(PB_L2);
 		CHECK(pico_input_hot_down(PH_RW) && !pico_input_hot_down(PH_RW_HOLD), "map 2: the player's toggle changed");
 	}
+	/* four ways: the direction held first plays, then the one still held; two at once, the sideways one */
+	s_lines = 0;
+	pico_input_game(&vol, GBA_CONSOLE_GBA, "Puzzle.gba", &s_igm, -1);
+	CHECK(!pico_input_four_way_on(), "four ways at a game's start");
+	s_lines = B(PB_UP) | B(PB_LEFT);
+	CHECK(pico_input_pad() == (J(PJ_UP) | J(PJ_LEFT)), "eight ways: %04x", pico_input_pad());
+	s_lines = 0; pico_input_pad();
+	pico_input_four_way(1);
+	s_lines = B(PB_UP);
+	CHECK(pico_input_pad() == J(PJ_UP), "up %04x", pico_input_pad());
+	s_lines = B(PB_UP) | B(PB_LEFT);
+	CHECK(pico_input_pad() == J(PJ_UP) && pico_input_gba_keys() == 0x040u, "up first, then left: %04x", pico_input_pad());
+	s_lines = B(PB_LEFT);
+	CHECK(pico_input_pad() == J(PJ_LEFT), "up let go: %04x", pico_input_pad());
+	s_lines = B(PB_LEFT) | B(PB_DOWN) | B(PB_A);
+	CHECK(pico_input_pad() == (J(PJ_LEFT) | J(PJ_A)), "left first, then down, A: %04x", pico_input_pad());
+	s_lines = 0;
+	CHECK(pico_input_pad() == 0, "all let go: %04x", pico_input_pad());
+	s_lines = B(PB_DOWN) | B(PB_RIGHT);
+	CHECK(pico_input_pad() == J(PJ_RIGHT), "down and right at once: %04x", pico_input_pad());
+	s_lines = B(PB_DOWN) | B(PB_RIGHT) | B(PB_UP);
+	CHECK(pico_input_pad() == J(PJ_RIGHT), "right held, up and down too: %04x", pico_input_pad());
+	pico_input_four_way(0);
+	CHECK(pico_input_pad() == (J(PJ_DOWN) | J(PJ_RIGHT) | J(PJ_UP)), "back to eight ways: %04x", pico_input_pad());
+	pico_input_four_way(1);
+	s_lines = 0;
+	pico_input_game(&vol, GBA_CONSOLE_GBA, "Puzzle.gba", &s_igm, -1);
+	CHECK(!pico_input_four_way_on(), "four ways kept into the next game");
+
 	pico_input_game_end();
 	CHECK(!pico_input_page(), "page with no game");
 	{

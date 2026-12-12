@@ -2059,6 +2059,7 @@ enum {
 	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORE, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
 #if defined(PICO_ADVANCE)
 	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
+	MI_DPAD,	/* the D-pad eight or four ways, the game's own (pico_input_four_way) */
 #endif
 	MI_COUNT
 };
@@ -2084,6 +2085,7 @@ static const char *menu_value(int item, char *buf)
 #if defined(PICO_ADVANCE)   /* Grid: the GBA screen's own (emu/gba/pa_lcd.c) */
 	case MI_FILTER:   p = mi_puts(p, ayaneo_get_lcd_filter_core(1) ? "On" : "Off"); break;
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); p = mi_puts(p, ayaneo_get_ghosting() ? "On" : "Off"); } break;
+	case MI_DPAD:     p = mi_puts(p, pico_input_four_way_on() ? "4-way" : "8-way"); break;
 #else
 	case MI_FILTER:   p = mi_puts(p, filter_name(ayaneo_get_lcd_filter_core(1))); break;
 #endif
@@ -2197,6 +2199,7 @@ static const char *menu_label(int item)
 #if defined(PICO_ADVANCE)
 	case MI_FILTER:    return "Grid";
 	case MI_GHOST:     return "Ghosting";
+	case MI_DPAD:      return "D-pad";
 #else
 	case MI_FILTER:    return "LCD Filter";
 #endif
@@ -2248,6 +2251,7 @@ static char s_menu_status[48];
 
 #if defined(PICO_ADVANCE)
 static void gba_screen_keep(void);	/* the game's own screen choice to the card (with gba_ra_core_ready) */
+static void gba_dpad_keep(int four);	/* the game's own D-pad choice, in force and to the card (the same) */
 #endif
 static int menu_change(int item, int dir, int act, unsigned char *state, char *status)
 {
@@ -2261,6 +2265,7 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 	case MI_GHOST:    { extern int ayaneo_get_ghosting(void); extern void ayaneo_set_ghosting(int v);
 			    if (dir || act) { ayaneo_set_ghosting(!ayaneo_get_ghosting()); preempt_apply_cpu(ayaneo_get_preempt_frames()); }
 			    else changed = 0; } break;
+	case MI_DPAD:     if (dir || act) gba_dpad_keep(!pico_input_four_way_on()); else changed = 0; break;
 #else
 	case MI_FILTER:   if (dir) { ayaneo_set_lcd_filter_core(1, (ayaneo_get_lcd_filter_core(1) + dir + 6) % 6); preempt_apply_cpu(ayaneo_get_preempt_frames()); } else changed = 0; break;
 #endif
@@ -2449,9 +2454,10 @@ static const char *gba_sd_current_name(void);
 static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
 #if defined(PICO_ADVANCE)
-	/* one page; Resume is the menu's own first row (pico_current.c) */
-	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_FILTER, IGM_TOP, IGM_VALUE }, { MI_GHOST, IGM_TOP, IGM_VALUE },
-	{ MI_BRIGHT, IGM_TOP, IGM_VALUE },
+	/* one page; Resume is the menu's own first row (pico_current.c). The picture rows (1): the label
+	 * folds away on them. No Brightness: the console's own buttons set it */
+	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE, 1 }, { MI_FILTER, IGM_TOP, IGM_VALUE, 1 }, { MI_GHOST, IGM_TOP, IGM_VALUE, 1 },
+	{ MI_DPAD, IGM_TOP, IGM_VALUE },
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
 #else
@@ -3694,6 +3700,19 @@ static void gba_screen_load(void)
 	else
 		ayaneo_set_color_correct(s_scr_last);
 }
+/* The D-pad, eight ways or four: each game its own (/saves/gba/<game>.dp4, '1' four ways); a game
+ * never switched has eight. Read after pico_input_game, which starts every game at eight. */
+static void gba_dpad_keep(int four)
+{
+	pico_input_four_way(four);
+	if (s_sel_rom >= 0)
+		gba_sd_write_named_bg(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "dp4", four ? "1" : "0", 1);
+}
+static void gba_dpad_load(void)
+{
+	unsigned char b[1];
+	pico_input_four_way(gba_sd_read_named(&s_sd_vol, "/saves/gba", s_roms[s_sel_rom].name, "dp4", b, 1) == 1 && b[0] == '1');
+}
 #endif
 static void gba_ra_core_ready(unsigned int romsz)
 {
@@ -3715,6 +3734,9 @@ static void gba_ra_core_ready(unsigned int romsz)
 #endif
 	/* the buttons: the game's map, the menu's save, load and restart for the hotkeys */
 	pico_input_game(&s_sd_vol, GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, &s_gba_igm, -1);
+#if defined(PICO_ADVANCE)
+	gba_dpad_load();
+#endif
 	pico_input_netplay(s_gba_np);
 	/* the Netplay page: a session started from the game, or Leave for one this launch began */
 	lui_game_begin(GBA_CONSOLE_GBA, s_roms[s_sel_rom].name, s_roms[s_sel_rom].uname, s_roms[s_sel_rom].size,

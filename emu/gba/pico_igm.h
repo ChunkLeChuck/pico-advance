@@ -23,7 +23,9 @@ enum { IGM_VALUE, IGM_ACTION, IGM_INFO, IGM_LINK };
 enum { IGM_K_UP = 1, IGM_K_DOWN = 2, IGM_K_LEFT = 4, IGM_K_RIGHT = 8, IGM_K_A = 16, IGM_K_B = 32,
        IGM_K_L = 64, IGM_K_R = 128 };
 
-struct igm_row { short item; unsigned char page, kind; };
+/* pic: a picture setting (Pico Advance: on it the label folds to that row at the bottom edge, the
+ * game not darkened, so the change shows) */
+struct igm_row { short item; unsigned char page, kind, pic; };
 
 struct igm_core {
 	const struct igm_row *rows;
