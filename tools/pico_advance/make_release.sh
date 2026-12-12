@@ -42,14 +42,19 @@ mkdir -p "$F/pico-advance" "$F/stock" "$S"
 
 echo ">> flash package"
 # each folder: its LK, the preloader (read by SP Flash Tool to connect, never written) and a scatter
-# that ticks lk_a alone
+# that ticks lk_a and lk_b, both bootloader slots: the console starts the one marked active, and a
+# KONKR update can have left that on B
 cp out/lk_a_kpa_signed.img "$F/pico-advance/lk_pico_advance.img"
 cp "$STOCK/lk.img" "$F/stock/lk_stock.img"
 for which in pico-advance stock; do
 	img=lk_pico_advance.img
 	[ $which = stock ] && img=lk_stock.img
 	cp "$STOCK/$PRELOADER" "$F/$which/"
-	python3 tools/release/lk_scatter.py "$STOCK/$SCATTER" "$F/$which/$SCATTER" $img lk_a
+	python3 tools/release/lk_scatter.py "$STOCK/$SCATTER" "$F/$which/$SCATTER" $img lk_a lk_b
+	# both ticked with this LK, nothing else
+	t=$(grep -c 'is_download: true' "$F/$which/$SCATTER")
+	l=$(grep -c "file_name: $img" "$F/$which/$SCATTER")
+	[ "$t" = "$l" ] && [ "$l" -ge 2 ] || { echo "!! $which scatter: $t ticked, $l with $img" >&2; exit 1; }
 done
 sed "s/@VERSION@/$VER/; s/@COMMIT@/$COMMIT/" tools/pico_advance/README_flash.txt > "$F/README.txt"
 sed "s/@VERSION@/$VER/; s/\r\$//; s/\$/\r/" tools/pico_advance/flash.bat > "$F/flash.bat"   # cmd needs CRLF

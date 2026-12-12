@@ -1,6 +1,6 @@
 @echo off
-rem Pico Advance @VERSION@: write the bootloader (lk_a) with SP Flash Tool v5 in console mode.
-rem The scatter files tick lk_a alone, so nothing else on the console is written.
+rem Pico Advance @VERSION@: write the bootloader (lk_a and lk_b) with SP Flash Tool v5 in console mode.
+rem The scatter files tick the two bootloader slots alone, so nothing else on the console is written.
 rem make_release.sh gives this file its version and CRLF line ends. "flash.bat 1" or "flash.bat 2"
 rem skips the question (Pico Advance Setup runs it so).
 setlocal EnableExtensions DisableDelayedExpansion
@@ -65,7 +65,7 @@ for %%F in ("%FT%") do set "FTDIR=%%~dpF"
 if not exist "%FTDIR%MTK_AllInOne_DA.bin" goto nodaagent
 echo.
 echo SP Flash Tool: "%FT%"
-echo Writes:        %WHICH%\lk_a
+echo Writes:        %WHICH% to lk_a and lk_b
 echo.
 echo 1. %BEFORE%
 echo 2. Connect it to this PC by USB within 2 minutes. Keep it connected until this window says Done.

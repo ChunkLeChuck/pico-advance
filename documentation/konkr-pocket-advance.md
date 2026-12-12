@@ -17,9 +17,10 @@ Output in `out/`:
 | `lk_a_kpa_signed.img` | `lk_a` | the LK (2 MB), signed with the Konkr cert partitions + stock `lk_main_dtb` |
 | `sdcard/` | the microSD card | the card template: `gammaos/` (boot.cfg, menu.pack), `cores/`, `bios/`, `roms/` |
 
-`lk_a` is the only partition GammaOS Pico writes. `logo`, `boot_a/b`, `vendor_boot`, `dtbo`, `misc`,
-`vendor`, `system` stay stock, so Android boots as before whenever the LK does not start GammaOS Pico.
-`lk_b` is left stock as a fallback.
+The LK, in both bootloader slots `lk_a` and `lk_b`, is the only thing Pico Advance writes: the
+console starts the slot marked active, and a KONKR system update can leave that on B (the stock
+package itself writes `lk_a` alone). `logo`, `boot_a/b`, `vendor_boot`, `dtbo`, `misc`, `vendor`,
+`system` stay stock, so Android boots as before whenever the LK does not start Pico Advance.
 
 The cores are the git submodules under `cores/` (`armGBA-pico`, `gpsp-pico`, `gambatte-pico`,
 `snes9x-pico`, `genesis-plus-gx-pico`), each with the emulator's upstream as its own submodule plus
@@ -30,11 +31,11 @@ other checkouts while working on a core. The core builds need `arm-none-eabi-gcc
 
 ## Flashing
 
-`lk_a` only. A first flash on a locked stock unit goes through SP Flash Tool: the GammaOS Pico package
-(`gammaos/` with a V2.1.0 text scatter that ticks `lk_a` only, Download Only, SP Flash Tool v5)
-or the stock BW03 package's own `.xml` scatter in SP Flash Tool V6 with only `lk_a` ticked (v5.1924
-rejects the BW03 V2.2.0 scatter with S_DL_SCAT_VERSION_SUPPORTED 5079). Keep the stock `lk.img`
-next to it: a bad `lk_a` is recovered the same way by pointing `lk_a` at the stock image.
+`lk_a` and `lk_b`. A first flash on a locked stock unit goes through SP Flash Tool: the release's
+flash package (`flash.bat`, a V2.1.0 text scatter made by `tools/release/lk_scatter.py` that ticks
+the two LK slots only, Download Only, SP Flash Tool v5; v5.1924 rejects the BW03 V2.2.0 scatter
+with S_DL_SCAT_VERSION_SUPPORTED 5079). Its `stock` folder recovers a bad LK the same way, the
+stock `lk.img` to both slots.
 
 Once our LK runs, fastboot works from the bootloader and alongside the running menu (USB VID
 0x0E8D PID 0x201C). The serial is unique per unit (`oem serialinfo` shows its source):
