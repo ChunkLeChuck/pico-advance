@@ -21,10 +21,6 @@ uint32_t pico_utf8_next(const char **ps);
  * combining mark (U+0300..U+036F: it is dropped); any other code point as it is */
 uint32_t pico_fold_cp(uint32_t cp);
 
-/* an ASCII rendition of a UTF-8 name for menus without the glyphs: the folded letters, every
- * other character outside ASCII as one '_'; out always ends in a 0. Returns the length. */
-int pico_fold_ascii(const char *utf8, char *out, int cap);
-
 /* the order of two UTF-8 names: by their folded code points, ASCII letters in either case alike;
  * any character outside ASCII that does not fold comes after all of ASCII, by code point.
  * Negative, 0 or positive. */

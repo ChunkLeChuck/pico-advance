@@ -144,8 +144,6 @@ static unsigned s_ga_phase;                /* 16.16 position within the current 
 static int s_ga_inc = (int)(GBC_DST_HZ * GA_FRAC);	/* output rate, 1/256 units */
 static int s_ga_inc_base = (int)(GBC_DST_HZ * GA_FRAC);	/* calibrated base; trim floats a hair */
 
-int ayaneo_gba_audio_drc_rate(void) { return s_ga_inc / GA_FRAC; }
-
 /*
  * Calibrate the resampler to the measured panel refresh. The emulator is
  * vsync-locked, so it produces audio at panel_fps * 1097.25 samples/s; we pick a
@@ -266,51 +264,9 @@ void ayaneo_gba_audio_submit(const short *interleaved, unsigned frames)
 	arch_clean_cache_range((addr_t)s_gbc_ring, sizeof(s_gbc_ring));
 }
 
-/*
- * Audio-mastered frame pacing for the GBA. The AFE DMA drains the ring at exactly
- * 48 kHz (a hardware clock), so instead of pacing video off the 13 MHz counter
- * (which lets the emulated rate drift against the audio clock -> ~1 s microstutter
- * as the ring is over/underfed, and a ~30 s wrap-around distortion when the write
- * cursor laps the read cursor), we busy-wait until the audio buffered ahead of the
- * DMA read pointer has drained to a target lead. That locks emulation to the real
- * 48 kHz clock: each frame produces ~804 output samples and we wait for exactly
- * that many to be consumed (~59.73 fps) with bounded, non-drifting latency. If the
- * emulator falls behind (a cache-flush hitch) the buffer is already below the lead
- * so we return at once to catch up; a 13 MHz safety cap avoids stalling if the DMA
- * ever wedges.
- */
-extern unsigned gpt4_get_current_tick(void);
 #define GBA_AUDIO_LEAD		3072u		/* frames buffered ahead (~64 ms) */
-#define GBA_FRAME_TICKS		217663u		/* 13e6 * 280896 / 16777216 */
 
 volatile unsigned int g_dbg_apace_us, g_dbg_apace_fill;   /* oem diag: time waited in the audio pacer, ring fill at entry */
-void ayaneo_gba_audio_pace(void)
-{
-	unsigned base = (unsigned)(addr_t)s_gbc_ring;
-	unsigned start;
-
-	if (!s_gbc_audio_on || s_gbc_paused)
-		return;
-	start = gpt4_get_current_tick();
-	{ unsigned cur = PICO_AUD_DMA_CUR(), rd = (cur >= base) ? (cur - base) / 4u : 0u; g_dbg_apace_fill = (s_gbc_widx - rd) & (GBC_RING_FRAMES - 1); }
-	for (;;) {
-		unsigned cur = PICO_AUD_DMA_CUR();
-		unsigned rd  = (cur >= base) ? (cur - base) / 4u : 0u;
-		unsigned fill = (s_gbc_widx - rd) & (GBC_RING_FRAMES - 1);
-
-		if (fill <= GBA_AUDIO_LEAD)
-			break;
-		if (fill - GBA_AUDIO_LEAD > 4u * 48u && (int)(gpt4_get_current_tick() - start) < (int)GBA_FRAME_TICKS) {
-			extern void ayaneo_idle_until(unsigned target_tick);   /* the excess drains at 48 frames per ms */
-			ayaneo_idle_until(gpt4_get_current_tick() + (fill - GBA_AUDIO_LEAD) * 13000u / 48u);
-			continue;
-		}
-		/* safety: never block more than ~3 frame periods if the DMA stalls */
-		if ((int)(gpt4_get_current_tick() - start) > (int)(3u * GBA_FRAME_TICKS))
-			break;
-	}
-	g_dbg_apace_us = (gpt4_get_current_tick() - start) / 13u;
-}
 
 /* ---- direct 48 kHz stereo submit for the carousel-menu mixer ----
  * The menu's snes_audio mixer already produces 48 kHz interleaved stereo s16

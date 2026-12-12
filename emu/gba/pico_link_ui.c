@@ -1298,17 +1298,6 @@ unsigned int lui_game_sig(void)
  * then the host found first, l Leave), carried out by the next tick on the game's thread; and the
  * page as it stands (n: its note) */
 static volatile char s_gm_dbg;
-void lui_game_debug(const char *arg, char *out, int cap)
-{
-	static const char *const st[] = { "off", "hosting", "finding", "joining", "starting", "playing" };
-	if (arg && (*arg == 'h' || *arg == 'j' || *arg == 'l')) s_gm_dbg = *arg;
-	if (arg && *arg == 'n') {	/* the page's note, alone (a reply line holds 64) */
-		snprintf(out, (unsigned)cap, "%.60s", G.note);
-		return;
-	}
-	snprintf(out, (unsigned)cap, "gnp: sys %d %s peers %d sel %d model %d", G.system,
-		 st[G.state >= 0 && G.state <= GS_PLAYING ? G.state : 0], s_npeer, G.sel, s_other_model);
-}
 static void gm_debug_step(void)
 {
 	char c = s_gm_dbg;

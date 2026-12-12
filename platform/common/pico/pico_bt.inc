@@ -1531,7 +1531,6 @@ int pico_link_lead(void)
 	s_link_lead_req = 0;
 	return s_link_state == LINK_OPEN || s_link_swap ? 0 : -1;
 }
-int pico_bt_service_state(void) { return s_svc_state; }
 
 /* wait for a link (1), go and find a waiting console (2), or close the link (0) */
 void pico_link_offer(int offer, int system)

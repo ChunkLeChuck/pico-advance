@@ -46,14 +46,8 @@ void pico_net_dhcp(const char *host_name);
 /* 1 once we have an address; conf (may be 0) gets it */
 int pico_net_up(struct pico_net_conf *conf);
 
-/* ICMP echo to ip with sequence number seq: 0 sent (or waiting on the address's ARP answer).
- * pico_net_ping_answer gives the round trip in ms of the answer to seq, or -1 none yet. */
-int pico_net_ping(uint32_t ip, uint16_t seq);
-int pico_net_ping_answer(uint16_t seq);
-
 /* UDP: a handler for datagrams to our port (one handler per port, 8 ports at most; 0 removes) */
 typedef void (*pico_udp_fn)(uint32_t from_ip, uint16_t from_port, const uint8_t *data, unsigned int len);
-int pico_net_udp_listen(uint16_t port, pico_udp_fn fn);
 int pico_net_udp_send(uint32_t ip, uint16_t to_port, uint16_t from_port, const void *data, unsigned int len);
 
 /* DNS: starts looking name up (A record); pico_net_dns_result gives 1 and the address once
@@ -92,9 +86,5 @@ struct pico_net_stats {
 	uint32_t tcp_in, tcp_held, tcp_old, tcp_no_room;	/* TCP data segments: all, past a gap, repeats, no room */
 	uint32_t dhcp_offers, dhcp_acks;			/* DHCP answers to us */
 };
-void pico_net_get_stats(struct pico_net_stats *s);
-
-/* "192.168.0.10" into buf (16 bytes) */
-void pico_net_ip_text(uint32_t ip, char *buf);
 
 #endif

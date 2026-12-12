@@ -454,42 +454,6 @@ void dcm_set_state(unsigned int type, int state)
 }
 
 
-void dcm_disable(unsigned int type)
-{
-	int i;
-	DCM *dcm;
-	unsigned int init_dcm_type_pre = init_dcm_type;
-
-	dcm_warn("[%s]type:0x%X\n", __func__, type);
-
-	mutex_lock(&dcm_lock);
-
-	for (i = 0, dcm = &dcm_array[0]; type && (i < NR_DCM_TYPE); i++, dcm++) {
-		if (type & dcm->typeid) {
-			type &= ~(dcm->typeid);
-
-			dcm->current_state = DCM_OFF;
-			if (dcm->disable_refcnt++ == 0)
-				init_dcm_type &= ~(dcm->typeid);
-			dcm->func(dcm->current_state);
-
-			dcm_info("[%s 0x%X] current state:%d (%d)\n",
-				 dcm->name, dcm->typeid, dcm->current_state,
-				 dcm->disable_refcnt);
-
-		}
-	}
-
-	if (init_dcm_type_pre != init_dcm_type) {
-		dcm_warn("[%s]type:0x%X, init_dcm_type=0x%X->0x%X\n",
-			 __func__, type, init_dcm_type_pre, init_dcm_type);
-		dcm_smc_msg_send(init_dcm_type);
-	}
-
-	mutex_unlock(&dcm_lock);
-
-}
-
 void dcm_dump_regs(void)
 {
 	dcm_info("\n******** dcm dump register *********\n");

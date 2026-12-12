@@ -109,7 +109,6 @@ void thread_sleep(time_t delay);
 
 unsigned int thread_snapshot(char *out, unsigned int cap);
 int thread_code_words(const char *name, unsigned int *out, int n, unsigned int *wq);
-void dump_target_threads_stack(void);
 
 /* scheduler routines */
 void thread_yield(void); /* give up the cpu voluntarily */

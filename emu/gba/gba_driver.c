@@ -93,8 +93,6 @@ extern void ayaneo_gba_show_intro_frame(const unsigned short *pix);	/* 6x fill-h
 extern void ayaneo_gbc_blank(void);		/* clear both game fbs to black */
 /* Punch-hole launch transition: composite the live game frame inside a growing
  * circle over the frozen menu snapshot the selector captured (gba_snes_menu.c). */
-extern void ayaneo_gba_punch_frame(const unsigned short *pix, const unsigned int *snap,
-				   int cx, int cy, int radius);
 extern int  gba_punch_ready;			/* set by the SNES selector on launch */
 extern int  ayaneo_punch_steps(void);		/* its frames (mt_disp_drv.c) */
 #define GBA_PUNCH_SNAP_PA  0x54000000u		/* menu snapshot (matches gba_snes_menu.c) */
@@ -114,7 +112,6 @@ extern void ayaneo_gbc_audio_pause(int on);
 extern void ayaneo_gbc_audio_shutdown(void);
 void ayaneo_power_off_now(void);
 extern void ayaneo_menu_audio_silence(void);	/* zero the shared AFE ring (stop looping) */
-extern void ayaneo_gba_audio_pace(void);	/* audio-clock frame pacing */
 extern int  ayaneo_present_skip_framedone;	/* mt_disp_drv.c: 1 = non-blocking present */
 extern void ayaneo_settings_load(void);
 extern void ayaneo_settings_save(void);
@@ -122,9 +119,7 @@ extern int  ayaneo_brightness_step(int dir);
 extern int  ayaneo_brightness_pct(void);
 extern void ayaneo_gbc_osd_show(int kind, int pct);
 extern int  ayaneo_get_load_on_boot(void);
-extern void ayaneo_set_load_on_boot(int v);
 extern int  ayaneo_get_skip_boot(void);
-extern void ayaneo_set_skip_boot(int v);
 extern int  ayaneo_get_skip_gba_intro(void);
 extern int  ayaneo_get_intro_black(void);
 extern void ayaneo_set_intro_black(int v);
@@ -135,7 +130,7 @@ extern int  ayaneo_get_color_correct(void);
 extern int  ayaneo_get_strobe(void);
 extern void ayaneo_set_strobe(int v);
 extern const char *ayaneo_strobe_name(int b);
-extern int  ayaneo_get_overdrive(void); extern void ayaneo_set_overdrive_level(int k);   /* software motion-trail overdrive (shared) */
+extern void ayaneo_set_overdrive_level(int k);   /* software motion-trail overdrive (shared) */
 extern void ayaneo_set_color_correct(int v);
 extern int  ayaneo_get_preempt_frames(void);
 extern void ayaneo_set_preempt_frames(int v);
@@ -2645,16 +2640,6 @@ volatile unsigned int g_dbg_bt_coreload, g_dbg_bt_coreinit, g_dbg_bt_start, g_db
 /* The mounted SD volume, for the menu's per-ROM boxart loader; 0 if not in SD mode
  * (the plain-list/never-brick fallback then just shows placeholders). */
 fat_vol *gba_sd_menu_vol(void) { return s_sd_mode ? &s_sd_vol : 0; }
-/* First enumerated Genesis-family ROM (type >= GENESIS), for the headless bench (oem gen-bench).
- * Returns an opaque pointer (menu_fastboot.c has no sd_fat.h); NULL if none / not in SD mode. */
-const void *gba_sd_first_genesis_rom(void)
-{
-	int i;
-	if (!s_sd_mode) return 0;
-	for (i = 0; i < s_nrom; i++)
-		if (s_roms[i].type >= GBA_CONSOLE_GENESIS && s_roms[i].type <= GBA_CONSOLE_SG) return &s_roms[i];
-	return 0;
-}
 /* oem romdirs: listed game i as "<type> <folder>/<name>", 0 past the end */
 int gba_sd_rom_line(int i, char *buf, int cap)
 {

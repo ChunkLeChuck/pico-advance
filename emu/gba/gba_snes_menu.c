@@ -1030,7 +1030,6 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 		g_punch_game_full = 0x55900000u;   /* and in the default buffers */
 		{ extern int g_punch_cached; g_punch_cached = 0; }
 		extern int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_reverse);
-		extern unsigned int ayaneo_get_menu_theme(void);
 		if (gba_menu_theme() == snes_hash("current")) {
 			int r = pico_current_run(roms, nrom, start_sel, do_reverse);
 			if (r != -2) return r;

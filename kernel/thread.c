@@ -681,28 +681,6 @@ unsigned int thread_snapshot(char *out, unsigned int cap)
 	return at;
 }
 
-/**
- * @brief  Dump debugging info about target threads
- */
-void dump_target_threads_stack(void)
-{
-	thread_t *t;
-	unsigned long dump_len, dump_ahead = 64;
-
-	enter_critical_section();
-	list_for_every_entry(&thread_list, t, thread_t, thread_list_node) {
-
-		if (t->stack_size > 0)
-			dump_len = (unsigned long)(t->stack + t->stack_size - t->arch.sp) + dump_ahead;
-		else
-			dump_len = 384;
-
-		dprintf(CRITICAL, "top of stack at 0x%08x: thread name:%s\n", (unsigned int)t->arch.sp, t->name);
-		hexdump((void*)((char*)t->arch.sp - dump_ahead), dump_len);
-	}
-	exit_critical_section();
-}
-
 /** @} */
 
 

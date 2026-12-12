@@ -205,7 +205,6 @@ int ayaneo_resume_take(char *out, int cap)
 }
 /* the menu theme: the FNV-1a hash of its name in the menu pack, 0 = the pack's first theme */
 static unsigned int s_menu_theme;
-unsigned int ayaneo_get_menu_theme(void)       { return s_menu_theme; }
 void ayaneo_set_menu_theme(unsigned int hash)  { s_menu_theme = hash; }
 /* the colour of a theme that offers colours (the Current theme), 0 = its own */
 static unsigned char s_menu_colour;
@@ -418,13 +417,10 @@ int ayaneo_brightness_pct(void) { return s_brightness * 100 / AYANEO_BL_MAX; }
 
 /* ---- boot behaviour + video settings (all persisted) ---- */
 int ayaneo_get_load_on_boot(void)   { return s_load_on_boot; }
-void ayaneo_set_load_on_boot(int v) { s_load_on_boot = v ? 1 : 0; }
 int ayaneo_get_skip_boot(void)      { return s_skip_boot; }
-void ayaneo_set_skip_boot(int v)    { s_skip_boot = v ? 1 : 0; }
 int ayaneo_get_skip_gba_intro(void)   { return s_skip_gba_intro; }
 void ayaneo_set_skip_gba_intro(int v) { s_skip_gba_intro = v ? 1 : 0; }
 int ayaneo_get_lcd_filter(void)     { return s_lcd_filter[0]; }           /* legacy alias -> SNES */
-void ayaneo_set_lcd_filter(int v)   { s_lcd_filter[0] = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_lcd_filter_core(int c)      { if (c < 0 || c > 2) c = 0; return s_lcd_filter[c]; }
 void ayaneo_set_lcd_filter_core(int c, int v) { if (c < 0 || c > 2) c = 0; s_lcd_filter[c] = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_color_correct(void)  { return s_color_correct; }
@@ -435,7 +431,6 @@ void ayaneo_set_color_correct(int v){ s_color_correct = v ? 1 : 0; }
 #endif
 int ayaneo_get_ghosting(void)       { return s_ghosting; }
 void ayaneo_set_ghosting(int v)     { s_ghosting = v ? 1 : 0; }
-int ayaneo_get_dark_filter(void)    { return s_dark_filter; }
 void ayaneo_set_dark_filter(int v)  { s_dark_filter = (v < 0) ? 0 : (v > 5 ? 5 : v); }
 int ayaneo_get_mute_bios(void)      { return s_mute_bios; }
 void ayaneo_set_mute_bios(int v)    { s_mute_bios = v ? 1 : 0; }
@@ -447,28 +442,12 @@ void ayaneo_set_show_fps(int v)     { extern volatile int g_show_fps; s_show_fps
 void ayaneo_set_mute_menu(int v)    { s_mute_menu = v ? 1 : 0; }
 int ayaneo_get_preempt_frames(void)   { return s_preempt_frames; }
 void ayaneo_set_preempt_frames(int v) { s_preempt_frames = (v < 0) ? 0 : (v > 3 ? 3 : v); }
-unsigned ayaneo_get_snes_opts(void)   { return s_snes_opts; }
-void ayaneo_set_snes_opts(unsigned v) { s_snes_opts = v; }
-int  ayaneo_get_snes_slot(void)       { return s_snes_slot; }
 void ayaneo_set_snes_slot(int v)      { s_snes_slot = (v < 0) ? 0 : (v > 9 ? 9 : v); }
-int  ayaneo_get_snes_turbo(void)      { return s_snes_turbo; }
 void ayaneo_set_snes_turbo(int v)     { s_snes_turbo = v & 3; }
-int  ayaneo_get_gen_aspect(void)      { return s_gen_aspect; }
 void ayaneo_set_gen_aspect(int v)     { s_gen_aspect = (v < 0) ? 0 : (v > 5 ? 0 : v); }   /* 0 Pixel 1 Core 2 Stretch 3 4:3 4 Square 5 16:9 */
-int  ayaneo_get_gen_filter(void)      { return s_gen_filter; }
 void ayaneo_set_gen_filter(int v)     { s_gen_filter = (v < 0) ? 0 : (v > 5 ? 5 : v); }
-int  ayaneo_get_gen_region(void)      { return s_gen_region; }
 void ayaneo_set_gen_region(int v)     { s_gen_region = (v < 0) ? 0 : (v > 3 ? 3 : v); }
-int  ayaneo_get_gen_slot(void)        { return s_gen_slot; }
 void ayaneo_set_gen_slot(int v)       { s_gen_slot = (v < 0) ? 0 : (v > 2 ? 2 : v); }
-int  ayaneo_get_nes_aspect(void)      { return s_nes_aspect; }
-void ayaneo_set_nes_aspect(int v)     { s_nes_aspect = (v < 0 || v > 5) ? 0 : v; }   /* as ayaneo_set_gen_aspect */
-int  ayaneo_get_nes_filter(void)      { return s_nes_filter; }
-void ayaneo_set_nes_filter(int v)     { s_nes_filter = (v < 0) ? 0 : (v > 5 ? 5 : v); }
-int  ayaneo_get_nes_region(void)      { return s_nes_region; }
-void ayaneo_set_nes_region(int v)     { s_nes_region = (v < 0) ? 0 : (v > 3 ? 3 : v); }
-int  ayaneo_get_nes_slot(void)        { return s_nes_slot; }
-void ayaneo_set_nes_slot(int v)       { s_nes_slot = (v < 0) ? 0 : (v > 2 ? 2 : v); }
 int  ayaneo_get_strobe(void)          { return s_strobe; }
 
 /* CPU clock policy. Cores: 0 GBA, 1 GBC, 2 SNES, 3 Genesis. Every core has its own ladder of
@@ -558,7 +537,6 @@ void ayaneo_set_strobe(int v)
 #define OD_DEF_CAPUP 3
 #define OD_DEF_GAM   22
 #endif
-int  ayaneo_get_overdrive(void)       { return s_overdrive; }
 void ayaneo_set_overdrive_level(int on)
 {
 	s_overdrive = on ? 1 : 0;

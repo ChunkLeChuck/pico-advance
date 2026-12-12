@@ -89,11 +89,6 @@ void fill_animation_battery_old(unsigned int capacity, void *fill_addr, void * d
 void fill_animation_battery_new(unsigned int capacity, void *fill_addr, void * dec_logo_addr, void * logo_addr, LCM_SCREEN_T phical_screen);
 
 
-/* public interface function     */
-void fill_animation_battery_by_ver(unsigned int capacity, void *fill_addr, void * dec_logo_addr, void * logo_addr,
-                        LCM_SCREEN_T phical_screen, int version);
-
-
 
 #ifdef __cplusplus
 }

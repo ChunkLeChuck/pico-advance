@@ -79,19 +79,6 @@ uint32_t pico_fold_cp(uint32_t cp)
 	return b && b != '*' ? (uint32_t)(unsigned char)b : cp;
 }
 
-int pico_fold_ascii(const char *utf8, char *out, int cap)
-{
-	int o = 0;
-	if (cap < 1) return 0;
-	while (*utf8 && o < cap - 1) {
-		uint32_t c = pico_fold_cp(pico_utf8_next(&utf8));
-		if (c == 0) continue;
-		out[o++] = c < 0x80 ? (char)c : '_';
-	}
-	out[o] = 0;
-	return o;
-}
-
 /* the next folded code point to compare (marks skipped, ASCII letters small), 0 at the end */
 static uint32_t cmp_next(const char **ps)
 {

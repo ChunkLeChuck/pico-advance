@@ -158,11 +158,6 @@ u32 lk_addr_mb = 0;
 u32 scratch_addr_mb = 0;
 #endif
 
-/* do not use this variable any more, it exists only to make
- * all platforms built successfully.
- */
-struct bootimg_hdr *g_boot_hdr = NULL;
-
 u8 g_oemkey[OEM_PUBK_SZ] = {OEM_PUBK};
 
 /* battery driver related */

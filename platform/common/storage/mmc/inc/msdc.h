@@ -371,7 +371,6 @@ extern int msdc_tune_rw_hs400(struct mmc_host *host, uchar *dst, ulong src, ulon
 extern int msdc_cmd(struct mmc_host *host, struct mmc_command *cmd);
 extern void msdc_set_blknum(struct mmc_host *host, u32 blknum);
 extern void msdc_config_bus(struct mmc_host *host, u32 width);
-extern void msdc_dump_register(struct mmc_host *host);
 extern void msdc_emmc_hard_reset(struct mmc_host *host);
 #if defined(MMC_MSDC_DRV_CTP) || defined(MMC_MSDC_DRV_LK)
 extern void msdc_hard_reset(struct mmc_host *host);

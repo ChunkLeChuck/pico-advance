@@ -176,11 +176,6 @@ int ayaneo_gauge_sample(void)
 }
 
 int ayaneo_gauge_pct(void)        { return s_pct_shown < 0 ? 50 : s_pct_shown; }
-int ayaneo_gauge_current_ma(void) { return s_cur_ma; }
-int ayaneo_gauge_vbat_mv(void)    { return s_vbat_mv; }
-int ayaneo_gauge_ready(void)      { return s_samples > 0; }
-/* let a caller that already knows the charger state (the KPOC screen) force the clamp direction */
-void ayaneo_gauge_reset(void)     { s_pct_shown = -1; s_samples = 0; s_cur_n = 0; }
 /* the charger reports the pack full: pin the count there */
 void ayaneo_gauge_set_full(void)  { s_soc_cc_x1000 = 100000; s_soc_filt_x10 = 1000; if (s_pct_shown >= 0) s_pct_shown = 100; }
 

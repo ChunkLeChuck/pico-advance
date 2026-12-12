@@ -25,9 +25,6 @@ typedef struct {
 	int locale;                 /* active locale index into str[] (default usa_en) */
 } snes_pack;
 
-/* Bind the accessor to a decompressed blob. Returns 0 ok, <0 on bad magic/version. */
-int snes_pack_open(snes_pack *p, const void *blob, unsigned len);
-
 static inline const char *snes_str(const snes_pack *p, uint32_t off)
 {
 	return off ? (const char *)(p->strpool + off) : "";
@@ -48,9 +45,6 @@ static inline const char *snes_oss_line(const snes_pack *p, uint32_t i)
 
 /* Resolve a resource id hash to its ResEntry (open-addressed probe). NULL if absent. */
 const snes_res_entry *snes_res_find(const snes_pack *p, uint32_t hash);
-/* Convenience typed lookups (return NULL / -1 on miss). */
-const snes_font_entry *snes_res_font(const snes_pack *p, uint32_t hash);
-const snes_snd_entry  *snes_res_snd(const snes_pack *p, uint32_t hash);
 
 /* A text from the pack's tables as it is shown: snes_text_hook, when set, takes the table's text
  * (the English, for a language the pack has no table of) and gives what to show (its translation,

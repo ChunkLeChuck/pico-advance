@@ -53,27 +53,9 @@ static void mt_gic_icc_primask_write(uint32_t reg)
 	__asm__ volatile("MCR p15, 0, %0, c4, c6, 0" :: "r" (reg));
 }
 
-static uint32_t mt_gic_icc_primask_read(void)
-{
-	uint32_t reg;
-
-	__asm__ volatile("MRC p15, 0, %0, c4, c6, 0" : "=r" (reg));
-
-	return reg;
-}
-
 static void mt_gic_icc_igrpen1_write(uint32_t reg)
 {
 	__asm__ volatile("MCR p15, 0, %0, c12, c12, 7" :: "r" (reg));
-}
-
-static uint32_t mt_gic_icc_igrpen1_read(void)
-{
-	uint32_t reg;
-
-	__asm__ volatile("MRC p15, 0, %0, c12, c12, 7" : "=r" (reg));
-
-	return reg;
 }
 
 static uint32_t mt_gic_icc_iar1_read(void)
@@ -108,15 +90,6 @@ static void mt_gic_icc_sre_write(uint32_t reg)
 {
 	__asm__ volatile("MCR p15, 0, %0, c12, c12, 5" :: "r" (reg));
 	dsb();
-}
-
-static uint32_t mt_gic_icc_sre_read(void)
-{
-	uint32_t reg;
-
-	__asm__ volatile("MRC p15, 0, %0, c12, c12, 5" : "=r" (reg));
-
-	return reg;
 }
 
 static void mt_gic_icc_eoir1_write(uint32_t reg)
@@ -409,66 +382,4 @@ void mt_irq_ack(unsigned int irq)
 {
 	mt_gic_icc_eoir1_write(irq);
 	dsb();
-}
-
-void mt_irq_register_dump(void)
-{
-	int i;
-	uint32_t reg, reg2;
-
-	dprintf(CRITICAL, "%s(): do irq register dump\n", __func__);
-
-	reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_CTRL);
-	dprintf(CRITICAL, "GICD_CTLR: 0x%08x\n", reg);
-
-	for (i = 0; i < MT_NR_SPI; i++) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_ROUTE + i * 8);
-		reg2 = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_ROUTE + i * 8 + 4);
-		dprintf(CRITICAL, "GICD_IROUTER[%d]: 0x%08x, 0x%08x\n", i, reg, reg2);
-	}
-
-	for (i = 0; i < NR_IRQ_LINE; i += 32) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_IGRPMODR + i / 8);
-		dprintf(CRITICAL, "GICD_IGRPMODR[%d]: 0x%08x\n", i >> 5, reg);
-	}
-
-	for (i = 0; i < NR_IRQ_LINE; i += 4) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_PRI + i * 4 / 4);
-		dprintf(CRITICAL, "GICD_IPRIORITYR[%d]: 0x%08x\n", i >> 2, reg);
-	}
-
-	for (i = 32; i < (MT_NR_SPI + 32); i += 16) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_CONFIG + i * 4 / 16);
-		dprintf(CRITICAL, "DIST_ICFGR[%d]: 0x%08x\n", (i >> 4) - 2, reg);
-	}
-
-	for (i = 0; i < IRQ_REGS; i++) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_ENABLE_SET + i * 4);
-		dprintf(CRITICAL, "GICD_ISENABLER[%d]: 0x%08x\n", i, reg);
-	}
-
-	for (i = 0; i < IRQ_REGS; i++) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_PENDING_SET + i * 4);
-		dprintf(CRITICAL, "GICD_ISPENDR[%d]: 0x%08x\n", i, reg);
-	}
-
-	for (i = 0; i < IRQ_REGS; i++) {
-		reg = DRV_Reg32(GIC_DIST_BASE + GIC_DIST_ACTIVE_SET + i * 4);
-		dprintf(CRITICAL, "GICD_ISACTIVER[%d]: 0x%08x\n", i, reg);
-	}
-
-	reg = mt_gic_icc_sre_read();
-	dprintf(CRITICAL, "ICC_SRE: 0x%08x\n", reg);
-
-	reg = mt_gic_icc_primask_read();
-	dprintf(CRITICAL, "ICC_PMR: 0x%08x\n", reg);
-
-	reg = mt_gic_icc_igrpen1_read();
-	dprintf(CRITICAL, "ICC_IGRPEN1: 0x%08x\n", reg);
-
-	reg = mt_gic_icc_iar1_read();
-	dprintf(CRITICAL, "ICC_IAR1: 0x%08x\n", reg);
-
-	reg = mt_mpidr_read();
-	dprintf(CRITICAL, "MPIDR: 0x%08x\n", reg);
 }

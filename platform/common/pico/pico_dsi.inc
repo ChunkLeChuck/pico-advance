@@ -187,25 +187,6 @@ unsigned int ayaneo_dsi_core_refresh_milli(void)
 	return ayaneo_dsi_refresh_milli() / d;
 }
 
-/* AYANEO: pick the vfp that lands the panel refresh on a target fps (milli-Hz) and apply it live.
- * vtotal = round(AYANEO_DSI_LINE_CONST / fps_milli); vfp = vtotal - 976 (non-vfp lines sum to 976 on
- * this st7703_hd720 timing). Rounding is (const + fps/2) / fps. The [4,256] clamp and the single
- * register write live in ayaneo_dsi_set_vfp(), which this calls, so the poke is never duplicated.
- * Real-time safe: in continuous VDO mode DSI_VFP_NL is re-read at the next frame boundary, no DSI
- * reset. Do NOT wait_for_vsync here (double-wait = 30fps). Returns the pre-clamp vfp so callers can
- * log it. Guards fps_milli==0. */
-unsigned int ayaneo_dsi_set_fps_milli(unsigned int fps_milli)
-{
-	unsigned int line_const = dsi_line_const();
-	unsigned int vtotal, vfp;
-	if (fps_milli == 0u) return 0u;
-	vtotal = (line_const + fps_milli / 2u) / fps_milli;   /* rounded */
-	if (vtotal < AYANEO_DSI_FIXED_LINES + 4u) vtotal = AYANEO_DSI_FIXED_LINES + 4u;   /* keep vfp subtraction non-negative */
-	vfp = vtotal - AYANEO_DSI_FIXED_LINES;
-	ayaneo_dsi_set_vfp(vfp);   /* single write + [4,max] clamp */
-	return vfp;
-}
-
 /* Pure form of the above for the cores: the vfp that puts the panel on fps_milli (no register
  * write, no clamp beyond the porch floor). Keeps the board timing in one place instead of each
  * core carrying its own copy of the line constant and the fixed line count. */

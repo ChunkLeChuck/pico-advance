@@ -44,22 +44,6 @@ typedef struct{
 /* Battery Meter Solution */
 #define CONFIG_ADC_SOLUTION 	1
 
-/* Battery Voltage and Percentage Mapping Table */
-VBAT_TO_PERCENT Batt_VoltToPercent_Table[] = {
-	/*BattVolt,BattPercent*/
-	{3400,0},
-	{3686,10},
-	{3740,20},
-	{3771,30},
-	{3789,40},
-	{3820,50},
-	{3873,60},
-	{3943,70},
-	{4013,80},
-	{4100,90},
-	{4189,100},
-};
-
 /* Precise Tunning */
 //#define BATTERY_AVERAGE_SIZE 	600
 #define BATTERY_AVERAGE_SIZE 	60

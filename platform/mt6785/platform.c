@@ -323,24 +323,6 @@ unsigned int platform_get_bootarg_size(void)
 	return bootarg_size;
 }
 
-/*******************************************************
- * Routine: memory_size
- * Description: return DRAM size to LCM driver
- ******************************************************/
-u32 ddr_enable_4gb(void)
-{
-	u32 status;
-#define INFRA_MISC      (INFRACFG_AO_BASE + 0x0F00)
-#define INFRA_4GB_EN    (1 << 13)
-#define PERI_MISC       (PERICFG_BASE + 0x0208)
-#define PERI_4GB_EN     (1 << 15)
-
-	status = ((DRV_Reg32(INFRA_MISC) & INFRA_4GB_EN) && (DRV_Reg32(PERI_MISC) & PERI_4GB_EN)) ? 1 : 0;
-	dprintf(CRITICAL, "%s() status=%u\n", __func__, status);
-
-	return status;
-}
-
 u64 physical_memory_size(void)
 {
 	int i;

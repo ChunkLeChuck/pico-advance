@@ -65,19 +65,6 @@ static uint16_t sum_end(uint32_t sum)
 
 static uint32_t now(void) { return s_link.now_ms ? s_link.now_ms() : 0; }
 
-void pico_net_ip_text(uint32_t ip, char *buf)
-{
-	int i, n = 0;
-	for (i = 3; i >= 0; i--) {
-		unsigned int b = (ip >> (8 * i)) & 0xFF;
-		if (b >= 100) buf[n++] = (char)('0' + b / 100);
-		if (b >= 10) buf[n++] = (char)('0' + b / 10 % 10);
-		buf[n++] = (char)('0' + b % 10);
-		if (i) buf[n++] = '.';
-	}
-	buf[n] = 0;
-}
-
 /* ---- Ethernet ---- */
 
 static const uint8_t s_everyone[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
@@ -201,27 +188,6 @@ static int ip_send(uint32_t dst, uint32_t proto, unsigned int len)
 
 static struct { uint16_t seq; uint32_t sent; int rtt; } s_ping[PING_SLOTS];
 
-int pico_net_ping(uint32_t ip, uint16_t seq)
-{
-	unsigned int i, n = 8 + 32;
-	s_body[0] = 8; s_body[1] = 0;
-	put16(s_body + 2, 0);
-	put16(s_body + 4, PING_ID);
-	put16(s_body + 6, seq);
-	for (i = 8; i < n; i++)
-		s_body[i] = (uint8_t)('a' + (i - 8) % 23);
-	put16(s_body + 2, sum_end(sum_add(0, s_body, n)));
-	s_ping[seq % PING_SLOTS].seq = seq;
-	s_ping[seq % PING_SLOTS].sent = now();
-	s_ping[seq % PING_SLOTS].rtt = -1;
-	return ip_send(ip, PROTO_ICMP, n);
-}
-
-int pico_net_ping_answer(uint16_t seq)
-{
-	return s_ping[seq % PING_SLOTS].seq == seq ? s_ping[seq % PING_SLOTS].rtt : -1;
-}
-
 static void icmp_input(uint32_t from, const uint8_t *p, unsigned int len)
 {
 	if (len < 8 || sum_end(sum_add(0, p, len)) != 0)
@@ -242,17 +208,6 @@ static void icmp_input(uint32_t from, const uint8_t *p, unsigned int len)
 /* ---- UDP ---- */
 
 static struct { uint16_t port; pico_udp_fn fn; } s_udp[UDP_SLOTS];
-
-int pico_net_udp_listen(uint16_t port, pico_udp_fn fn)
-{
-	unsigned int i;
-	for (i = 0; i < UDP_SLOTS; i++)
-		if (s_udp[i].port == port) { s_udp[i].fn = fn; if (!fn) s_udp[i].port = 0; return 0; }
-	if (!fn) return 0;
-	for (i = 0; i < UDP_SLOTS; i++)
-		if (!s_udp[i].port) { s_udp[i].port = port; s_udp[i].fn = fn; return 0; }
-	return -1;
-}
 
 static uint16_t udp_sum(uint32_t src, uint32_t dst, const uint8_t *u, unsigned int len)
 {
@@ -1194,9 +1149,4 @@ void pico_net_flush(void)
 			s_tcp[i].ack_owed = 0;
 			tcp_seg(&s_tcp[i], s_tcp[i].snd_nxt, F_ACK, 0, 0);
 		}
-}
-
-void pico_net_get_stats(struct pico_net_stats *s)
-{
-	*s = s_st;
 }
