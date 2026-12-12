@@ -1,12 +1,19 @@
 Pico Advance turns the KONKR Pocket Advance into a dedicated Game Boy Advance: your games as carts on a shelf, on in seconds, and the stock Android untouched when the card is out.
 
-**Highlights**
+**New in this release**
 
-- A shelf of real carts, each with its real label; the cart drops into the slot to play.
-- **USB drive.** Connect the console to a computer while it is on the shelf, and the computer sees the SD card as a USB drive. Copy games, eject, and they are on the shelf. The card stays in the console. A charger never opens the drive.
-- **Auto sleep.** The screen goes off after 2 minutes without a button, with the game paused. After 10 minutes on battery the game is saved and the console switches off.
-- **Battery care.** Charging stops at 90 %, for a battery that lasts longer.
-- Low input lag (one frame of run-ahead), rewind, fast forward, save states, Bluetooth headphones, rumble, and RetroAchievements that also work offline.
+- **Cart labels made on the console.** Copy games over the USB drive, eject, and the console makes each new game's label itself
+- **New Screen option: None.**
+- **The game menu now folds when looking at the different screen options to give a better picture of what changes**
+- **D-pad: 8-way or 4-way**, separately configurable per game.
+- **Save backups.** At each game's start, a changed battery save is copied to `saves/gba/backup`, and the copy before it to `saves/gba/backup/older`.
+- **Sun for the Boktai games**, from Dark to Full sun, in the game menu.
+- **Play time is now displayed in the cart shelf**
+- **flash.bat writes both bootloader slots.** A console that a KONKR system update left on slot B now starts Pico Advance after the flash, not Android.
+- **Smaller.** armGBA is the only emulator (gpSP is gone), cleaned up a lot of unused code.
+- Fix: starting linked play from a game no longer crashes when the card cannot be read.
+
+To update from 1.0.0, run the setup again. Your games, saves and labels won't be harmed
 
 **Which file to download**
 
