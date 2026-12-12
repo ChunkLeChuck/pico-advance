@@ -53,6 +53,28 @@ jobs:
           PICO_REC: ${{ inputs.rec && 'yes' || 'no' }}
         run: ./build_konkr_kpa.sh
 
+      - name: Sweep inventory (temporary, branch sweep)
+        run: |
+          # every file the LK build read (the compiler's .d files), every object, and every symbol
+          # an object defines that the linked LK does not have (dropped by --gc-sections)
+          b=build-k85v1_64_kpa
+          find $b -name '*.d' -exec cat {} + | tr ' \\' '\n\n' | grep -v ':$' | grep -v '^$' |
+            grep -v '^/' | sed 's|^\./||' | sort -u > out/inv-deps.txt
+          find $b -name '*.o' | sort > out/inv-objs.txt
+          arm-none-eabi-nm --defined-only $b/lk | awk '{print $3}' | sort -u > /tmp/kept.txt
+          while read -r o; do
+            arm-none-eabi-nm --defined-only "$o" | awk -v f="$o" '$2 ~ /^[TtDdBbRr]$/ {print f" "$3}'
+          done < out/inv-objs.txt | sort -u > /tmp/defs.txt
+          awk 'NR==FNR{k[$1];next} !($2 in k)' /tmp/kept.txt /tmp/defs.txt > out/inv-dropped.txt
+          arm-none-eabi-nm -S --size-sort $b/lk > out/inv-nm.txt
+          wc -l out/inv-*.txt
+
+      - name: Upload the sweep inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweep-inventory
+          path: out/inv-*.txt
+
       - name: The card template is whole
         run: |
           # build_konkr_kpa.sh signs the LK even when the card template fails (it only says so).
