@@ -30,7 +30,7 @@ SPFT_DIR="SP Flash Tool v5.1924"
 
 [ -f out/lk_a_kpa_signed.img ] || { echo "!! no out/lk_a_kpa_signed.img: run ./build_konkr_kpa.sh first" >&2; exit 1; }
 for f in gammaos/menu.pack gammaos/current-960x640.pack gammaos/current-igm-960x640.pack \
-	 gammaos/names.pack cores/armgba-pico.blob cores/gpsp-pico.blob; do
+	 gammaos/names.pack cores/armgba-pico.blob; do
 	[ -s "out/sdcard/$f" ] || { echo "!! the card template has no $f" >&2; exit 1; }
 done
 (cd "$STOCK" && sha256sum -c --quiet SHA256SUMS) || { echo "!! $STOCK does not match its SHA256SUMS" >&2; exit 1; }
@@ -69,7 +69,7 @@ rm -rf "$T"
 
 echo ">> card package"
 cp -r out/sdcard/. "$S/"
-for core in armGBA-pico gpsp-pico; do
+for core in armGBA-pico; do
 	d="$S/licences/cores/$core"
 	mkdir -p "$d"
 	cp cores/$core/LICENSE "$d/LICENSE"

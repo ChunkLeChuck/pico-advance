@@ -121,6 +121,8 @@ On a normal power on the panel comes up on the stock timing and the SD gate deci
     BIOS splash when there is no valid BIOS. GBA games default to armGBA (the in-game menu can pick
     gpSP when the card has a BIOS).
   - no armGBA, gpSP and a BIOS: the BIOS intro on gpSP, GBA games on gpSP.
+  - Pico Advance has armGBA only (no gpSP on its card, none loaded): without armGBA there is no
+    intro, and a game start says the emulator is missing from the card.
   - no usable GBA core: no intro, the menu runs without GBA games.
   The volume wheel works during the intro (no OSD); hold B to cut the intro short. The intro
   plays on black by default: each frame's white is turned to black and its dark ink to light

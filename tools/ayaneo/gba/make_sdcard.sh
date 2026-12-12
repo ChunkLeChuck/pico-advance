@@ -48,8 +48,8 @@ echo ">> Building the SD card template (out/sdcard)"
 CORE_ARGS=()
 CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico gambatte-pico:gambatte-pico snes9x-pico:snes9x-pico
 	    armsnes-pico:armSNES-pico genesis-plus-gx-pico:genesis-plus-gx-pico armnes-pico:armNES-pico"
-# Pico Advance's LK (PA_SLOT=1) plays only GBA games: only the two GBA cores
-[ "${PA_SLOT:-}" = 1 ] && CORE_SPECS="armgba-pico:armGBA-pico gpsp-pico:gpsp-pico"
+# Pico Advance's LK (PA_SLOT=1) plays only GBA games, on armGBA only (it loads no gpSP)
+[ "${PA_SLOT:-}" = 1 ] && CORE_SPECS="armgba-pico:armGBA-pico"
 for spec in $CORE_SPECS; do
 	name="${spec%%:*}"; dir="${spec#*:}"
 	if [ -n "$CORE_REPOS" ]; then

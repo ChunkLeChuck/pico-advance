@@ -185,7 +185,7 @@ open, and opens when you go back to the shelf.
 
 - [GammaOS Pico](https://github.com/TheGammaSqueeze/GammaOSPico) by TheGammaSqueeze: the
   bootloader OS Pico Advance is built on.
-- [armGBA](https://github.com/TheGammaSqueeze/armGBA-pico) and gpSP: the emulators.
+- [armGBA](https://github.com/TheGammaSqueeze/armGBA-pico): the emulator.
 - [slot](https://github.com/slot-cfw/slot): the shelf's design and art (by Markus), its cart
   sounds and the label scans.
 - Pokefan531: the GBA SP, GBA, Game Boy Micro and DS Lite colour tables.

@@ -77,7 +77,8 @@ def main():
     bios_readme = BIOS_README
     if a.gba_only:   # no Core row in Pico Advance's in-game menu; one console's firmware set
         bios_readme = BIOS_README.replace(
-            "(when armGBA is not in cores/, or chosen in the in-game menu)", "(when armGBA is not in cores/)").replace(
+            "intro. gpSP (when armGBA is not in cores/, or chosen in the in-game menu) needs this\n"
+            "file. The BIOS", "intro. The BIOS").replace(
             "the consoles' Wi-Fi and Bluetooth chip, the same\n"
             "files their stock Android loads (both consoles' sets: each uses its own)",
             "the console's Wi-Fi and Bluetooth chip, the same\n"

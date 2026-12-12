@@ -5,8 +5,7 @@ card in the console and switch it on. The console needs the Pico Advance bootloa
 flash package).
 
   gammaos/          the menu and its settings (boot.cfg: boot=sd starts Pico Advance)
-  cores/            the Game Boy Advance emulators: armGBA, and gpSP when armGBA is missing; and
-                    ra-pico, RetroAchievements
+  cores/            armGBA, the Game Boy Advance emulator, and ra-pico, RetroAchievements
   bios/connsys/     the Wi-Fi chip's firmware, as the console's Android has it
   bios/certs/       the certificates Wi-Fi's secure connections are checked against
   bios/             put your own Game Boy Advance BIOS here as gba_bios.bin (16384 bytes). Games

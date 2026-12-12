@@ -2902,7 +2902,8 @@ static int s_gpsp_dirty;
  * gpSP stays (or is loaded back). The CPU thread is parked in gba_yield_to_main while this
  * happens, and the launch sets s_cpu_restart_req, so it re-enters the new core's cpu_loop.
  * The menu reuses the arena while it runs, so the core is initialised again at every launch.
- * /gba/armgba-pico.cfg holds the choice ("core") and the core's options (by key). */
+ * /gba/armgba-pico.cfg holds the choice ("core") and the core's options (by key).
+ * Pico Advance has armGBA only (PICO_ADVANCE): no gpSP on its card, none loaded. */
 #define SDCORE_PATH "/cores/armgba-pico.blob"
 #define CORECFG_MAX 24
 static struct { char key[32]; int val; } s_corecfg[CORECFG_MAX];
@@ -2984,6 +2985,9 @@ static const struct gba_core_exports *gba_core_load_pref(int want_armgba, int *g
 	for (i = 0; i < 2 && !ex; i++) {
 		int armgba = (i == 0) ? want_armgba : !want_armgba;
 		if (!armgba && !s_have_bios) continue;
+#if defined(PICO_ADVANCE)
+		if (!armgba) continue;	/* armGBA only */
+#endif
 		ex = gba_core_load_file(&s_sd_vol, armgba ? CORE_PATH_ARMGBA : CORE_PATH_GPSP);
 		if (ex) *got_armgba = armgba;
 		else GBA_LOG("gba: %s not loaded (%s)\n", armgba ? CORE_PATH_ARMGBA : CORE_PATH_GPSP,
@@ -2995,6 +2999,9 @@ static const struct gba_core_exports *gba_core_load_pref(int want_armgba, int *g
 /* armGBA for the next GBA game: always without a BIOS (gpSP has none of its own) */
 static int gba_want_armgba(void)
 {
+#if defined(PICO_ADVANCE)
+	return 1;	/* Pico Advance has armGBA only: its card carries no gpSP */
+#endif
 	if (!s_have_bios) return 1;
 	if (g_dbg_core_force) return g_dbg_core_force == 1;
 	return s_sdcore_present > 0 && s_core_pref == 0;
@@ -4077,11 +4084,13 @@ static int emu_thread(void *arg)
 	s_sdcore_present = g_core ? 1 : 0;
 	if (!g_core) {
 		GBA_LOG("gba: %s not loaded (%s)\n", SDCORE_PATH, core_file_error(g_gba_core_err));
+#if !defined(PICO_ADVANCE)	/* (Pico Advance: armGBA only, no intro without it) */
 		if (s_have_bios) {
 			g_core = gba_core_load_file(&s_sd_vol, CORE_PATH_GPSP);
 			if (!g_core)
 				GBA_LOG("gba: %s not loaded (%s): no intro\n", CORE_PATH_GPSP, core_file_error(g_gba_core_err));
 		}
+#endif
 	}
 	s_core_is_sd = s_sdcore_present;
 	g_dbg_core_is_sd = (unsigned)s_core_is_sd;
@@ -4369,7 +4378,11 @@ static int emu_thread(void *arg)
 					}
 #endif
 					rp = gba_core_for_launch();   /* armGBA or gpSP from the card; rebuilds the arena */
+#if defined(PICO_ADVANCE)
+					if (!rp) { gba_dbg("GBA ERR: no GBA core loads from the card"); gba_rom_set_error(RA_ERR_NOCORE); continue; }
+#else
 					if (!rp) { gba_dbg("GBA ERR: no GBA core loads from the card"); gba_rom_set_error(RA_ERR_START); continue; }
+#endif
 					romsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp, gba_core_rom_capacity());
 					if (romsz) break;
 					gba_dbg("GBA ERR: SD ROM load failed, back to selector");
@@ -4879,7 +4892,12 @@ static int emu_thread(void *arg)
 						}
 #endif
 						rp = gba_core_for_launch();
-						if (!rp) continue;   /* no GBA core loads from the card */
+						if (!rp) {	/* no GBA core loads from the card */
+#if defined(PICO_ADVANCE)
+							gba_rom_set_error(RA_ERR_NOCORE);
+#endif
+							continue;
+						}
 						rsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp,
 								      gba_core_rom_capacity());
 						if (rsz) break;
