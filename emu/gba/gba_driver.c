@@ -1568,6 +1568,34 @@ extern volatile int g_latency_led;   /* the latency light (below) owns the LED w
 /* the LED thread saw no cable (pico_drive.c: the next computer may open the USB drive), and how
  * many hosts had given the console an address, and fastboot commands come, by then */
 volatile unsigned int g_vbus_off_n, g_vbus_off_addr, g_vbus_off_cmd;
+/* The USB hang note (once seen: Windows "Device Descriptor Request Failed" until a restart). No
+ * address since the cable was last seen out (0 at boot: an enumeration at boot counts), 10 s
+ * into a plug-in, on a computer's port: the controller's state goes to the black box (oem
+ * blackbox after the restart; mt_usb_hang_state says what the values are). A computer's port:
+ * the charger check says USB port or charging port, or -2, the link still up from before the
+ * unplug (a controller that saw no suspend), or bus resets came. Once per boot: a hang needs a
+ * restart anyway, and the ring keeps only four records. Every second. */
+static void usb_hang_watch(int chr)
+{
+	extern volatile unsigned int g_usb_addr_n, g_usb_reset_n, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff;
+	extern unsigned int mt_usb_hang_state(unsigned int r[7]);
+	extern void ayaneo_bb_note(unsigned type, const char *msg, const unsigned *a, unsigned n);
+	static int noted;
+	static unsigned int secs, addr0, reset0;
+	unsigned int a[8], f;
+	int bc = g_dbg_chg_bc;
+	char msg[48];
+	if (!chr) { secs = 0; addr0 = g_usb_addr_n; reset0 = g_usb_reset_n; return; }
+	if (noted || g_usb_addr_n != addr0 || ++secs < 10u) return;
+	if (bc == 3 || bc == 4) return;   /* a wall charger */
+	if (bc != -2 && bc != 2 && bc != 5 && g_usb_reset_n == reset0) return;   /* nothing says a computer */
+	noted = 1;
+	f = mt_usb_hang_state(a);
+	a[7] = g_usb_addr_n;
+	snprintf(msg, sizeof msg, "usb no addr bc%d rst+%u f%x su%u rc%u bo%u", bc,
+		 g_usb_reset_n - reset0, f, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff);
+	ayaneo_bb_note(3, msg, a, 8);
+}
 static int led_thread(void *arg)
 {
 	extern unsigned int pmic_upmu_get_rgs_chrdet(void);   /* the live CHRDET bit (upmu_is_chr_det prints to the UART) */
@@ -1586,6 +1614,7 @@ static int led_thread(void *arg)
 		}
 		if (pct < 0 || (tick % 20) == 0) pct = battery_read(&chr);   /* every 10 s: the gauge filter and the time estimate feed on it */
 		if ((tick & 1) == 0) ayaneo_charger_tick(chr, pct);   /* every second: the charger's setup, Battery care */
+		if ((tick & 1) == 0) usb_hang_watch(chr);
 		if (chr)              state = (pct >= 97 || ayaneo_charger_held()) ? 1 : 3;   /* full (charger done, 97 %+ or Battery care holding): green only; charging: red + green */
 		/* on battery the LED stays dark, except: low = steady red; a battery at 90 % or more (80
 		 * with Battery care on: it charges to 90 only) = green for the first 10 s after power on

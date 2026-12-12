@@ -194,6 +194,13 @@ void ayaneo_bb_dump(void (*emit)(const char *), char *line, int n)
 				snprintf(line, n, " sp+%02x %08x %08x %08x %08x", j * 4, r->stack[j], r->stack[j + 1], r->stack[j + 2], r->stack[j + 3]);
 				emit(line);
 			}
+		} else if (r->type == 3) {   /* the USB hang note (gba_driver.c): the whole text, the registers in hex */
+			snprintf(line, n, " %s", r->msg);
+			emit(line);
+			for (j = 0; j < 8; j += 4) {
+				snprintf(line, n, " %08x %08x %08x %08x", r->a[j], r->a[j + 1], r->a[j + 2], r->a[j + 3]);
+				emit(line);
+			}
 		} else {
 			snprintf(line, n, " %u %u %u %u %u %u %u %u", r->a[0], r->a[1], r->a[2], r->a[3], r->a[4], r->a[5], r->a[6], r->a[7]);
 			emit(line);

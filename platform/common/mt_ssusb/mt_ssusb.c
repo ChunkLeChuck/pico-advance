@@ -269,6 +269,7 @@ static unsigned next_string_id = 1;
 /* Pico Advance's USB drive (emu/gba/pico_drive.c): hosts that gave the console an address (a
  * charger never does), and the interface announced as USB mass storage (udc_pico_role) */
 volatile unsigned int g_usb_addr_n;
+volatile unsigned int g_usb_reset_n;	/* bus resets a host sent (gba_driver.c: the USB hang note) */
 static volatile int s_pico_storage;
 static unsigned char s_pico_product[2];	/* the product string's index: fastboot's, the drive's */
 #ifdef SUPPORT_U3
@@ -2067,6 +2068,7 @@ void mt_udc_irq(u32 ltssm, u32 intrusb, u32 dmaintr, u16 intrtx, u16 intrrx,
 	/* Check for reset interrupt */
 	if (intrusb & RESET_INTR) {
 		DBG_I("[INTR] Reset\n");
+		g_usb_reset_n++;
 		udelay(20);
 
 		/* set device address to 0 after reset */
@@ -2348,6 +2350,25 @@ void mt_usb_connect_internal(void) {
 	} else {
 		mu3d_hal_u3dev_connect();
 	}
+}
+
+/* The USB hang note (gba_driver.c): the controller's state when a computer gave the console no
+ * address. r: LV1ISR, LV1IER, EP0CSR, COMMON_USB_INTR, its enable, POWER_MANAGEMENT, USBPHYACR6;
+ * read only while the PHY is up (udc_start ran), else 0. The bits returned: 1 the charger check
+ * holds the lines, 2 udc_start ran, 4 the drive's role, 8 a host configured the console. */
+unsigned int mt_usb_hang_state(unsigned int r[7])
+{
+	memset(r, 0, 7 * sizeof r[0]);
+	if (s_udc_on) {
+		r[0] = readl(U3D_LV1ISR);
+		r[1] = readl(U3D_LV1IER);
+		r[2] = readl(U3D_EP0CSR);
+		r[3] = readl(U3D_COMMON_USB_INTR);
+		r[4] = readl(U3D_COMMON_USB_INTR_ENABLE);
+		r[5] = readl(U3D_POWER_MANAGEMENT);
+		r[6] = readl(U3D_USBPHYACR6);
+	}
+	return (s_bc12_taken ? 1u : 0u) | (s_udc_on ? 2u : 0u) | (s_pico_storage ? 4u : 0u) | (mt_usb_online() ? 8u : 0u);
 }
 
 /* Turn off the USB connection by disabling the pullup resistor */
