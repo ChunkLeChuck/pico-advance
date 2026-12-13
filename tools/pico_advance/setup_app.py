@@ -20,7 +20,20 @@ except ImportError:   # no dropping on the window: the buttons, and dropping on 
     TkinterDnD = None
 
 FONT = "Segoe UI" if sys.platform == "win32" else "Helvetica"
+SELF_UPDATE = (1, 2, 0)   # the first version that installs a newer one from the card (pico_lk_update.c)
+UPDATES = ("To update a console that runs Pico Advance, do step 1 with the new setup, eject the card, put it in "
+           "the console and switch the console off and on: it installs the new version by itself and restarts (if "
+           "Android starts, hold SELECT while you switch it on). A console on Pico Advance 1.1.1 or older needs "
+           "step 3 once more for this.")
 WRAP = "465p"   # 620 pixels at 100 %: in points, so the text column grows with the screen's scaling as the font does
+
+
+def version_tuple(v):
+    """"1.1.1" as (1, 1, 1); None for anything else (a dev build's "dev-abc1234")"""
+    try:
+        return tuple(int(x) for x in (v or "").split("."))
+    except ValueError:
+        return None
 
 
 def cache_dir():
@@ -108,7 +121,7 @@ class App:
         f = self.page(tabs, "1. SD card")
         ttk.Label(f, text="Prepare the SD card", font=(FONT, 14, "bold")).pack(anchor="w")
         self.para(f, "What this does",
-                  "Copies Pico Advance's menu, emulators and Wi-Fi files (about 14 MB) to the top of the card. On a "
+                  "Copies Pico Advance's menu, emulators and Wi-Fi files (about 16 MB) to the top of the card. On a "
                   "card that already has Pico Advance, it replaces these files with the ones of this version: this is "
                   "how you update the card.")
         self.para(f, "Your data",
@@ -124,9 +137,7 @@ class App:
         self.card_state.pack(anchor="w", pady=(6, 0))
         self.card_go = self.button(f, "Set up the card", self.do_card, anchor="w", pady=(8, 0))
         self.para(f, "After this step",
-                  "Go to step 2 to add your games. To update a console that already runs Pico Advance, eject the card "
-                  "(in File Explorer: right-click its drive, Eject), then switch the console off and on with the card "
-                  "in it.")
+                  "Go to step 2 to add your games. " + UPDATES)
 
     def tab_games(self, tabs):
         f = self.page(tabs, "2. Games")
@@ -198,7 +209,7 @@ class App:
                       "Writes the console's original start-up program back, with the same steps. Android then starts "
                       "as it did from the factory, with or without the card. The card and its games are not touched.")
             self.button(f, "Put the original back", lambda: self.flash(2), anchor="w", pady=(6, 0))
-            self.para(f, "Updates", "When a new version comes out, do step 1 (it updates the card) and this step again.")
+            self.para(f, "Updates", UPDATES)
         elif sys.platform == "win32":
             self.para(f, "Not found", "The console folder is not beside this program. Extract the whole setup zip "
                                       "(right-click it, Extract All...) and open Pico Advance Setup from there.")
@@ -213,7 +224,8 @@ class App:
                       "  1. Put the card in the console.\n"
                       "  2. Switch the console off (in Android: hold the power button, then tap Power off; in Pico "
                       "Advance: hold the power button).\n"
-                      "  3. Click the button below, then connect the console to this computer with a USB cable that "
+                      "  3. Click the button below. When the lines below say \"Connect the console now\", connect "
+                      "the console to this computer with a USB cable that "
                       "carries data." + ("" if sys.platform == "darwin" else " Linux asks once for your password, "
                                          "for a USB permission rule.") + "\n"
                       "  4. Wait until the lines below say Done. Do not unplug before.\n"
@@ -299,8 +311,11 @@ class App:
                                            "rewrites the same files." % v)
             self.card_go.configure(text="Update the card")
         elif k == "pico":
+            old = version_tuple(v)
             self.card_state.configure(text="This card has Pico Advance %s. Step 1 updates it to %s and keeps "
-                                           "everything of yours." % (v, self.ver or "this version"))
+                                           "everything of yours.%s" % (v, self.ver or "this version",
+                                           " Then do step 3 once more: a console on %s cannot install a new version "
+                                           "by itself yet." % v if old and old < SELF_UPDATE else ""))
             self.card_go.configure(text="Update the card")
         elif k == "gammaos":
             self.card_state.configure(text="This card has a GammaOS Pico menu, or a Pico Advance setup that "
@@ -363,11 +378,16 @@ class App:
         if not messagebox.askokcancel("Pico Advance Setup", text, icon="warning" if warnings else "question"):
             return
 
+        old = version_tuple(sc.version(card)) if update else None
+
         def work():
             self.q.put("%s the card %s..." % ("Updating" if update else "Setting up", card))
             sc.copy(self.src, card, say=self.q.put)
             self.q.put("Done. The card has Pico Advance %s. Next: step 2, games. Eject the card before you pull "
                        "it out." % self.ver)
+            if old and old < SELF_UPDATE:
+                self.q.put("This card had Pico Advance %s: do step 3 once more, so the console can install new "
+                           "versions from the card by itself." % ".".join(map(str, old)))
         self.run(work)
 
     def choose_games(self):
@@ -405,8 +425,9 @@ class App:
     def flash_mtk(self):
         """macOS and Linux: the bootloader through mtkclient (setup_mtk.py), its lines in the log"""
         if not messagebox.askokcancel("Pico Advance Setup", "Install Pico Advance on the console?\n\nPut the card "
-                                      "in the console and switch the console off. After you click OK, connect it to "
-                                      "this computer and wait until the lines say Done.\n\nAndroid and everything on "
+                                      "in the console and switch the console off. After you click OK, wait for the line "
+                                      "\"Connect the console now\", then connect it to this computer and wait until the lines "
+                                      "say Done.\n\nAndroid and everything on "
                                       "the console stay. Nothing is erased."):
             return
         img = self.lk_image()
@@ -468,6 +489,8 @@ def main():
         except Exception:
             pass
     root = TkinterDnD.Tk() if TkinterDnD else tk.Tk()
+    if sys.platform == "darwin":   # Quit (Cmd+Q, the Dock) through Python, so atexit stops an install's mtkclient
+        root.createcommand("::tk::mac::Quit", root.destroy)
     App(root, sys.argv[1:])
     root.mainloop()
 

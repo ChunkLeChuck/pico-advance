@@ -82,15 +82,20 @@ Android's developer options and USB debugging are not needed.
    PC within 2 minutes and wait for **Done**. Unplug it and it starts on the shelf. If it starts
    Android instead, the card isn't in: switch it off, insert the card and switch it on.
    On macOS and Linux this step uses [mtkclient](https://github.com/bkerler/mtkclient) inside the
-   setup window instead: click the button, then connect the switched-off console. It is
+   setup window instead: click the button and, when the setup says "Connect the console now",
+   connect the switched-off console. It is
    **experimental: it has not been tried on a console yet.** It reads the install back and says
    plainly if it did not work; a Windows PC can always do this step. Reports are welcome in the
    issues.
 
 **Adding games later:** use [USB drive](#usb-drive) mode; the card can stay in the console.
 
-**Updating:** download the new setup and run steps 1 and 3 again. Your games, saves, states,
-labels, settings and Wi-Fi networks are kept.
+**Updating:** download the new setup and run step 1, then put the card in the console and switch
+it off and on. The console installs the new version from the card by itself and restarts. (Or
+copy the new sdcard zip's files to the card in [USB drive](#usb-drive) mode, then switch the
+console off and on.) If Android starts, hold SELECT while you switch it on. A console on
+Pico Advance 1.1.1 or older needs step 3 once more for this. Your games, saves, states, labels,
+settings and Wi-Fi networks are kept.
 
 **Going back to stock:** click **Put the original back** on the Console page. Without the card
 the console boots Android anyway; this removes Pico Advance completely.

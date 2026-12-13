@@ -68,6 +68,9 @@ def child(argv):
     port_mod.Port.run_serial_handshake = drained
     from mtkclient import mtk
     sys.argv = ["mtk"] + list(argv)
+    if "--help" not in argv:   # ready to poll: only now does a console plugged in get seen
+        print("Connect the console now: switched off, with a cable that carries data. If nothing happens within "
+              "a minute, unplug it, wait until its screen is dark, then connect it again.", flush=True)
     try:
         return mtk.main() or 0
     except SystemExit as e:
@@ -128,8 +131,7 @@ def install(image, say):
         shutil.copyfile(image, img)   # (mtkclient's multi splits its commands at spaces: a path without any)
         args = ["--mtk"] + (["--serialport", "DETECT"] if sys.platform == "darwin" else []) + \
                ["multi", "w lk_a,lk_b %s,%s;r lk_a,lk_b %s,%s;reset" % (img, img, a, b)]
-        say("Waiting for the console: connect it now, switched off, with a cable that carries data. If nothing "
-            "happens within a minute, unplug it, hold its power button for 10 seconds, then connect it again.")
+        say("Starting mtkclient. Do not plug in the console yet.")
         p = subprocess.Popen(_self_command() + args, cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, errors="replace", bufsize=1, start_new_session=True)
         _running.add(p)

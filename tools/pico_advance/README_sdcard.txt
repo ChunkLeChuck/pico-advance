@@ -31,7 +31,8 @@ Linux) finds each game's label scan by the game's checksum, so file names do not
 Games page, choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders of
 them): they go to roms/gba/ with their labels in roms/gba/boxart/, a .rar unpacked, and a GBA BIOS
 among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels. The same
-program also updates this card to a new release, and keeps your files. See the README on the
-project page.
+program also updates this card to a new release, and keeps your files. A card with a newer release
+updates the console too: gammaos/lk.img is Pico Advance itself, and the console installs it at its
+next start (from 1.2.0 on). See the README on the project page.
 
 Source: https://github.com/ChunkLeChuck/pico-advance
