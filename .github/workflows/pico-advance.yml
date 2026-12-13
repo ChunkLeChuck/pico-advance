@@ -131,6 +131,8 @@ jobs:
           - { os: macos-latest, name: macos }      # Apple silicon
           - { os: ubuntu-22.04, name: linux }      # an older glibc: runs on more systems
     runs-on: ${{ matrix.os }}
+    env:
+      MTKCLIENT: f591dcffa90684ea6e6973c373dd06a8a0a5c640   # mtkclient's main of 2026-11-25 (the console step on macOS and Linux)
     permissions:
       contents: write   # the setup added to the draft release on a tag
     defaults:
@@ -166,6 +168,23 @@ jobs:
           python -m zipfile -e "rel/pico-advance-$ver-sdcard.zip" stage
           mv "stage/pico-advance-$ver-sdcard" "$s/sdcard"
           a="--name PicoAdvanceSetup --collect-all tkinterdnd2 --paths tools/pico_advance tools/pico_advance/setup_app.py"
+          if [ "$RUNNER_OS" != Windows ]; then
+            # the console step through mtkclient (setup_mtk.py), at one pinned commit, without its GUI's
+            # dependencies; beside the program: console/ with the LK, licences/mtkclient (GPLv3)
+            python -m pip install --no-deps "mtkclient @ git+https://github.com/bkerler/mtkclient@$MTKCLIENT"
+            python -m pip install pyusb pycryptodome pycryptodomex colorama pyserial
+            # its DA loader (MT6785: V5) is in the package, so --collect-all takes it into the setup
+            python -c "import mtkclient, os; f = os.path.join(os.path.dirname(mtkclient.__file__), 'Loader', 'MTK_DA_V5.bin'); assert os.path.getsize(f) > 1000000, f"
+            python -m zipfile -e "rel/pico-advance-$ver-flash.zip" stage
+            mkdir -p "$s/console" "$s/licences/mtkclient"
+            cp "stage/pico-advance-$ver-flash/pico-advance/lk_pico_advance.img" "$s/console/"
+            curl -fsSL -o "$s/licences/mtkclient/LICENSE" "https://raw.githubusercontent.com/bkerler/mtkclient/$MTKCLIENT/LICENSE"
+            printf 'The console step of this setup runs mtkclient (GPLv3), built from\nhttps://github.com/bkerler/mtkclient at commit %s, with two changes made\nwhen it runs (tools/pico_advance/setup_mtk.py). This program as a whole is offered under the\nGPLv3. Its own source: https://github.com/ChunkLeChuck/pico-advance at commit %s.\nmtkclient'"'"'s source: the release asset mtkclient-%s-source.tar.gz.\n' \
+              "$MTKCLIENT" "$GITHUB_SHA" "${MTKCLIENT:0:7}" > "$s/licences/mtkclient/SOURCE.txt"
+            # mtkclient's source, for the GPLv3 (from both jobs: the same file)
+            curl -fsSL -o "out/mtkclient-${MTKCLIENT:0:7}-source.tar.gz" "https://codeload.github.com/bkerler/mtkclient/tar.gz/$MTKCLIENT"
+            a="$a --collect-all mtkclient"
+          fi
           case "$RUNNER_OS" in
           Windows)
             python -m zipfile -e "rel/pico-advance-$ver-flash.zip" stage
@@ -177,10 +196,14 @@ jobs:
           macOS)   # a .app (one file is not for macOS windows)
             python -m PyInstaller --windowed $a
             ditto dist/PicoAdvanceSetup.app "$s/PicoAdvanceSetup.app"
+            "$s/PicoAdvanceSetup.app/Contents/MacOS/PicoAdvanceSetup" --mtk --help > mtk-help.txt
+            grep -q multi mtk-help.txt || { cat mtk-help.txt; echo "!! mtkclient does not start in the built setup"; exit 1; }
             ditto -c -k --keepParent "$s" "out/pico-advance-$ver-setup-macos.zip" ;;
           Linux)
             python -m PyInstaller --onefile $a
             cp dist/PicoAdvanceSetup "$s/"
+            "$s/PicoAdvanceSetup" --mtk --help > mtk-help.txt
+            grep -q multi mtk-help.txt || { cat mtk-help.txt; echo "!! mtkclient does not start in the built setup"; exit 1; }
             tar czf "out/pico-advance-$ver-setup-linux.tar.gz" -C stage "pico-advance-$ver-setup" ;;   # keeps the x bit
           esac
           ls -l out

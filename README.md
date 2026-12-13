@@ -77,10 +77,15 @@ Android's developer options and USB debugging are not needed.
    label from [slot](https://github.com/slot-cfw/slot)'s art server, matched by checksum, so file
    names don't matter. You can add a dump of your own GBA BIOS (`gba_bios.bin`) the same way. It
    isn't included; most games run without it, but some don't.
-3. **Console** (Windows, first time only). Put the card in the console and click **Install Pico
+3. **Console** (first time only). Put the card in the console and click **Install Pico
    Advance on the console**. In the window that opens, switch the console off, connect it to the
    PC within 2 minutes and wait for **Done**. Unplug it and it starts on the shelf. If it starts
    Android instead, the card isn't in: switch it off, insert the card and switch it on.
+   On macOS and Linux this step uses [mtkclient](https://github.com/bkerler/mtkclient) inside the
+   setup window instead: click the button, then connect the switched-off console. It is
+   **experimental: it has not been tried on a console yet.** It reads the install back and says
+   plainly if it did not work; a Windows PC can always do this step. Reports are welcome in the
+   issues.
 
 **Adding games later:** use [USB drive](#usb-drive) mode; the card can stay in the console.
 

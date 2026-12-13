@@ -3,15 +3,16 @@
 happens to the player's data and what comes next. 1. SD card: the release's card files onto the card,
 or an update of them (setup_card.py). 2. Games: games, their cart labels and a BIOS onto the card
 (make_labels.py; drop games, a folder or the card on the window or, on Windows, on the program's
-icon). 3. Console: flash.bat in a window of its own (Windows; SP Flash Tool is Windows only). The
-setup zip holds this program beside the folders sdcard (the card's files) and console (the flash
-package), the same files a player can use by hand. CI builds it for Windows, macOS and Linux
+icon). 3. Console: on Windows flash.bat in a window of its own (SP Flash Tool); on macOS and Linux
+mtkclient (setup_mtk.py, experimental). The setup zip holds this program beside the folders sdcard
+(the card's files) and console (Windows: the flash package; macOS, Linux: its LK image). CI builds it for Windows, macOS and Linux
 (PyInstaller); elsewhere: python3 setup_app.py (Pillow; tkinterdnd2 for dropping, optional)."""
 import os, queue, subprocess, sys, threading, tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import make_labels as ml
 import setup_card as sc
+import setup_mtk
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -172,7 +173,8 @@ class App:
         ttk.Label(f, text="Install Pico Advance on the console (once)", font=(FONT, 14, "bold")).pack(anchor="w")
         self.para(f, "What this does",
                   "Writes Pico Advance's start-up program (the bootloader) to the console. Only that one part is "
-                  "written. SP Flash Tool, MediaTek's own tool, does the writing over USB.")
+                  "written, over USB: on Windows by SP Flash Tool, MediaTek's own tool; on macOS and Linux by "
+                  "mtkclient.")
         self.para(f, "Your data",
                   "Android, its apps, games and data, and the rest of the console stay as they are. Nothing is "
                   "unlocked or erased, and Android's developer options are not needed. With the Pico Advance card "
@@ -200,11 +202,23 @@ class App:
         elif sys.platform == "win32":
             self.para(f, "Not found", "The console folder is not beside this program. Extract the whole setup zip "
                                       "(right-click it, Extract All...) and open Pico Advance Setup from there.")
-        else:
-            self.para(f, "This step needs Windows",
-                      "SP Flash Tool, which writes the console, runs only on Windows. Do this step once on a Windows "
-                      "10 or 11 PC with the Windows setup zip from the same release page. Steps 1 and 2, and card "
-                      "updates later, work on this computer.")
+        else:   # macOS, Linux (the image is looked for at the click: macOS may find the folder later)
+            self.para(f, "Not yet tried on a console",
+                      "On macOS and Linux this step uses mtkclient, an open-source MediaTek tool. It has not been "
+                      "tried on a console yet. It reads both copies back and compares them, so it says plainly if "
+                      "the install did not work. If it fails, a Windows PC with the Windows setup can always do this "
+                      "step. Please report what happened on the project's GitHub page.")
+            self.para(f, "What happens",
+                      "Do the SD card and Games pages first, then eject the card. Then:\n"
+                      "  1. Put the card in the console.\n"
+                      "  2. Switch the console off (in Android: hold the power button, then tap Power off; in Pico "
+                      "Advance: hold the power button).\n"
+                      "  3. Click the button below, then connect the console to this computer with a USB cable that "
+                      "carries data." + ("" if sys.platform == "darwin" else " Linux asks once for your password, "
+                                         "for a USB permission rule.") + "\n"
+                      "  4. Wait until the lines below say Done. Do not unplug before.\n"
+                      "  5. Unplug the console. It starts by itself, on the shelf.")
+            self.button(f, "Install Pico Advance on the console", self.flash_mtk, anchor="w", pady=(10, 0))
 
     # ---- the work ----
     def ask_folder(self):
@@ -215,7 +229,7 @@ class App:
         if not v:
             self.say("No sdcard folder with Pico Advance was found there. Open Pico Advance Setup again to retry.")
             return
-        self.src, self.ver = os.path.join(d, "sdcard"), v
+        self.src, self.ver, self.console = os.path.join(d, "sdcard"), v, os.path.join(d, "console")
         self.root.title("Pico Advance %s Setup" % v)
         self.say("Pico Advance %s. Start with step 1, then 2. Steps 1 and 2 can be done again at any time: they "
                  "never erase anything." % v)
@@ -385,6 +399,29 @@ class App:
                        "console and switch it on.")
         self.run(work)
 
+    def lk_image(self):
+        return os.path.join(self.console, "lk_pico_advance.img")
+
+    def flash_mtk(self):
+        """macOS and Linux: the bootloader through mtkclient (setup_mtk.py), its lines in the log"""
+        if not messagebox.askokcancel("Pico Advance Setup", "Install Pico Advance on the console?\n\nPut the card "
+                                      "in the console and switch the console off. After you click OK, connect it to "
+                                      "this computer and wait until the lines say Done.\n\nAndroid and everything on "
+                                      "the console stay. Nothing is erased."):
+            return
+        img = self.lk_image()
+        if not os.path.isfile(img):
+            messagebox.showerror("Pico Advance Setup", "The console folder is not beside this program. Extract the "
+                                 "whole setup download, then open Pico Advance Setup from the extracted folder.")
+            return
+
+        def work():
+            try:
+                setup_mtk.install(img, self.q.put)
+            except Exception as e:
+                self.q.put("The install stopped: %s. A failed install can always be done again." % e)
+        self.run(work)
+
     def flash(self, which):
         bat = os.path.join(self.console, "flash.bat")
         if which == 1:
@@ -436,4 +473,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--mtk"]:   # setup_mtk.install's child: mtkclient, no window
+        sys.exit(setup_mtk.child(sys.argv[2:]))
     main()

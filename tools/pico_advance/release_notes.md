@@ -16,6 +16,6 @@ Download only ONE file: the setup for your computer.
 - Linux: `pico-advance-…-setup-linux.tar.gz`
 - Mac: `pico-advance-…-setup-macos.zip`
 
-Extract it and open **PicoAdvanceSetup**. It prepares the microSD card, adds your games with their cart labels, and installs Pico Advance on the console. The console install needs Windows, once. The full steps are in the [README](https://github.com/ChunkLeChuck/pico-advance#install).
+Extract it and open **PicoAdvanceSetup**. It prepares the microSD card, adds your games with their cart labels, and installs Pico Advance on the console. The console install is needed once. On macOS and Linux it is experimental: it has not been tried on a console yet, so please report how it went. The full steps are in the [README](https://github.com/ChunkLeChuck/pico-advance#install).
 
 You do not need the other files. `pico-advance-…-flash.zip` and `pico-advance-…-sdcard.zip` are only for a manual install without the setup app: `flash.bat` with SP Flash Tool v5 writes the bootloader (Windows), and the sdcard files go to the top of the card. `SHA256SUMS` lists the checksums of those two zips.
