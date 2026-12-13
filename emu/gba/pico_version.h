@@ -8,5 +8,6 @@
 const char *pico_version(void);
 const char *pico_commit(void);
 const char *pico_build_day(void);
+const char *pico_lk_tag(void);	/* LK_VER_TAG: <project>-<commit>-<commit date>-<build date> */
 
 #endif

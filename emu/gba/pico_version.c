@@ -9,3 +9,4 @@
 const char *pico_version(void) { return PICO_VERSION; }
 const char *pico_commit(void) { return PICO_COMMIT; }
 const char *pico_build_day(void) { return PICO_BUILD_DAY; }
+const char *pico_lk_tag(void) { return LK_VER_TAG; }

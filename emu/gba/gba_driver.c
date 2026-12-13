@@ -2521,6 +2521,7 @@ void ayaneo_gba_fault_screen(const char *msg, unsigned pc, unsigned addr, unsign
 #include "gba_sd_save.h"
 #include "pico_state_shot.h"   /* each state's picture and time, for the Suspend Point List */
 #include "core_file.h"
+#include "pico_lk_update.h"   /* a newer Pico Advance installed from the card at the SD gate */
 extern const struct gba_core_exports *gba_core_load_file(fat_vol *v, const char *path);	/* gba_core_loader.c: from the card */
 extern volatile int g_gba_core_err;	/* gba_core_loader.c: why the last load failed (core_file.h) */
 /* SD flow state, shared between the boot gate and emu_thread. s_sd_mode=1 makes
@@ -4777,6 +4778,14 @@ int ayaneo_gba_sd_boot(void)
 	if (!card_file_present(&s_sd_vol, MENU_PACK_PATH)) {
 		GBA_LOG("gba-sd: " MENU_PACK_PATH " missing - Android\n");
 		return -3;
+	}
+	/* a newer Pico Advance on the card: installed on lk_a and lk_b, then a restart into it (before
+	 * anything else is read into the memory it uses) */
+	if (pico_lk_update(&s_sd_vol) > 0) {
+		extern void mtk_arch_reset(char mode);
+		mtk_wdt_restart();
+		mtk_arch_reset(1);
+		for (;;) ;
 	}
 	s_have_bios = (gba_sd_load_bios(&s_sd_vol, s_sd_bios) == 0);
 	g_dbg_bt_bios = BT_MS();

@@ -4,6 +4,7 @@
 OBJS += emu/gba/gba_driver.o
 OBJS += emu/gba/gba_core_loader.o
 OBJS += emu/gba/core_file.o		# cores load from the SD card (core_file.h)
+OBJS += emu/gba/pico_lk_update.o	# a newer Pico Advance installed from the card
 OBJS += emu/gba/gba_cc_lut444.o		# color-correction LUT (LK display-side, not core)
 OBJS += emu/gba/pa_cc.o emu/gba/pa_cc_lut.o	# the measured GBA screen colour in 24 bits
 OBJS += emu/gba/pa_lcd.o		# the GBA screen's grid and ghosting

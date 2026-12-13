@@ -69,6 +69,13 @@ rm -rf "$T"
 
 echo ">> card package"
 cp -r out/sdcard/. "$S/"
+# the LK on the card too, with its SHA-256 and LK_VER_TAG: the console installs it when it is newer than
+# its own (emu/gba/pico_lk_update.c), so an update needs the card alone
+cp out/lk_a_kpa_signed.img "$S/gammaos/lk.img"
+[ "$(stat -c %s "$S/gammaos/lk.img")" = 2097152 ] || { echo "!! the LK is not 2 MB" >&2; exit 1; }
+tag=$(grep -aoE 'k85v1_64_kpa-[0-9a-f]{7,12}-[0-9]{14}-[0-9]{14}' out/lk_a_kpa_signed.img | head -1)
+[ -n "$tag" ] || { echo "!! no LK_VER_TAG in the LK" >&2; exit 1; }
+printf '%s %s\n' "$(sha256sum out/lk_a_kpa_signed.img | cut -d' ' -f1)" "$tag" > "$S/gammaos/lk.sha256"
 for core in armGBA-pico; do
 	d="$S/licences/cores/$core"
 	mkdir -p "$d"
