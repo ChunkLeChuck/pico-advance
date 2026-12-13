@@ -122,6 +122,15 @@ try:
     ok(any("computer's own drive" in x for x in p), "the home folder is not stopped: %s" % p)
     p, w = sc.check(os.path.join(T, "missing"), new)
     ok(p and "not found" in p[0], "a missing card is not stopped: %s" % p)
+
+    # the cards found: Linux's and macOS's mount tables read right; find_cards never raises
+    m = sc._mounts_text("/dev/sda2 / ext4 rw 0 0\n/dev/mmcblk0p1 /media/pi/NO\\040NAME vfat rw 0 0\n"
+                        "/dev/sdb1 /run/media/u/CARD exfat rw 0 0\n", True)
+    ok(m == [("/", "ext4"), ("/media/pi/NO NAME", "vfat"), ("/run/media/u/CARD", "exfat")], "Linux mounts: %s" % m)
+    m = sc._mounts_text("/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\n"
+                        "/dev/disk4s1 on /Volumes/NO NAME (msdos, local, nodev, nosuid, noowners)\n", False)
+    ok(m == [("/", "apfs"), ("/Volumes/NO NAME", "msdos")], "macOS mounts: %s" % m)
+    ok(isinstance(sc.find_cards(), list), "find_cards gave no list")
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

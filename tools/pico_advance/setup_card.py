@@ -42,7 +42,8 @@ def kind(card):
         return "gammaos"
     try:
         names = [n for n in os.listdir(card) if n.lower() not in ("system volume information", ".fseventsd",
-                                                                    ".spotlight-v100", ".trashes")]
+                                                                    ".spotlight-v100", ".trashes", ".ds_store")
+                 and not n.startswith("._")]   # (macOS's own files on a card it has opened)
     except OSError:
         return "empty"
     return "other" if names else "empty"
@@ -59,6 +60,81 @@ def _fs_windows(root):
         return name.value, k.GetDriveTypeW(ctypes.c_wchar_p(root)) == 2   # DRIVE_REMOVABLE
     except Exception:
         return None, None
+
+
+# the file systems the console reads, as mount tables name them (not fuseblk: exfat-fuse's, but also
+# NTFS's; such a card is chosen with "Other folder...")
+CARD_FS = ("vfat", "msdos", "exfat", "fat32", "fat")
+
+
+def _mounts_text(text, linux):
+    """(mount point, file system) of each line of /proc/mounts (linux) or of macOS's mount output"""
+    import re
+    out = []
+    for line in text.splitlines():
+        if linux:
+            p = line.split()
+            if len(p) >= 3:
+                out.append((re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), p[1]), p[2].lower()))
+        elif " on " in line and " (" in line.split(" on ", 1)[1]:   # /dev/disk4s1 on /Volumes/NO NAME (msdos, ...)
+            point, rest = line.split(" on ", 1)[1].rsplit(" (", 1)
+            out.append((point, rest.split(",")[0].strip().lower()))
+    return out
+
+
+def _candidates():
+    """mount points of FAT32 or exFAT drives that are not the computer's own: on Windows removable and
+    fixed drives other than the system's (not network or optical ones, which can take long to answer);
+    on Linux the desktop's mounts of removable drives (/media, /run/media); on macOS /Volumes"""
+    if sys.platform == "win32":
+        out = []
+        sysdrive = os.environ.get("SystemDrive", "C:").upper()
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            old = k.SetErrorMode(1)   # SEM_FAILCRITICALERRORS: an empty card reader gives no "no disk" box
+            try:
+                mask = k.GetLogicalDrives()
+                for i in range(3, 26):   # D: to Z:
+                    letter = chr(ord("A") + i)
+                    if not mask & (1 << i) or letter + ":" == sysdrive or \
+                            k.GetDriveTypeW(ctypes.c_wchar_p(letter + ":\\")) not in (2, 3):   # removable, fixed
+                        continue
+                    fs, _ = _fs_windows(letter + ":\\")
+                    if fs and fs.upper() in ("FAT32", "EXFAT", "FAT"):
+                        out.append(letter + ":\\")
+            finally:
+                k.SetErrorMode(old)
+        except Exception:
+            pass
+        return out
+    linux = sys.platform.startswith("linux")
+    try:
+        if linux:
+            with open("/proc/mounts", encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        else:
+            import subprocess
+            text = subprocess.run(["/sbin/mount"], capture_output=True, text=True, timeout=5).stdout
+        tops = ("/media/", "/run/media/") if linux else ("/Volumes/",)
+        return [p for p, fs in _mounts_text(text, linux) if fs in CARD_FS and p.startswith(tops)]
+    except Exception:
+        return []
+
+
+def find_cards():
+    """the SD cards on this computer, as [(path, what it holds)] in the order of their paths (drive
+    letters); a card that cannot be read is left out; never raises"""
+    found = []
+    for p in _candidates():
+        try:
+            os.listdir(p)
+            k = kind(p)
+        except Exception:
+            continue
+        found.append((p, ("Pico Advance %s" % version(p)) if k == "pico" else
+                      {"gammaos": "GammaOS Pico", "empty": "empty", "other": "other files"}[k]))
+    return found
 
 
 def check(card, src):

@@ -44,7 +44,9 @@ class App:
         root.title("Pico Advance %s Setup" % self.ver if self.ver else "Pico Advance Setup")
         px = root.winfo_fpixels("1i") / 96   # the screen's scaling (1 at 100 %)
         root.minsize(int(700 * px), int(640 * px))
-        self.card = tk.StringVar(value="")
+        self.card = tk.StringVar(value="")       # the card's path
+        self.card_shown = tk.StringVar(value="No SD card found yet: put it in this computer")   # the list's text
+        self.cards, self.combos = [], []          # the cards found (sc.find_cards), the two pages' lists
         self.buttons = []
         outer = ttk.Frame(root, padding=10)
         outer.pack(fill="both", expand=True)
@@ -69,6 +71,7 @@ class App:
             self.say("Pico Advance %s. Start with step 1, then 2, then 3. Steps 1 and 2 can be done again at any "
                      "time: they never erase anything." % self.ver)
         root.after(100, self.pump)
+        root.after(200, self.look_for_cards)
         if paths:
             tabs.select(1)
             root.after(200, lambda: self.games(paths))
@@ -90,10 +93,15 @@ class App:
         return b
 
     def card_row(self, f):
+        """the SD card: a list of the cards found on this computer (looked for every 2 s), or any folder"""
         row = ttk.Frame(f)
         row.pack(fill="x", pady=(12, 0))
-        self.button(row, "Choose the SD card...", self.choose_card, side="left")
-        ttk.Label(row, textvariable=self.card, font=(FONT, 10, "bold")).pack(side="left", padx=8)
+        ttk.Label(row, text="SD card:", font=(FONT, 10, "bold")).pack(side="left")
+        cb = ttk.Combobox(row, state="readonly", width=44, textvariable=self.card_shown)
+        cb.pack(side="left", padx=8)
+        cb.bind("<<ComboboxSelected>>", lambda e, cb=cb: self.pick_card(cb.current()))
+        self.combos.append(cb)
+        self.button(row, "Other folder...", self.choose_card, side="left")
 
     def tab_card(self, tabs):
         f = self.page(tabs, "1. SD card")
@@ -107,9 +115,9 @@ class App:
                   "settings, Wi-Fi networks and RetroAchievements account stay as they are. Other files on the card "
                   "stay too, except a README.txt at its top, which becomes Pico Advance's.")
         self.para(f, "The card",
-                  "A microSD card formatted exFAT or FAT32 (most cards come that way). Choose the card itself, for "
-                  "example E:, not a folder on it. Once the console runs Pico Advance, the card can stay in it: "
-                  "see step 2.")
+                  "A microSD card formatted exFAT or FAT32 (most cards come that way). Put it in this computer: the "
+                  "setup finds it by itself and shows it in the list below. Once the console runs Pico Advance, the "
+                  "card can stay in it: see step 2.")
         self.card_row(f)
         self.card_state = ttk.Label(f, text="", wraplength=WRAP, justify="left")
         self.card_state.pack(anchor="w", pady=(6, 0))
@@ -138,8 +146,7 @@ class App:
         self.para(f, "The card in the console",
                   "Once the console runs Pico Advance, you do not have to take the card out. Switch the console on and "
                   "wait for the shelf, then connect it to this computer with a USB cable that carries data. The "
-                  "console shows \"USB drive\" and the card appears here as a drive: choose it. A charger does not "
-                  "do this.")
+                  "console shows \"USB drive\" and the card appears in the list below. A charger does not do this.")
         self.card_row(f)
         self.drop = tk.Label(f, text="Drop games, a games folder or the SD card here", relief="groove", height=3,
                              font=(FONT, 12))
@@ -226,9 +233,52 @@ class App:
         self.card.set(os.path.normpath(d))
         self.show_card()
 
+    def card_text(self, path):
+        for p, what in self.cards:
+            if os.path.normcase(os.path.normpath(p)) == os.path.normcase(os.path.normpath(path)):
+                return "%s   (%s)" % (p.rstrip("\\/") or p, what)
+        return path
+
+    def pick_card(self, i):
+        if not self.busy and 0 <= i < len(self.cards):
+            self.card.set(os.path.normpath(self.cards[i][0]))
+            self.show_card()
+        elif self.card.get():   # (during a copy the list keeps the card being written)
+            self.card_shown.set(self.card_text(self.card.get()))
+
+    def look_for_cards(self):
+        """the list of cards, again every 2 s (not during a copy). The chosen card's state is shown again
+        when the list changes; a chosen card taken out is let go. The only card found is chosen when
+        none is (not a drive with other files: that may be a USB stick, so the player chooses it)."""
+        self.root.after(2000, self.look_for_cards)
+        if self.busy:
+            return
+        found = sc.find_cards()
+        if found == self.cards:
+            return
+        same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+        was, self.cards = self.cards, found
+        for cb in self.combos:
+            cb.configure(values=[self.card_text(p) for p, _ in found])
+        cur = self.card.get()
+        if cur and any(same(p, cur) for p, _ in found):
+            self.show_card()
+        elif cur and any(same(p, cur) for p, _ in was):
+            self.card.set("")
+            self.card_state.configure(text="")
+            self.card_go.configure(text="Set up the card")
+            self.say("The SD card %s was taken out." % cur)
+        if not self.card.get() and len(found) == 1 and found[0][1] != "other files":
+            self.pick_card(0)
+            self.say("Found the SD card %s." % self.card_text(found[0][0]))
+        if not self.card.get():
+            self.card_shown.set("No SD card found yet: put it in this computer" if not found else
+                                "Choose the SD card in this list")
+
     def show_card(self):
         """the chosen card's state and the step 1 button's name"""
         d = self.card.get()
+        self.card_shown.set(self.card_text(d))
         k, v = sc.kind(d), sc.version(d)
         if k == "pico" and v == self.ver:
             self.card_state.configure(text="This card has Pico Advance %s. Step 1 is done; doing it again "
@@ -249,8 +299,15 @@ class App:
             self.card_go.configure(text="Set up the card")
 
     def need_card(self):
-        if not self.card.get():
-            self.choose_card()
+        """the chosen card, else one chosen now in the folder dialog; "" when that is cancelled (even if
+        the list chose a card meanwhile)"""
+        if self.card.get():
+            return self.card.get()
+        d = filedialog.askdirectory(title="The SD card")
+        if not d:
+            return ""
+        self.card.set(os.path.normpath(d))
+        self.show_card()
         return self.card.get()
 
     def run(self, work):
