@@ -1573,26 +1573,43 @@ volatile unsigned int g_vbus_off_n, g_vbus_off_addr, g_vbus_off_cmd;
  * into a plug-in, on a computer's port: the controller's state goes to the black box (oem
  * blackbox after the restart; mt_usb_hang_state says what the values are). A computer's port:
  * the charger check says USB port or charging port, or -2, the link still up from before the
- * unplug (a controller that saw no suspend), or bus resets came. Once per boot: a hang needs a
- * restart anyway, and the ring keeps only four records. Every second. */
+ * unplug (a controller that saw no suspend), or bus resets came. Few per boot (below): a hang
+ * needs a restart anyway, and the ring keeps only four records. Every second.
+ * A cable out for under a second can fall between two checks; the bus still goes quiet (a
+ * SUSPEND), or the host resets it at the replug. So a suspend or a bus reset with the cable in,
+ * after a host gave an address, also starts the 10 s again, from the address count at that
+ * event: that host was a computer (q1 in the note). A host's normal enumeration after it (an
+ * eject, a reconnect, a replug) brings an address: no note. A computer asleep with the cable in
+ * looks the same (a q1 note); a host's address after a note (it woke) allows one more, so a
+ * later hang in the same boot is still caught: two notes per boot at most. */
 static void usb_hang_watch(int chr)
 {
-	extern volatile unsigned int g_usb_addr_n, g_usb_reset_n, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff;
+	extern volatile unsigned int g_usb_addr_n, g_usb_reset_n, g_usb_addr_at_susp, g_usb_addr_at_rst, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff;
 	extern unsigned int mt_usb_hang_state(unsigned int r[7]);
 	extern void ayaneo_bb_note(unsigned type, const char *msg, const unsigned *a, unsigned n);
-	static int noted;
-	static unsigned int secs, addr0, reset0;
+	static int noted, quiet;
+	static unsigned int secs, addr0, reset0, susp0, rst0, a7;
 	unsigned int a[8], f;
 	int bc = g_dbg_chg_bc;
 	char msg[48];
-	if (!chr) { secs = 0; addr0 = g_usb_addr_n; reset0 = g_usb_reset_n; return; }
-	if (noted || g_usb_addr_n != addr0 || ++secs < 10u) return;
+	if (!chr) { secs = 0; addr0 = g_usb_addr_n; reset0 = rst0 = g_usb_reset_n; susp0 = g_dbg_usb_suspends; quiet = 0; return; }
+	{	/* each count first, then the address it was written after (mt_ssusb.c); of the two
+		 * events, the later one's (the higher address count) */
+		unsigned int s = g_dbg_usb_suspends, at_s = g_usb_addr_at_susp;
+		unsigned int r = g_usb_reset_n, at_r = g_usb_addr_at_rst;
+		unsigned int at = addr0;
+		if (s != susp0) { susp0 = s; if (at_s > at) at = at_s; }
+		if (r != rst0) { rst0 = r; if (at_r > at) at = at_r; }
+		if (at != addr0) { secs = 0; addr0 = at; reset0 = r; quiet = 1; }
+	}
+	if (noted >= 2 || (noted && g_usb_addr_n == a7) || g_usb_addr_n != addr0 || ++secs < 10u) return;
 	if (bc == 3 || bc == 4) return;   /* a wall charger */
-	if (bc != -2 && bc != 2 && bc != 5 && g_usb_reset_n == reset0) return;   /* nothing says a computer */
-	noted = 1;
+	if (!quiet && bc != -2 && bc != 2 && bc != 5 && g_usb_reset_n == reset0) return;   /* nothing says a computer */
+	noted++;
 	f = mt_usb_hang_state(a);
+	a7 = addr0;   /* the count the check saw: an address coming meanwhile still re-arms */
 	a[7] = g_usb_addr_n;
-	snprintf(msg, sizeof msg, "usb no addr bc%d rst+%u f%x su%u rc%u bo%u", bc,
+	snprintf(msg, sizeof msg, "usbhang q%d bc%d rst+%u f%x su%u rc%u bo%u", quiet, bc,
 		 g_usb_reset_n - reset0, f, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff);
 	ayaneo_bb_note(3, msg, a, 8);
 }

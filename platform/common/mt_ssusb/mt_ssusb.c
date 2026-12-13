@@ -270,6 +270,7 @@ static unsigned next_string_id = 1;
  * charger never does), and the interface announced as USB mass storage (udc_pico_role) */
 volatile unsigned int g_usb_addr_n;
 volatile unsigned int g_usb_reset_n;	/* bus resets a host sent (gba_driver.c: the USB hang note) */
+volatile unsigned int g_usb_addr_at_susp, g_usb_addr_at_rst;	/* g_usb_addr_n at the last SUSPEND, the last RESET (the hang note) */
 static volatile int s_pico_storage;
 static unsigned char s_pico_product[2];	/* the product string's index: fastboot's, the drive's */
 #ifdef SUPPORT_U3
@@ -2068,6 +2069,7 @@ void mt_udc_irq(u32 ltssm, u32 intrusb, u32 dmaintr, u16 intrtx, u16 intrrx,
 	/* Check for reset interrupt */
 	if (intrusb & RESET_INTR) {
 		DBG_I("[INTR] Reset\n");
+		g_usb_addr_at_rst = g_usb_addr_n;   /* before the count: the hang note reads the count first */
 		g_usb_reset_n++;
 		udelay(20);
 
@@ -2139,6 +2141,7 @@ void mt_udc_irq(u32 ltssm, u32 intrusb, u32 dmaintr, u16 intrtx, u16 intrrx,
 		 * Otherwise U3 cannot detect speed.
 		 */
 #if defined(USB_RESET_AFTER_SUSPEND)
+		g_usb_addr_at_susp = g_usb_addr_n;   /* before the count: the hang note reads the count first */
 		g_dbg_usb_suspends++;
 		if (s_usb_recover_up) event_signal(&s_usb_recover_ev, false);   /* reset + reconnect on the thread, not here */
 		else { mt_udc_reset(U3D_DFT_SPEED); mt_usb_disconnect_internal(); mt_usb_connect_internal(); }
