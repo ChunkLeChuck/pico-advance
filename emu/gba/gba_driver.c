@@ -2194,9 +2194,9 @@ static void menu_tick(unsigned char *state)
 static const char *gba_sd_current_name(void);
 static const char *gba_sd_current_uname(void);
 static const struct igm_row k_gba_igm_rows[] = {
-	/* one page; Resume is the menu's own first row (pico_current.c). The picture rows (1): the label
-	 * folds away on them. No Brightness: the console's own buttons set it */
-	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE, 1 }, { MI_FILTER, IGM_TOP, IGM_VALUE, 1 }, { MI_GHOST, IGM_TOP, IGM_VALUE, 1 },
+	/* one page; Resume is the menu's own first row (pico_current.c). No Brightness: the console's own
+	 * buttons set it */
+	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_FILTER, IGM_TOP, IGM_VALUE }, { MI_GHOST, IGM_TOP, IGM_VALUE },
 	{ MI_DPAD, IGM_TOP, IGM_VALUE }, { MI_SUN, IGM_TOP, IGM_VALUE },	/* (Sun: a light sensor cartridge's only) */
 	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },

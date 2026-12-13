@@ -119,9 +119,9 @@ The labels then come from `make_labels.py` (see [cart labels](documentation/cart
 Hold SELECT + START at power on to boot Android instead.
 
 **Game menu:** screen, grid, ghosting, D-pad (8-way or 4-way, per game), sun (Boktai only),
-save and load state, reset and exit. While you change the screen, grid or ghosting, the menu
-folds down to one row so the whole game stays visible. Brightness is set with the console's own
-buttons.
+save and load state, reset and exit. The menu sits at the left edge and the game is never
+darkened, so you see each screen, grid or ghosting change as you make it. Brightness is set with
+the console's own buttons.
 
 **Settings** (Menu on the shelf):
 

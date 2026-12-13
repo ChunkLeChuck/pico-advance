@@ -2896,7 +2896,6 @@ static struct {
 	int up;                      /* the core has it open */
 	int closing, latch;          /* playing the close; the buttons to hold back after it */
 	float show, show_time;       /* 0..1 in; the seconds since it began opening */
-	float fold;                  /* Pico Advance: 0..1 the label folded to a picture row (igm_row's pic) */
 	int page, from, dir;         /* the page, the one before it, +1 deeper -1 back */
 	float page_t;                /* 0..1 the page change */
 	int sel[IGM_NPAGES];
@@ -2916,16 +2915,6 @@ static struct {
 	int fig_page;
 } G;
 static int s_igm_pause;		/* the menu up is Auto sleep's pause (pico_igm_open_pause): "Paused", B plays on */
-/* a top page line is one of the core's picture rows (igm_row's pic) */
-static int igm_line_pic(const igm_line *l)
-{
-	int i;
-	if (l->kind != IGM_VALUE) return 0;
-	for (i = 0; i < G.c->nrows; i++)
-		if (G.c->rows[i].page == IGM_TOP && G.c->rows[i].item == l->item) return G.c->rows[i].pic;
-	return 0;
-}
-
 /* a hash of each row of the last picture: only the rows that came out different are handed on */
 static uint32_t s_igm_rowh[1024];
 static int s_igm_rowh_ok;
@@ -3138,7 +3127,7 @@ void pico_igm_open(const struct igm_core *c)
 	s_p = s_uw * .048f > 38 ? s_uw * .048f : 38;
 	G.c = c;
 	G.up = 1; G.closing = 0; G.latch = 0; s_igm_pause = 0;
-	G.show = 0; G.show_time = 0; G.fold = -1;	/* (-1: the first frame sets it, folded when it opens on a picture row) */
+	G.show = 0; G.show_time = 0;
 	G.dir = 1; G.page_t = 1;
 	{	/* come back to the page and row we left, but start fresh for a different game */
 		static uint32_t s_igm_game;
@@ -3263,12 +3252,6 @@ int pico_igm_frame(unsigned int keys)
 			G.sel[G.page] = (G.sel[G.page] + 1) % n;
 	}
 	sel = G.sel[G.page];
-	if (!G.closing) {	/* on a picture row the label folds away in a quarter second, back off it (closing: as it is) */
-		int pic = G.page == IGM_TOP && !s_igm_pause && n && igm_line_pic(&ln[sel]);
-		if (G.fold < 0) G.fold = (float)pic;	/* the opening */
-		G.fold += pic ? dt / .24f : -dt / .24f;
-		G.fold = G.fold < 0 ? 0 : G.fold > 1 ? 1 : G.fold;
-	}
 	{	/* the list follows the focus; the wash glides to it (both settle in about a tenth of a second) */
 		/* the list's goal is a whole row: taken from where it is now rounded, so a press while it
 		 * still glides cannot leave it stopped between rows (with the focus out of sight) */
@@ -3688,7 +3671,8 @@ static int igm_paint(unsigned int *buf, unsigned int pitch, unsigned int W, unsi
 /* ---- Pico Advance's in-game menu: a cart label over the game, in the GBA's own look ----
  * Look A of the in-game menu mock-ups. Drawn on the GBA's
  * 240 x 160 grid, each of its pixels a block of the screen's (4 x 4 at 960 x 640), with a 5 x 7 pixel
- * font of our own; the game behind darkened by half. The keys, the rows and what they do are the
+ * font of our own; the label at the left edge, the game not darkened (mock-up B; Auto sleep's pause
+ * centred, the game darkened by half). The keys, the rows and what they do are the
  * menu's own (pico_igm_frame, igm_lines, igm_value). */
 static const uint8_t k_pg_font[95][7] = {	/* ' ' .. '~', each row 5 bits, the left pixel the high one */
 	[' ' - 32] = { 0 },                        ['!' - 32] = { 4, 4, 4, 4, 4, 0, 4 },
@@ -3751,9 +3735,10 @@ static const uint8_t k_pg_font[95][7] = {	/* ' ' .. '~', each row 5 bits, the le
 #define PG_FOCUS  0xC9C3B6u   /* the focused row */
 #define PG_OFF    0x9B9588u   /* a brightness block that is off */
 static int s_pg_s, s_pg_ox, s_pg_oy;	/* the grid's pixel in the screen's, and where the grid is */
-static int s_pg_cy0, s_pg_cy1 = 160;	/* pg_rect draws on the grid's lines cy0 .. cy1 - 1 only (the fold) */
+static int s_pg_cy0, s_pg_cy1 = 160;	/* pg_rect draws on the grid's lines cy0 .. cy1 - 1 only (the title's band) */
 static void pg_rect(int x, int y, int w, int h, uint32_t rgb)
 {
+	if (x < 0) { w += x; x = 0; }	/* (the in-game menu's label slides in from the left edge) */
 	if (y < s_pg_cy0) { h -= s_pg_cy0 - y; y = s_pg_cy0; }
 	if (y + h > s_pg_cy1) h = s_pg_cy1 - y;
 	if (w <= 0 || h <= 0) return;
@@ -3814,27 +3799,18 @@ static const char *pg_fit(const char *s, int w, char *buf, int cap)
 	buf[n - 2] = '.'; buf[n - 1] = '.'; buf[n] = 0;
 	return buf;
 }
-static float s_pg_fold;		/* pa_igm_paint: 0..1 the label folded to its focused row at the bottom edge (eased) */
-static int s_pg_fold_more;	/* (then: bit 0 picture rows above it, bit 1 below: marks in its band) */
-static int pg_mix(int a, int b, float f) { return (int)((float)a + (float)(b - a) * f + .5f); }	/* (a, b >= 0) */
+static int s_pg_side, s_pg_x;	/* pa_igm_paint: the label at s_pg_x (the left edge, sliding), not centred */
 static void pg_panel(const char *title, int n, const char *const *lab, const char *const *val,
 		     const unsigned char *steps, int sel, int blink, const char *note)
 {
-	const int BX = s_pg_wide ? 8 : 48, BW = s_pg_wide ? 224 : 144;
+	const int BX = s_pg_side ? s_pg_x : s_pg_wide ? 8 : 48, BW = s_pg_wide ? 224 : 144;
 	int P, BH, BY, i, band = 15, fy, nh;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 up to nine, 10 for ten */
-	float fo = sel >= 0 ? s_pg_fold : 0;
 	char cut[48];
 	if (n > 10) n = 10;
 	P = n <= 7 ? 13 : n <= 9 ? 11 : 10;
 	BH = 25 + n * P - (P - 7) / 2;	/* the last focus band ends above the bottom bevel */
 	BY = (160 - BH) / 2 - 4;	/* a little high: the note's label fits under it */
 	fy = BY + 22 + sel * P;		/* the focused row */
-	if (fo > 0) {	/* folding: the box, its band, the pitch and the focused row go to a one-row label at the
-			 * bottom edge (24 high at line 131, a 4 px band, 13 px rows); the rows above the focus go
-			 * under the band in the first half, the title up out of it, the rest under the bottom edge */
-		BY = pg_mix(BY, 131, fo); BH = pg_mix(BH, 24, fo); band = pg_mix(15, 4, fo);
-		fy = pg_mix(fy, 141, fo); P = pg_mix(P, 13, fo);
-	}
 	pg_rect(BX + 3, BY + 3, BW, BH, 0);	/* the hard shadow */
 	pg_rect(BX, BY, BW, BH, PG_EDGE);
 	pg_rect(BX + 2, BY + 2, BW - 4, BH - 4, PG_LABEL);
@@ -3847,15 +3823,7 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 		if (s_pg_more & 1) pg_rect(BX + BW - 20 + 2 - i, BY + 7 + i, 1 + 2 * i, 1, PG_LABEL);
 		if (s_pg_more & 2) pg_rect(BX + BW - 12 + i, BY + 7 + i, 5 - 2 * i, 1, PG_LABEL);
 	}
-	for (i = 0; fo > .85f && i < 2; i++) {	/* folded: more picture rows above, below */
-		if (s_pg_fold_more & 1) pg_rect(BX + BW - 20 + 1 - i, BY + 3 + i, 1 + 2 * i, 1, PG_LABEL);
-		if (s_pg_fold_more & 2) pg_rect(BX + BW - 12 + i, BY + 3 + i, 3 - 2 * i, 1, PG_LABEL);
-	}
 	s_pg_cy0 = BY + 2 + band; s_pg_cy1 = BY + BH - 3;	/* the rows inside the label */
-	if (fo > 0) {
-		int t = pg_mix(s_pg_cy0, fy - (P - 7) / 2, fo < .5f ? 2 * fo : 1);
-		if (t > s_pg_cy0) s_pg_cy0 = t;
-	}
 	for (i = 0; i < n; i++) {
 		const char *v = val[i];
 		int ry = fy + (i - sel) * P, f = i == sel, right = BX + BW - 8, lx = BX + 15;
@@ -3906,8 +3874,10 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 		}
 		tw = pg_text(t[0], 0, 0, 0, 0);
 		if (nl == 2 && pg_text(t[1], 0, 0, 0, 0) > tw) tw = pg_text(t[1], 0, 0, 0, 0);
-		tx = (240 - tw - 12) / 2; h = nl == 2 ? 22 : 13;
-		nh = fo >= .5f ? BY - h - 4 : BY + BH + 5;	/* (folded: above the label) */
+		tx = s_pg_side ? BX + (BW - tw - 12) / 2 : (240 - tw - 12) / 2;	/* (under the label) */
+		if (s_pg_side && tx < BX - 2) tx = BX - 2;	/* a long one: from the label's left, and out with it */
+		h = nl == 2 ? 22 : 13;
+		nh = BY + BH + 5;
 		pg_rect(tx + 2, nh + 2, tw + 12, h, 0);
 		pg_rect(tx, nh, tw + 12, h, PG_EDGE);
 		pg_rect(tx + 1, nh + 1, tw + 10, h - 2, PG_LABEL);
@@ -3923,15 +3893,14 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	int pause = s_igm_pause;	/* Auto sleep's pause: one line, no focus */
 	int n = pause ? 1 : igm_lines(G.page, s_igm_ln), sel = pause ? -1 : G.sel[G.page], i, up = G.show >= .5f;
 	int blink = pause ? 0 : pg_blink(), dim;
-	int toast = !pause && G.toast[0] && G.toast_t < 2.2f, more = 0;
-	/* the fold, eased in and out (cubic): 0 the full label, 1 folded to the focused picture row */
-	float fo = pause || G.page != IGM_TOP || G.fold <= 0 ? 0 : G.fold >= 1 ? 1 :
-		   G.fold < .5f ? 4 * G.fold * G.fold * G.fold : 1 - 4 * (1 - G.fold) * (1 - G.fold) * (1 - G.fold);
+	int toast = !pause && G.toast[0] && G.toast_t < 2.2f;
+	/* The menu: the label at the left edge, sliding in from beyond it as the menu opens (out as it
+	 * closes), the game never darkened, so a change on Screen, Grid or Ghosting shows as it is made.
+	 * Auto sleep's pause: centred, the game darkened by half, as before. */
+	int x = -148 + (int)(152 * igm_ease(G.show) + .5f);
 	uint32_t sig = 2166136261u;
-	dim = (int)(128 * igm_ease(G.show) * (1 - fo));	/* the game shows as it is while the label is folded */
+	dim = pause ? (int)(128 * igm_ease(G.show)) : 0;
 	if (n > 10) n = 10;	/* Pico Advance's page has nine, ten with Sun */
-	for (i = 0; fo > 0 && i < n; i++)
-		if (i != sel && igm_line_pic(&s_igm_ln[i])) more |= i < sel ? 1 : 2;
 	for (i = 0; i < n; i++) {	/* what is to be seen, and whether it changed */
 		const igm_line *l = &s_igm_ln[i];
 		const char *v;
@@ -3944,19 +3913,19 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	}
 	sig = (sig ^ (uint32_t)((sel & 0xFF) | blink << 8 | toast << 9 | up << 10 | pause << 11)) * 16777619u;
 	sig = (sig ^ (uint32_t)dim) * 16777619u;
-	sig = (sig ^ (uint32_t)(fo * 4096)) * 16777619u;
+	sig = (sig ^ (uint32_t)(x + 256)) * 16777619u;
 	if (toast) for (i = 0; G.toast[i]; i++) sig = (sig ^ (uint8_t)G.toast[i]) * 16777619u;
 	if (sig == s_sig && !G.dirty) return 0;
 	s_sig = sig; G.dirty = 0;
 	G.last_paint = gpt4_get_current_tick();
 	g_fb = buf; g_W = (int)W; g_H = (int)H; g_track = 0;
 	pg_place((int)W, (int)H);
-	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* the game, darkened by half */
+	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* (the pause: the game darkened by half) */
 	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
-	if (!up) return 1;	/* the label comes and goes at once, as a GBA menu did; the dark fades */
-	s_pg_fold = fo; s_pg_fold_more = more;
+	if (pause && !up) return 1;	/* the pause's label comes and goes at once; the dark fades */
+	s_pg_side = !pause; s_pg_x = x;
 	pg_panel(pause ? "Paused" : "PICO ADVANCE", n, lab, val, steps, sel, blink, toast ? G.toast : 0);
-	s_pg_fold = 0; s_pg_fold_more = 0;
+	s_pg_side = 0;
 	return 1;
 }
 /* Pico Advance's Settings over the shelf (opened by the menu key), in the in-game menu's look:
