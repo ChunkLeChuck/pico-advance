@@ -51,11 +51,50 @@ static void udc_delay_ms(unsigned int ms) { if (s_udc_sleepy) thread_sleep(ms); 
 static event_t s_usb_recover_ev;
 static int s_usb_recover_up;
 volatile unsigned int g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff;
+/* mt_usb_restart (below): the PHY and the controller from the start, as udc_start brings them up */
+static void mt_udc_suspend(void);
+extern void mt_usb_phy_recover(void);
+extern void mt_usb_phy_savecurrent(void);
+static volatile int s_usb_restart_due;
+volatile unsigned int g_dbg_usb_restarts;
+static volatile int s_bc12_taken;
+static int s_udc_on;
+extern EP0_STATE ep0_state;
+extern int set_address;
+static void usb_restart_now(void)
+{
+	unsigned int fr;
+	s_usb_restart_due = 0;
+	if (!s_udc_on || s_bc12_taken) return;   /* the charger check has the lines: it gives them back connected */
+	/* a host still sending its frames (a VBUS dip the LED thread read as an unplug, the link up):
+	 * no restart */
+	fr = readl(U3D_USB20_FRAME_NUM);
+	thread_sleep(5);
+	if (readl(U3D_USB20_FRAME_NUM) != fr) return;
+	s_udc_sleepy = 1;
+	mt_usb_disconnect_internal();
+	enter_critical_section();
+	mt_udc_suspend();		/* as a cable pull: offline, the requests queued go back as failed */
+	exit_critical_section();
+	mt_irq_mask(MT_USB0_IRQ_ID);	/* as udc_start: no interrupt while the PHY is down */
+	mt_usb_phy_savecurrent();
+	thread_sleep(20);
+	mt_usb_phy_recover();
+	mt_udc_reset(U3D_DFT_SPEED);
+	ep0_state = EP0_IDLE;		/* a control transfer cut by the unplug is not the next one's */
+	set_address = 0;
+	mt_irq_unmask(MT_USB0_IRQ_ID);
+	mt_usb_disconnect_internal();
+	mt_usb_connect_internal();
+	s_udc_sleepy = 0;
+	g_dbg_usb_restarts++;
+}
 static int usb_recover_thread(void *arg)
 {
 	(void)arg;
 	for (;;) {
 		event_wait(&s_usb_recover_ev);
+		if (s_usb_restart_due) { usb_restart_now(); continue; }
 		{
 			/* back-off: more than three suspends inside two seconds means the host side cannot
 			 * enumerate us (a hub, a bad cable); stop reconnecting for ten seconds */
@@ -2328,9 +2367,8 @@ int mt_usb_irq_init(void) {
  * USB-A chargers, 2026-12-09). The stock kernel's Charger_Detect_Init/Release do this: the
  * PHY's BC1.1 switch on (USBPHYACR6 bit 23) for the check. Here also the pull-up off, and no
  * reconnect (the usb_recover thread, the suspend interrupt) until the check is done. Only while
- * udc_start has run: before that the PHY may be off and the pull-up is off anyway. */
-static int s_udc_on;
-static volatile int s_bc12_taken;
+ * udc_start has run: before that the PHY may be off and the pull-up is off anyway.
+ * (s_udc_on, s_bc12_taken: declared above, beside usb_restart_now.) */
 void mt_usb_bc12_lines(int take)
 {
 	if (!s_udc_on || !take == !s_bc12_taken) return;
@@ -2359,6 +2397,17 @@ void mt_usb_connect_internal(void) {
  * address. r: LV1ISR, LV1IER, EP0CSR, COMMON_USB_INTR, its enable, POWER_MANAGEMENT, USBPHYACR6;
  * read only while the PHY is up (udc_start ran), else 0. The bits returned: 1 the charger check
  * holds the lines, 2 udc_start ran, 4 the drive's role, 8 a host configured the console. */
+/* The USB restart (gba_driver.c, usb_hang_watch): the PHY and the controller brought up again, on
+ * the usb_recover thread (it sleeps). Seen 2026-12-13 after the console's labels (Wi-Fi on and
+ * off): the cable out and in again, and the controller saw nothing, no suspend at the unplug and no
+ * bus reset from the computer; still "configured" from before, the PC saw no device. */
+void mt_usb_restart(void)
+{
+	if (!s_usb_recover_up) return;
+	s_usb_restart_due = 1;
+	event_signal(&s_usb_recover_ev, false);
+}
+
 unsigned int mt_usb_hang_state(unsigned int r[7])
 {
 	memset(r, 0, 7 * sizeof r[0]);

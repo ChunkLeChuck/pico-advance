@@ -1556,15 +1556,16 @@ volatile unsigned int g_vbus_off_n, g_vbus_off_addr, g_vbus_off_cmd;
  * later hang in the same boot is still caught: two notes per boot at most. */
 static void usb_hang_watch(int chr)
 {
-	extern volatile unsigned int g_usb_addr_n, g_usb_reset_n, g_usb_addr_at_susp, g_usb_addr_at_rst, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff;
+	extern volatile unsigned int g_usb_addr_n, g_usb_reset_n, g_usb_addr_at_susp, g_usb_addr_at_rst, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff, g_dbg_usb_restarts;
 	extern unsigned int mt_usb_hang_state(unsigned int r[7]);
+	extern void mt_usb_restart(void);
 	extern void ayaneo_bb_note(unsigned type, const char *msg, const unsigned *a, unsigned n);
-	static int noted, quiet;
+	static int noted, quiet, restarted;
 	static unsigned int secs, addr0, reset0, susp0, rst0, a7;
 	unsigned int a[8], f;
 	int bc = g_dbg_chg_bc;
 	char msg[48];
-	if (!chr) { secs = 0; addr0 = g_usb_addr_n; reset0 = rst0 = g_usb_reset_n; susp0 = g_dbg_usb_suspends; quiet = 0; return; }
+	if (!chr) { secs = 0; addr0 = g_usb_addr_n; reset0 = rst0 = g_usb_reset_n; susp0 = g_dbg_usb_suspends; quiet = 0; restarted = 0; return; }
 	{	/* each count first, then the address it was written after (mt_ssusb.c); of the two
 		 * events, the later one's (the higher address count) */
 		unsigned int s = g_dbg_usb_suspends, at_s = g_usb_addr_at_susp;
@@ -1574,15 +1575,26 @@ static void usb_hang_watch(int chr)
 		if (r != rst0) { rst0 = r; if (at_r > at) at = at_r; }
 		if (at != addr0) { secs = 0; addr0 = at; reset0 = r; quiet = 1; }
 	}
-	if (noted >= 2 || (noted && g_usb_addr_n == a7) || g_usb_addr_n != addr0 || ++secs < 10u) return;
+	if (g_usb_addr_n != addr0) return;   /* a host gave an address: the link works */
+	++secs;
+	/* The restart: a plug-in the console saw (the cable out, then in), 4 s on, no bus reset (a
+	 * computer always resets a device plugged in), and the controller still "configured" from
+	 * before the unplug (no suspend either): it saw nothing of the replug. Its PHY and the
+	 * controller from the start; the PC finds the console as if plugged in again. Once a plug-in. */
+	if (!restarted && !quiet && secs >= 4u && g_usb_reset_n == reset0 && mt_usb_online && mt_usb_online()) {
+		restarted = 1;
+		mt_usb_restart();
+	}
+	if (secs < 10u || noted >= 2 || (noted && g_usb_addr_n == a7)) return;
 	if (bc == 3 || bc == 4) return;   /* a wall charger */
-	if (!quiet && bc != -2 && bc != 2 && bc != 5 && g_usb_reset_n == reset0) return;   /* nothing says a computer */
+	if (!quiet && !restarted && bc != -2 && bc != 2 && bc != 5 && g_usb_reset_n == reset0) return;   /* nothing says a computer */
 	noted++;
 	f = mt_usb_hang_state(a);
 	a7 = addr0;   /* the count the check saw: an address coming meanwhile still re-arms */
 	a[7] = g_usb_addr_n;
-	snprintf(msg, sizeof msg, "usbhang q%d bc%d rst+%u f%x su%u rc%u bo%u", quiet, bc,
-		 g_usb_reset_n - reset0, f, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff);
+	/* rs: a restart asked this plug-in / restarts done this boot (asked, not done: frames came) */
+	snprintf(msg, sizeof msg, "usbhang q%d rs%d/%u bc%d rst+%u f%x su%u rc%u bo%u", quiet, restarted,
+		 g_dbg_usb_restarts, bc, g_usb_reset_n - reset0, f, g_dbg_usb_suspends, g_dbg_usb_recovers, g_dbg_usb_backoff);
 	ayaneo_bb_note(3, msg, a, 8);
 }
 static int led_thread(void *arg)
