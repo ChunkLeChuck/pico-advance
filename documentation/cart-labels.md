@@ -15,7 +15,7 @@ ROM): the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed, and so on.
   files goes to `bios/gba_bios.bin`, if the card has none.
 - Drop the SD card itself: its games get their labels where they are.
 - A game is never replaced: when the card has a different game of the same name, the card's stays.
-- Labels already there are kept (they still get their cart's colour). **Make labels again**
+- Labels already there are kept (they still get their cart's colour). **Make the labels again**
   makes them again.
 - On Windows 10 a `.rar` made by a recent WinRAR (RAR5) may not open: unpack it first. On Linux,
   `.7z` and `.rar` need `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`).

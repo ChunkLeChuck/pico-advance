@@ -21,13 +21,88 @@ except ImportError:   # no dropping on the window: the buttons, and dropping on 
 
 FONT = "Segoe UI" if sys.platform == "win32" else "Helvetica"
 SELF_UPDATE = (1, 2, 0)   # the first version that installs a newer one from the card (pico_lk_update.c)
-UPDATES = ("To update a console that runs Pico Advance, do step 1 with the new setup, eject the card, put it in "
-           "the console and switch the console off and on: it installs the new version by itself and restarts (if "
-           "Android starts, hold SELECT while you switch it on). A console on Pico Advance 1.1.1 or older needs "
-           "step 2 once more for this.")
-START = "Pico Advance %s. Step 1 sets up the card and adds games; step 2, once, the console. Step 1 can be done " \
-        "again at any time: it never erases anything."
+START = "Pico Advance %s. Step 1: the SD card and your games. Step 2, once: the console."
 WRAP = "465p"   # 620 pixels at 100 %: in points, so the text column grows with the screen's scaling as the font does
+# the colours: Windows' own look in light mode; in dark mode (the computer's apps set to dark) these. macOS's
+# own look follows its dark mode by itself: there only its own colours (None: the theme's).
+LIGHT = dict(accent="#3b3fa8", muted="#5c5c5c", field="#ffffff", border="#b9b9b9")
+MAC = dict(accent=None, muted=None, field=None, border=None)
+BASE = 13 if sys.platform == "darwin" else 10   # the body text's size (aqua's points are pixels)
+DARK = dict(bg="#202020", fg="#ececec", accent="#9da1f5", muted="#a3a3a3", field="#2c2c2c", border="#4a4a4a",
+            button="#333333", hover="#404040", select="#3b3fa8")
+
+
+def dark_mode():
+    """Windows' "Choose your app mode" set to Dark"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+    except OSError:
+        return False
+
+
+def style(root, dark):
+    """the fonts and, in dark mode, the colours of every part; the palette in use"""
+    s = ttk.Style(root)
+    pal = DARK if dark else MAC if sys.platform == "darwin" else LIGHT
+    if dark:
+        bg, fg = pal["bg"], pal["fg"]
+        s.theme_use("clam")
+        s.configure(".", background=bg, foreground=fg, fieldbackground=pal["field"], bordercolor=pal["border"],
+                    lightcolor=bg, darkcolor=bg, troughcolor=bg, selectbackground=pal["select"],
+                    selectforeground="#ffffff", insertcolor=fg, arrowcolor=fg)
+        s.configure("TButton", background=pal["button"], bordercolor=pal["border"], padding=(12, 2))
+        s.map("TButton", background=[("disabled", bg), ("pressed", pal["hover"]), ("active", pal["hover"])],
+              foreground=[("disabled", pal["muted"])], lightcolor=[("pressed", pal["hover"])],
+              darkcolor=[("pressed", pal["hover"])])   # (clam's own maps win over configure)
+        s.configure("TNotebook", background=bg, bordercolor=pal["border"])
+        s.configure("TNotebook.Tab", background=pal["button"], foreground=pal["muted"], bordercolor=pal["border"],
+                    padding=(14, 3))
+        s.map("TNotebook.Tab", background=[("selected", bg)], foreground=[("selected", fg)],
+              padding=[("selected", (14, 3))], lightcolor=[("selected", bg), ("", pal["button"])])
+        s.map("TCombobox", fieldbackground=[("readonly", pal["field"])], foreground=[("readonly", fg)],
+              selectbackground=[("readonly", pal["field"])], selectforeground=[("readonly", fg)],
+              background=[("readonly", pal["button"])])
+        s.configure("TCheckbutton", indicatorbackground=pal["field"], indicatorforeground=fg,
+                    indicatorsize=int(13 * root.winfo_fpixels("1i") / 96), upperbordercolor=pal["border"],
+                    lowerbordercolor=pal["border"])
+        s.map("TCheckbutton", background=[("active", bg)], indicatorbackground=[("selected", pal["select"])])
+        s.configure("Vertical.TScrollbar", background=pal["button"], bordercolor=bg)
+        s.map("Vertical.TScrollbar", background=[("disabled", bg), ("active", pal["hover"])])
+        for k, v in (("background", pal["field"]), ("foreground", fg), ("selectBackground", pal["select"]),
+                     ("selectForeground", "#ffffff")):
+            root.option_add("*TCombobox*Listbox." + k, v)
+        root.configure(bg=bg)
+    tint = lambda c: {"foreground": c} if c else {}
+    s.configure("Title.TLabel", font=(FONT, BASE + 5, "bold"))
+    s.configure("Head.TLabel", font=(FONT, BASE + 1, "bold"), **tint(pal["accent"]))
+    s.configure("Num.TLabel", font=(FONT, BASE, "bold"), **tint(pal["accent"]))
+    s.configure("Muted.TLabel", font=(FONT, BASE - 1), **tint(pal["muted"]))
+    s.configure("Go.TButton", font=(FONT, BASE, "bold"), padding=(16, 6))
+    return pal
+
+
+def colours(**parts):
+    """a tk widget's colour options, without those the palette leaves to the theme (None)"""
+    return {k: v for k, v in parts.items() if v}
+
+
+def dark_title_bar(root):
+    """Windows 10 and 11: the window's title bar dark too"""
+    try:
+        import ctypes
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        on = ctypes.c_int(1)
+        for attr in (20, 19):   # DWMWA_USE_IMMERSIVE_DARK_MODE; 19 before Windows 10 20H1
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), 4) == 0:
+                break
+    except Exception:
+        pass
 
 
 def version_tuple(v):
@@ -58,21 +133,27 @@ class App:
         self.console = os.path.join(here(), "console")
         self.ver = sc.version(self.src) if os.path.isdir(self.src) else None
         root.title("Pico Advance %s Setup" % self.ver if self.ver else "Pico Advance Setup")
+        dark = dark_mode()
+        self.pal = style(root, dark)
         px = root.winfo_fpixels("1i") / 96   # the screen's scaling (1 at 100 %)
-        root.minsize(int(700 * px), int(640 * px))
+        root.minsize(int(720 * px), int(690 * px))   # (a 1366 x 768 screen at 100 %: 690 + the title bar fit)
         self.card = tk.StringVar(value="")       # the card's path
         self.card_shown = tk.StringVar(value="No SD card found yet: put it in this computer")   # the list's text
         self.cards, self.combos = [], []          # the cards found (sc.find_cards), the card lists
         self.buttons = []
-        outer = ttk.Frame(root, padding=10)
+        outer = ttk.Frame(root, padding=12)
         outer.pack(fill="both", expand=True)
         tabs = ttk.Notebook(outer)
         tabs.pack(fill="both", expand=True)
         self.tab_card(tabs)
         self.tab_console(tabs)
+        ttk.Label(outer, text="Progress", style="Muted.TLabel").pack(anchor="w", pady=(8, 2))
         box = ttk.Frame(outer)
-        box.pack(fill="both", pady=(8, 0))
-        self.log = tk.Text(box, height=5, wrap="word", state="disabled", font=(FONT, 10))
+        box.pack(fill="both")
+        self.log = tk.Text(box, height=4, wrap="word", state="disabled", font=(FONT, BASE), relief="flat",
+                           padx=8, pady=6, highlightthickness=1,
+                           **colours(highlightbackground=self.pal["border"], highlightcolor=self.pal["border"],
+                                     background=self.pal["field"], foreground=self.pal.get("fg")))
         bar = ttk.Scrollbar(box, command=self.log.yview)
         self.log.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
@@ -84,23 +165,40 @@ class App:
                      "right-click it, Extract All...), then open Pico Advance Setup from the extracted folder.")
         else:
             self.say(START % self.ver)
+        if dark:   # (once the pages are built: no empty window first)
+            dark_title_bar(root)
         root.after(100, self.pump)
         root.after(200, self.look_for_cards)
         if paths:
             root.after(200, lambda: self.games(paths))
 
     # ---- the page parts ----
-    def page(self, tabs, title):
-        f = ttk.Frame(tabs, padding=12)
-        tabs.add(f, text=title)
+    def page(self, tabs, tab, title, intro):
+        f = ttk.Frame(tabs, padding=(16, 12))
+        tabs.add(f, text=tab)
+        ttk.Label(f, text=title, style="Title.TLabel").pack(anchor="w")
+        self.text(f, intro, pady=(4, 0))
         return f
 
-    def para(self, f, head, text):
-        ttk.Label(f, text=head, font=(FONT, 10, "bold")).pack(anchor="w", pady=(8, 0))
-        ttk.Label(f, text=text, wraplength=WRAP, justify="left").pack(anchor="w")
+    def head(self, f, text):
+        ttk.Label(f, text=text, style="Head.TLabel").pack(anchor="w", pady=(14, 2))
 
-    def button(self, parent, text, cmd, **pack):
-        b = ttk.Button(parent, text=text, command=cmd)
+    def text(self, f, text, muted=False, pady=(0, 0)):
+        ttk.Label(f, text=text, wraplength=WRAP, justify="left",
+                  style="Muted.TLabel" if muted else "TLabel").pack(anchor="w", pady=pady)
+
+    def steps(self, f, lines):
+        """numbered lines, each wrapped beside its number"""
+        g = ttk.Frame(f)
+        g.pack(anchor="w", fill="x", pady=(2, 0))
+        g.columnconfigure(1, weight=1)
+        for i, line in enumerate(lines):
+            ttk.Label(g, text="%d" % (i + 1), style="Num.TLabel").grid(row=i, column=0, sticky="nw", padx=(2, 10),
+                                                                        pady=1)
+            ttk.Label(g, text=line, wraplength="440p", justify="left").grid(row=i, column=1, sticky="w", pady=1)
+
+    def button(self, parent, text, cmd, go=False, **pack):
+        b = ttk.Button(parent, text=text, command=cmd, style="Go.TButton" if go else "TButton")
         b.pack(**pack)
         self.buttons.append(b)
         return b
@@ -108,102 +206,95 @@ class App:
     def card_row(self, f):
         """the SD card: a list of the cards found on this computer (looked for every 2 s), or any folder"""
         row = ttk.Frame(f)
-        row.pack(fill="x", pady=(12, 0))
-        ttk.Label(row, text="SD card:", font=(FONT, 10, "bold")).pack(side="left")
-        cb = ttk.Combobox(row, state="readonly", width=44, textvariable=self.card_shown)
-        cb.pack(side="left", padx=8)
+        row.pack(fill="x", pady=(8, 0))
+        cb = ttk.Combobox(row, state="readonly", width=48, textvariable=self.card_shown)
+        cb.pack(side="left", padx=(0, 8))
         cb.bind("<<ComboboxSelected>>", lambda e, cb=cb: self.pick_card(cb.current()))
         self.combos.append(cb)
         self.button(row, "Other folder...", self.choose_card, side="left")
 
     def tab_card(self, tabs):
-        f = self.page(tabs, "1. SD card")
-        ttk.Label(f, text="Prepare the SD card and add games", font=(FONT, 14, "bold")).pack(anchor="w")
-        self.para(f, "The card",
-                  "A microSD card (exFAT or FAT32, as most come) in this computer: the setup finds it. Once the console "
-                  "runs Pico Advance, the card can stay in it: connect the console, on the shelf, with a USB cable that "
-                  "carries data, and the card appears in the list.")
+        f = self.page(tabs, "1. SD card", "Set up the SD card",
+                      "Puts Pico Advance on a microSD card and adds your games. Nothing on the card is erased: "
+                      "your games, saves and settings stay.")
+        self.head(f, "Your SD card")
+        self.text(f, "Put the card in this computer. On a console that already runs Pico Advance, the card can stay "
+                     "in it: connect the console with a USB data cable while it shows the shelf.", muted=True)
         self.card_row(f)
         self.card_state = ttk.Label(f, text="", wraplength=WRAP, justify="left")
         self.card_state.pack(anchor="w", pady=(6, 0))
-        self.card_go = self.button(f, "Set up the card", self.do_card, anchor="w", pady=(8, 0))
-        ttk.Label(f, text="Nothing is erased or formatted: the button puts Pico Advance's files (about 16 MB) at the "
-                          "top of the card, or this version's in their place. Your games, saves, labels, settings and "
-                          "Wi-Fi networks stay.", wraplength=WRAP, justify="left").pack(anchor="w", pady=(6, 0))
-        self.para(f, "Add games",
-                  ".gba, .zip, .7z or .rar files, or folders of them, go to roms/gba, each with its cart label "
-                  "(found by checksum, from art.slot-cfw.fyi, which sees which labels are downloaded). A GBA BIOS "
-                  "among them goes to bios/. Drop the card itself to give its games their labels.")
-        self.drop = tk.Label(f, text="Drop games, a games folder or the SD card here", relief="groove", height=3,
-                             font=(FONT, 12))
-        self.drop.pack(fill="x", pady=(10, 0))
+        self.card_go = self.button(f, "Set up the card", self.do_card, go=True, anchor="w", pady=(8, 0))
+        self.head(f, "Add games")
+        self.text(f, "Drop your games or a folder of games here. They go to roms/gba on the card, each with its "
+                     "cart label.")
+        self.drop = tk.Label(f, text="Drop games here", height=2, font=(FONT, BASE + 2),
+                             relief="flat" if self.pal["border"] else "groove", highlightthickness=1,
+                             **colours(background=self.pal["field"], foreground=self.pal["muted"],
+                                       highlightbackground=self.pal["border"]))
+        self.drop.pack(fill="x", pady=(8, 0))
         row = ttk.Frame(f)
         row.pack(fill="x", pady=(8, 0))
         self.button(row, "Choose games...", self.choose_games, side="left", padx=(0, 8))
-        self.button(row, "Choose a folder...", self.choose_folder, side="left", padx=(0, 8))
+        self.button(row, "Choose a folder...", self.choose_folder, side="left", padx=(0, 12))
         self.force = tk.BooleanVar(value=False)
-        ttk.Checkbutton(row, text="Make labels again (replace the ones there)", variable=self.force).pack(side="left")
+        ttk.Checkbutton(row, text="Make the labels again", variable=self.force).pack(side="left")
+        self.text(f, "Labels come from art.slot-cfw.fyi. A GBA BIOS file dropped here goes to the bios folder.",
+                  muted=True, pady=(6, 0))
         if TkinterDnD:
             self.drop.drop_target_register(DND_FILES)
             self.drop.dnd_bind("<<Drop>>", lambda e: self.games(self.root.tk.splitlist(e.data)))
         else:
-            self.drop.configure(text="Choose games, a games folder or the SD card with the buttons below")
-        self.para(f, "After this step",
-                  "Eject the card (in File Explorer: right-click its drive, Eject). If it is in the console, the "
-                  "console goes back to the shelf with the new games. The first time, do step 2. " + UPDATES)
+            self.drop.configure(text="Choose your games with the buttons below")
+        self.head(f, "When you are done")
+        self.steps(f, ["Eject the card: " + ("in File Explorer, right-click its drive, then Eject." if
+                                             sys.platform == "win32" else "in Finder, click the eject button beside it."
+                                             if sys.platform == "darwin" else "in your file manager, click Eject."),
+                       "The first time: go to step 2 and install Pico Advance on the console.",
+                       "After that: put the card in the console and switch it on."])
+        self.text(f, "To update later: get the newest Pico Advance Setup and do this page again. The console "
+                     "updates itself at its next start.", muted=True, pady=(8, 0))
 
     def tab_console(self, tabs):
-        f = self.page(tabs, "2. Console (first time only)")
-        ttk.Label(f, text="Install Pico Advance on the console (once)", font=(FONT, 14, "bold")).pack(anchor="w")
-        self.para(f, "What this does",
-                  "Writes Pico Advance's start-up program (the bootloader) to the console. Only that one part is "
-                  "written, over USB: on Windows by SP Flash Tool, MediaTek's own tool; on macOS and Linux by "
-                  "mtkclient.")
-        self.para(f, "Your data",
-                  "Android, its apps, games and data, and the rest of the console stay as they are. Nothing is "
-                  "unlocked or erased, and Android's developer options are not needed. With the Pico Advance card "
-                  "in, the console starts Pico Advance; without it, it starts Android as before.")
+        f = self.page(tabs, "2. Console (first time only)", "Install Pico Advance on the console",
+                      "Do this once. Later updates come from the SD card by themselves.")
+        self.text(f, "A console on Pico Advance 1.1.1 or older needs this step once more.", muted=True)
+        self.text(f, "This writes Pico Advance's start-up program to the console over USB. Android and everything "
+                     "else on the console stay: nothing is unlocked or erased. With the card in, the console starts "
+                     "Pico Advance; without it, Android.", pady=(8, 0))
+        off = "Switch the console off: hold the power button (in Android, then tap Power off)."
         win = sys.platform == "win32" and os.path.isfile(os.path.join(self.console, "flash.bat"))
         if win:
-            self.para(f, "What happens",
-                      "Do the SD card page first, then eject the card. A black window opens and waits for "
-                      "the console. Then:\n"
-                      "  1. Put the card in the console. After the install the console starts by itself, and without "
-                      "the card that start is Android.\n"
-                      "  2. Switch the console off (in Android: hold the power button, then tap Power off; in Pico "
-                      "Advance: hold the power button).\n"
-                      "  3. Within 2 minutes, connect it to this PC with a USB cable that carries data.\n"
-                      "  4. Wait until the window says Done, about half a minute. Do not unplug before.\n"
-                      "  5. Unplug the console. It starts by itself, on the shelf. If Android starts, the card was "
-                      "not in: switch the console off, put the card in and switch it on.\n"
-                      "A failed or stopped install can always be done again.")
-            self.button(f, "Install Pico Advance on the console", lambda: self.flash(1), anchor="w", pady=(10, 0))
-            self.para(f, "Back to the original",
-                      "Writes the console's original start-up program back, with the same steps. Android then starts "
-                      "as it did from the factory, with or without the card. The card and its games are not touched.")
-            self.button(f, "Put the original back", lambda: self.flash(2), anchor="w", pady=(6, 0))
-            self.para(f, "Updates", UPDATES)
+            self.head(f, "Steps")
+            self.steps(f, ["Do step 1 first. Then eject the card and put it in the console.",
+                           off,
+                           "Click Install below. A black window opens.",
+                           "Within 2 minutes, connect the console to this PC with a USB data cable.",
+                           "Wait until the window says Done (about 30 seconds), then unplug. The console starts "
+                           "on the shelf."])
+            self.button(f, "Install", lambda: self.flash(1), go=True, anchor="w", pady=(10, 0))
+            self.text(f, "If Android starts, the card was not in: switch the console off, put the card in and switch "
+                         "it on. A stopped install can always be done again.", muted=True, pady=(6, 0))
+            self.head(f, "Undo")
+            self.text(f, "Puts the console's original start-up program back, with the same steps. Android then "
+                         "starts as from the factory. The card is not touched.")
+            self.button(f, "Put the original back", lambda: self.flash(2), anchor="w", pady=(8, 0))
         elif sys.platform == "win32":
-            self.para(f, "Not found", "The console folder is not beside this program. Extract the whole setup zip "
-                                      "(right-click it, Extract All...) and open Pico Advance Setup from there.")
+            self.head(f, "Not found")
+            self.text(f, "The console folder is not beside this program. Extract the whole setup zip (right-click "
+                         "it, Extract All...) and open Pico Advance Setup from there.")
         else:   # macOS, Linux (the image is looked for at the click: macOS may find the folder later)
-            self.para(f, "Not yet tried on a console",
-                      "On macOS and Linux this step uses mtkclient, an open-source MediaTek tool. It has not been "
-                      "tried on a console yet. It reads both copies back and compares them, so it says plainly if "
-                      "the install did not work. If it fails, a Windows PC with the Windows setup can always do this "
-                      "step. Please report what happened on the project's GitHub page.")
-            self.para(f, "What happens",
-                      "Do the SD card page first, then eject the card. Then:\n"
-                      "  1. Put the card in the console.\n"
-                      "  2. Switch the console off (in Android: hold the power button, then tap Power off; in Pico "
-                      "Advance: hold the power button).\n"
-                      "  3. Click the button below. When the lines below say \"Connect the console now\", connect "
-                      "the console to this computer with a USB cable that "
-                      "carries data." + ("" if sys.platform == "darwin" else " Linux asks once for your password, "
-                                         "for a USB permission rule.") + "\n"
-                      "  4. Wait until the lines below say Done. Do not unplug before.\n"
-                      "  5. Unplug the console. It starts by itself, on the shelf.")
-            self.button(f, "Install Pico Advance on the console", self.flash_mtk, anchor="w", pady=(10, 0))
+            self.head(f, "Steps")
+            self.steps(f, ["Do step 1 first. Then eject the card and put it in the console.",
+                           off,
+                           "Click Install below. When Progress says \"Connect the console now\", connect it to this "
+                           "computer with a USB data cable." + ("" if sys.platform == "darwin" else
+                                                                " Linux asks once for your password."),
+                           "Wait until Progress says Done, then unplug. The console starts on the shelf."])
+            self.button(f, "Install", self.flash_mtk, go=True, anchor="w", pady=(10, 0))
+            self.text(f, "Not yet tried on a console: this step uses mtkclient, an open-source MediaTek tool. It "
+                         "checks its work and says plainly if the install did not work; a Windows PC can then do "
+                         "this step. Please report what happened on the project's GitHub page.", muted=True,
+                      pady=(6, 0))
 
     # ---- the work ----
     def ask_folder(self):
@@ -279,24 +370,22 @@ class App:
         self.card_shown.set(self.card_text(d))
         k, v = sc.kind(d), sc.version(d)
         if k == "pico" and v == self.ver:
-            self.card_state.configure(text="This card has Pico Advance %s. Step 1 is done; doing it again "
-                                           "rewrites the same files." % v)
-            self.card_go.configure(text="Update the card")
+            self.card_state.configure(text="This card already has Pico Advance %s. You can add games below." % v)
+            self.card_go.configure(text="Set up the card again")
         elif k == "pico":
             old = version_tuple(v)
-            self.card_state.configure(text="This card has Pico Advance %s. Step 1 updates it to %s and keeps "
-                                           "everything of yours.%s" % (v, self.ver or "this version",
-                                           " Then do step 2 once more: a console on %s cannot install a new version "
-                                           "by itself yet." % v if old and old < SELF_UPDATE else ""))
+            self.card_state.configure(text="This card has Pico Advance %s. Update it to %s: your games, saves and "
+                                           "settings stay.%s" % (v, self.ver or "this version",
+                                           " Then do step 2 once more: Pico Advance %s cannot update the console "
+                                           "by itself." % v if old and old < SELF_UPDATE else ""))
             self.card_go.configure(text="Update the card")
         elif k == "gammaos":
-            self.card_state.configure(text="This card has a GammaOS Pico menu, or a Pico Advance setup that "
-                                           "stopped. Step 1 makes it a Pico Advance card: the menu files are "
-                                           "replaced. Games and other files stay.")
+            self.card_state.configure(text="This card has the GammaOS Pico menu, or a setup that stopped. Setting "
+                                           "it up replaces the menu files. Games and other files stay.")
             self.card_go.configure(text="Set up the card")
         else:
-            self.card_state.configure(text="No Pico Advance on this card yet%s. Step 1 sets it up." %
-                                           (" (its files stay)" if k == "other" else ""))
+            self.card_state.configure(text="This card has no Pico Advance yet.%s" %
+                                           (" Its files stay." if k == "other" else ""))
             self.card_go.configure(text="Set up the card")
 
     def need_card(self):
@@ -355,8 +444,7 @@ class App:
         def work():
             self.q.put("%s the card %s..." % ("Updating" if update else "Setting up", card))
             sc.copy(self.src, card, say=self.q.put)
-            self.q.put("Done. The card has Pico Advance %s. Next: add your games on this page. Eject the card before you "
-                       "pull it out." % self.ver)
+            self.q.put("Done: the card has Pico Advance %s. Now add your games, or eject the card." % self.ver)
             if old and old < SELF_UPDATE:
                 self.q.put("This card had Pico Advance %s: do step 2 once more, so the console can install new "
                            "versions from the card by itself." % ".".join(map(str, old)))
@@ -387,8 +475,7 @@ class App:
         def work():
             jobs = ml.copy_games(list(paths), card, say=self.q.put)
             ml.run(jobs, cache_dir(), force=force, say=self.q.put)
-            self.q.put("Done. Eject the card. In the console, the games are then on the shelf; else put it in the "
-                       "console and switch it on.")
+            self.q.put("Done. Eject the card. If it is in the console, the new games then show on the shelf.")
         self.run(work)
 
     def lk_image(self):
