@@ -26,13 +26,10 @@ itself.
 The card can stay in the console: connect the console to a computer while it shows the shelf, and
 the computer sees this card as a USB drive. Eject it there when done.
 
-Games and labels from a computer: Pico Advance Setup (on the release page, for Windows, macOS and
-Linux) finds each game's label scan by the game's checksum, so file names do not matter. In it,
-choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders of
-them): they go to roms/gba/ with their labels in roms/gba/boxart/, a .rar unpacked, and a GBA BIOS
-among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels. The same
-program also updates this card to a new release, and keeps your files. A card with a newer release
-updates the console too: gammaos/lk.img is Pico Advance itself, and the console installs it at its
-next start (from 1.2.0 on). See the README on the project page.
+Games and labels from a computer: open Pico Advance Setup (on the release page, for Windows,
+macOS and Linux), choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders
+of them). Each game gets its cart label. The same program updates this card to a new release and
+keeps your files; the console then installs the update by itself. See the README on the project
+page.
 
 Source: https://github.com/ChunkLeChuck/pico-advance

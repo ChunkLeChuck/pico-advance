@@ -1,10 +1,8 @@
 Pico Advance for the KONKR Pocket Advance: the bootloader, release @VERSION@ (commit @COMMIT@)
 
-Pico Advance writes only the bootloader (LK), in both of its slots, lk_a and lk_b: the console
-starts the slot marked active, and a KONKR system update can leave that on B. Android, its data and
-every other partition stay as they are. With a Pico Advance microSD card in the slot the console
-starts Pico Advance; without it the console starts Android as before. The card's files are in the
-separate sdcard package.
+Pico Advance replaces only the bootloader. Android and everything else on the console stay as
+they are. With a Pico Advance microSD card in the slot the console starts Pico Advance; without it
+the console starts Android as before. The card's files are in the separate sdcard package.
 
   flash.bat               writes Pico Advance, or the stock bootloader, with SP Flash Tool
   pico-advance/           the Pico Advance LK for lk_a and lk_b, with its scatter file
@@ -12,10 +10,8 @@ separate sdcard package.
   SP Flash Tool v5.1924/  MediaTek's SP Flash Tool, unchanged (as GammaOS Pico ships it)
   SHA256SUMS              checksums of every file here
 
-SP Flash Tool talks to the console's own preloader over USB, so it works on a stock console with a
-locked bootloader. Nothing is unlocked or wiped, and Android's developer options and USB debugging
-are not needed. The preloader file in each folder is there because SP Flash Tool reads its memory
-setup to connect; it is not written.
+It works on a stock console. Nothing is unlocked or wiped, and Android's developer options and USB
+debugging are not needed.
 
 You need a Windows 10 or 11 PC and a USB-C cable that carries data. No driver is needed: Windows'
 own USB serial driver takes the console's port.
@@ -47,7 +43,7 @@ Power on buttons
   SELECT + START held        start Android
   SELECT + START + R held    the bootloader (fastboot)
 
-If the console does not start after a flash, SP Flash Tool writes the stock LK whatever is in the
-slots, since it works below them.
+If the console does not start after a flash, run flash.bat again and press 2: this works even
+then.
 
 Source: https://github.com/ChunkLeChuck/pico-advance
