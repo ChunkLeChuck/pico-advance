@@ -150,7 +150,7 @@ class App:
         ttk.Label(outer, text="Progress", style="Muted.TLabel").pack(anchor="w", pady=(8, 2))
         box = ttk.Frame(outer)
         box.pack(fill="both")
-        self.log = tk.Text(box, height=4, wrap="word", state="disabled", font=(FONT, BASE), relief="flat",
+        self.log = tk.Text(box, height=3, wrap="word", state="disabled", font=(FONT, BASE), relief="flat",
                            padx=8, pady=6, highlightthickness=1,
                            **colours(highlightbackground=self.pal["border"], highlightcolor=self.pal["border"],
                                      background=self.pal["field"], foreground=self.pal.get("fg")))
@@ -181,7 +181,7 @@ class App:
         return f
 
     def head(self, f, text):
-        ttk.Label(f, text=text, style="Head.TLabel").pack(anchor="w", pady=(14, 2))
+        ttk.Label(f, text=text, style="Head.TLabel").pack(anchor="w", pady=(10, 2))
 
     def text(self, f, text, muted=False, pady=(0, 0)):
         ttk.Label(f, text=text, wraplength=WRAP, justify="left",
@@ -215,11 +215,10 @@ class App:
 
     def tab_card(self, tabs):
         f = self.page(tabs, "1. SD card", "Set up the SD card",
-                      "Puts Pico Advance on a microSD card and adds your games. Nothing on the card is erased: "
-                      "your games, saves and settings stay.")
+                      "Puts Pico Advance and your games on a microSD card. Nothing on the card is erased.")
         self.head(f, "Your SD card")
-        self.text(f, "Put the card in this computer. On a console that already runs Pico Advance, the card can stay "
-                     "in it: connect the console with a USB data cable while it shows the shelf.", muted=True)
+        self.text(f, "Put the card in this computer, or connect a console that runs Pico Advance (see Updating "
+                     "later).", muted=True)
         self.card_row(f)
         self.card_state = ttk.Label(f, text="", wraplength=WRAP, justify="left")
         self.card_state.pack(anchor="w", pady=(6, 0))
@@ -227,7 +226,7 @@ class App:
         self.head(f, "Add games")
         self.text(f, "Drop your games or a folder of games here. They go to roms/gba on the card, each with its "
                      "cart label.")
-        self.drop = tk.Label(f, text="Drop games here", height=2, font=(FONT, BASE + 2),
+        self.drop = tk.Label(f, text="Drop games here", height=1, pady="4p", font=(FONT, BASE + 2),
                              relief="flat" if self.pal["border"] else "groove", highlightthickness=1,
                              **colours(background=self.pal["field"], foreground=self.pal["muted"],
                                        highlightbackground=self.pal["border"]))
@@ -251,8 +250,12 @@ class App:
                                              if sys.platform == "darwin" else "in your file manager, click Eject."),
                        "The first time: go to step 2 and install Pico Advance on the console.",
                        "After that: put the card in the console and switch it on."])
-        self.text(f, "To update later: get the newest Pico Advance Setup and do this page again. The console "
-                     "updates itself at its next start.", muted=True, pady=(8, 0))
+        self.head(f, "Updating later")
+        self.steps(f, ["Get the newest Pico Advance Setup and open it.",
+                       "On the shelf, connect the console to this computer with a USB data cable. The card stays in "
+                       "the console.",
+                       "Click \"Update the card\" and wait for Done. Your games, saves and settings stay.",
+                       "Eject the drive, unplug the cable, then switch the console off and on: it updates itself."])
 
     def tab_console(self, tabs):
         f = self.page(tabs, "2. Console (first time only)", "Install Pico Advance on the console",
@@ -376,8 +379,8 @@ class App:
             old = version_tuple(v)
             self.card_state.configure(text="This card has Pico Advance %s. Update it to %s: your games, saves and "
                                            "settings stay.%s" % (v, self.ver or "this version",
-                                           " Then do step 2 once more: Pico Advance %s cannot update the console "
-                                           "by itself." % v if old and old < SELF_UPDATE else ""))
+                                           " Then install once more on the Console page: Pico Advance %s cannot "
+                                           "update the console by itself." % v if old and old < SELF_UPDATE else ""))
             self.card_go.configure(text="Update the card")
         elif k == "gammaos":
             self.card_state.configure(text="This card has the GammaOS Pico menu, or a setup that stopped. Setting "
@@ -446,7 +449,7 @@ class App:
             sc.copy(self.src, card, say=self.q.put)
             self.q.put("Done: the card has Pico Advance %s. Now add your games, or eject the card." % self.ver)
             if old and old < SELF_UPDATE:
-                self.q.put("This card had Pico Advance %s: do step 2 once more, so the console can install new "
+                self.q.put("This card had Pico Advance %s: install once more on the Console page, so the console can install new "
                            "versions from the card by itself." % ".".join(map(str, old)))
         self.run(work)
 
