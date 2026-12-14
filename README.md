@@ -30,10 +30,10 @@ better.
 - Play time shown on the shelf
 - RetroAchievements (softcore); unlocks made offline are sent once Wi-Fi is on again
 - USB drive mode: copy games from a computer without taking the card out
-- Cart labels made on the console for games copied over USB
+- Cart labels made automatically, by the setup or on the console for games copied over USB
 - Auto power off and Battery care (charging stops at 90 %)
 - Profiles: each player has their own saves, settings and achievements
-- Updates install by themselves after you update the card with the setup
+- Easy updates: the setup puts the new version on the card, and the console restarts by itself to install it
 - Wi-Fi is off at every power on
 
 | | |

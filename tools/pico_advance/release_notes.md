@@ -2,7 +2,7 @@ Pico Advance replaces the bootloader of the KONKR Pocket Advance and runs GBA ga
 
 **New in this release**
 
-- Updates install by themselves: update the card with the setup, and the console restarts and installs the new version.
+- Easier updates: the setup puts the new version on the card, and the console restarts by itself to install it.
 - Profiles: each player has their own saves, settings, button maps, achievements and play time. Find them in Settings > Profile.
 - A smaller, cleaner game menu and Settings.
 - Settings > Shelf: hide the clock or the profile name on the shelf.
