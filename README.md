@@ -32,6 +32,8 @@ better.
 - USB drive mode: copy games from a computer without taking the card out
 - Cart labels made on the console for games copied over USB
 - Auto power off and Battery care (charging stops at 90 %)
+- Profiles: each player has their own saves, settings and achievements
+- Updates install by themselves: update the card, eject it, and the console restarts into the new version
 - Wi-Fi is off at every power on
 
 | | |
@@ -66,6 +68,10 @@ Android's developer options and USB debugging are not needed.
      (`sudo apt install libarchive-tools` on Debian and Ubuntu).
 
 ### 2. Follow the page
+
+| A new card | A card with Pico Advance |
+|---|---|
+| ![Pico Advance Setup with a new card: the card, the games, the install on the console](documentation/screenshots/pico-advance/setup-install.png) | ![Pico Advance Setup with a card that has Pico Advance: the card, the games, then eject](documentation/screenshots/pico-advance/setup-update.png) |
 
 1. **The SD card.** Put the card in the computer; the setup finds it. Click **Set up the card**:
    Pico Advance's files go to the root of the card; nothing is erased or formatted. The card has
@@ -137,9 +143,16 @@ the console's own buttons.
 
 | | |
 |---|---|
-| ![Settings](documentation/screenshots/pico-advance/settings.png) | ![Headphones](documentation/screenshots/pico-advance/headphones.png) |
-| ![Power: Battery care](documentation/screenshots/pico-advance/power-battery-care.png) | ![Power: Auto power off](documentation/screenshots/pico-advance/power-auto-sleep.png) |
+| ![Settings](documentation/screenshots/pico-advance/settings.png) | ![Controls, beside the main list](documentation/screenshots/pico-advance/controls.png) |
+| ![Power: Battery care](documentation/screenshots/pico-advance/power-battery-care.png) | ![Power: Auto power off](documentation/screenshots/pico-advance/power-auto-power-off.png) |
+| ![Shelf: Hide clock and Hide profile](documentation/screenshots/pico-advance/shelf-page.png) | ![Bluetooth headphones](documentation/screenshots/pico-advance/headphones.png) |
 
+Date & Time, Controls, Link, Power and Shelf open beside the main list; the other pages open in
+its place.
+
+- **Profile**: each player's own saves, settings, button maps, achievements and play time. Add,
+  rename, switch or remove profiles here; switching restarts the console. Wi-Fi, Bluetooth, the
+  games and their labels are shared.
 - **Date & Time**: the clock for games with a clock in the cart (Pokemon Ruby, Sapphire and
   Emerald, Boktai).
 - **Wi-Fi**: find, join and manage networks.
@@ -148,7 +161,7 @@ the console's own buttons.
 - **Achievements**: sign in to RetroAchievements (softcore). A game needs Wi-Fi once, at its first
   start.
 - **Controls**: rumble strength, and rewind, fast forward and turbo on or off.
-- **Auto resume**: start the last game where you left off (on by default).
+- **Auto resume**: each game continues where you left it (on by default).
 - **Link**: two players over Bluetooth. Off by default, and not yet tested on two consoles.
 - **Power**: Battery care (charging stops at 90 %) and Auto power off (screen off after 2 minutes
   without a button, console off after 10 minutes on battery; on a charger the screen just stays
