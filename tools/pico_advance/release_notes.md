@@ -2,11 +2,19 @@ Pico Advance replaces the bootloader of the KONKR Pocket Advance and runs GBA ga
 
 **New in this release**
 
-- Grid and Ghosting are now on by default for new installs.
+- Updates install by themselves: update the card with the setup (the card can stay in the console, over USB), eject it, and the console restarts and installs the new version.
+- Profiles: each player has their own saves, settings, button maps, achievements and play time. Add, rename and switch them in Settings > Profile.
+- A smaller, cleaner game menu and Settings. Settings pages slide out beside the main list.
+- Settings > Shelf: hide the clock or the profile name in the corner of the shelf.
+- Auto sleep is now called Auto power off.
+- Save states are gone from the game menu. Games keep their own saves, and Auto resume still continues each game where you left it.
+- The setup is one page: it finds the SD card by itself, adds your games, and shows only the steps your card needs. It follows the computer's dark mode.
+- The console install now also runs on macOS and Linux (experimental).
+- A fix for USB drive mode not opening after a quick replug.
 
 For everything new in 1.1, see the [1.1.0 release notes](https://github.com/ChunkLeChuck/pico-advance/releases/tag/v1.1.0).
 
-To update, open the new setup, update the card, then install on the console once more (the setup shows this for a card from 1.1.1 or older). From this version on, updating the card is all an update needs: with the card in, the console installs the new version by itself. Your games, saves and labels won't be harmed.
+To update from 1.1.1 or older: open the new setup, update the card, then install on the console once more (the setup shows this for such a card). After that, updating the card is all an update needs. Your games, saves and labels won't be harmed.
 
 **Which file to download**
 
