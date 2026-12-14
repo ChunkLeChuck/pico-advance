@@ -171,7 +171,6 @@ struct pi_job {
 	{ "ff_hold", "Fast forward (hold)", J_HOT, PH_FF_HOLD, NB }, \
 	{ "rewind", "Rewind", J_HOT, PH_RW, NB }, \
 	{ "rewind_hold", "Rewind (hold)", J_HOT, PH_RW_HOLD, PB_L2 }, \
-	{ "save", "Save state", J_HOT, PH_SAVE, NB }, { "load", "Load state", J_HOT, PH_LOAD, NB }, \
 	{ "restart", "Reset Game", J_HOT, PH_RESTART, NB }, { "menu", "Open the menu", J_HOT, PH_MENU, NB }
 
 /* the GBA: X fires A, Y fires B, as the turbo buttons always did. Pico Advance: the same, only with
@@ -609,15 +608,13 @@ static void hot_run(int hk)
 	if (hk == PH_SCREEN || hk == PH_BRIGHT_DN || hk == PH_BRIGHT_UP) { if (c && c->hot) c->hot(hk); return; }
 	if (hk == PH_EJECT) { if (c && c->change && c->exit_item >= 0) c->change(c->exit_item, 0, 1); return; }
 	if (!c || !c->change || S.netplay) return;
-	if (hk == PH_SAVE) item = c->save_item;
-	else if (hk == PH_LOAD) item = c->load_item;
-	else if (hk == PH_RESTART) item = c->reset_item;
+	if (hk == PH_RESTART) item = c->reset_item;
 	else if (hk == PH_SPECIAL) item = S.special;
 	if (item < 0) return;
 	if (c->status) c->status[0] = 0;
 	S.note_job = job_index(J_HOT, hk);
 	c->change(item, 0, 1);
-	/* what it says (a state is written from the card's thread: "State saved" comes a moment later) */
+	/* what it says */
 	S.note_until = (ms_now() + 4000u) | 1u;
 }
 
@@ -831,8 +828,8 @@ void pico_input_debug(const char *arg)
 {
 	unsigned int m = 0, ms = 0;
 	const char *p = arg;
-	if (!strncmp(arg, "toast", 5)) {	/* a hotkey's note, as a save would show it */
-		if (pico_ra_toast) pico_ra_toast("Save state", "State saved", 1);
+	if (!strncmp(arg, "toast", 5)) {	/* a hotkey's note, as a reset would show it */
+		if (pico_ra_toast) pico_ra_toast("Reset Game", "Game reset", 1);
 		return;
 	}
 	while (*p && *p != ':') {

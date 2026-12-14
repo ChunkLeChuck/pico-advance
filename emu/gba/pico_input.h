@@ -40,7 +40,7 @@ enum { PB_KPA_RC = PB_EXTRA, PB_KPA_LC, PB_KPA_K, PB_KPA_TOP, PB_KPA_KEY0 };
 #endif
 
 /* the hotkeys. The core runs Screen, Brightness and Eject (struct igm_core's hot) */
-enum { PH_FF, PH_FF_HOLD, PH_RW, PH_RW_HOLD, PH_SAVE, PH_LOAD, PH_RESTART, PH_MENU, PH_SPECIAL,
+enum { PH_FF, PH_FF_HOLD, PH_RW, PH_RW_HOLD, PH_RESTART, PH_MENU, PH_SPECIAL,
        PH_SCREEN, PH_BRIGHT_DN, PH_BRIGHT_UP, PH_EJECT, PH_COUNT };
 
 struct igm_core;

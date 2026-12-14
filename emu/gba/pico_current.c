@@ -2851,7 +2851,7 @@ extern void ayaneo_overlay_live(int (*paint)(unsigned int *, unsigned int, unsig
 extern int ayaneo_overlay_live_up(void);
 extern volatile int g_dbg_key, g_dbg_key_hold;
 typedef struct { int kind, item, icon; const char *label; } igm_line;
-enum { IC_PLAY, IC_SAVE, IC_LOAD, IC_DISPLAY, IC_SOUND, IC_SPEED, IC_SYSTEM, IC_RESET, IC_EXIT, IC_N, IC_NONE = -1 };
+enum { IC_PLAY, IC_DISPLAY, IC_SOUND, IC_SPEED, IC_SYSTEM, IC_RESET, IC_EXIT, IC_N, IC_NONE = -1 };
 static const char *const k_igm_page[IGM_NPAGES] = { "", "Display", "Sound", "Gameplay", "System", "Core options",
 						   "Achievements", "Cheats", "Controls", "Netplay" };
 static const signed char k_igm_page_ic[IGM_NPAGES] = { IC_NONE, IC_DISPLAY, IC_SOUND, IC_SPEED, IC_SYSTEM, IC_SYSTEM,
@@ -2926,7 +2926,7 @@ static float igm_smooth(float t) { return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 -
 
 static int igm_load(void)
 {
-	static const char *const ic[IC_N] = { "ig_play", "ig_save", "ig_load", "ig_display", "ig_sound", "ig_speed",
+	static const char *const ic[IC_N] = { "ig_play", "ig_display", "ig_sound", "ig_speed",
 					      "ig_system", "ig_reset", "ig_exit" };
 	unsigned int W, H;
 	int i;
@@ -3051,9 +3051,7 @@ static int igm_lines(int page, igm_line *out)
 		if (r->kind == IGM_LINK) {
 			if (r->item == IGM_CORE && (!c->opt_n || !c->opt_n())) continue;
 			l->label = tr(k_igm_page[r->item]); l->icon = k_igm_page_ic[r->item];
-		} else if (r->item == c->save_item) { l->label = tr("Save state"); l->icon = IC_SAVE; }
-		else if (r->item == c->load_item) { l->label = tr("Load state"); l->icon = IC_LOAD; }
-		else if (r->item == c->reset_item) { l->label = tr("Reset game"); l->icon = IC_RESET; }
+		} else if (r->item == c->reset_item) { l->label = tr("Reset game"); l->icon = IC_RESET; }
 		else if (r->item == c->exit_item) { l->label = tr("Exit game"); l->icon = IC_EXIT; }
 		else {
 			const char *lb = c->label(r->item);
@@ -3092,17 +3090,6 @@ static const char *igm_value(int page, const igm_line *l, char *buf)
 		return buf;
 	}
 	if (l->kind == IGM_LINK || l->item < 0) return 0;
-	if ((l->item == c->save_item || l->item == c->load_item) && c->slot_item >= 0) {
-		char v[96], w[32], *sp;
-		c->value(c->slot_item, v);
-		sp = strchr(v, ' ');
-		if (sp) {	/* "3 used": the slot, then its word with a capital ("Used") */
-			*sp = 0;
-			snprintf(w, sizeof w, "%c%s", sp[1] >= 'a' && sp[1] <= 'z' ? sp[1] - 32 : sp[1], sp[1] ? sp + 2 : "");
-			snprintf(buf, 96, tr("Slot %s \xC2\xB7 %s"), v, tr(w));
-		} else snprintf(buf, 96, tr("Slot %s"), v);
-		return buf;
-	}
 	if (l->kind == IGM_ACTION) return 0;
 	if (l->kind == IGM_INFO && l->label) {	/* a figure: at most once a second (it may ask the gauge) */
 		int r = (int)(l - s_igm_ln);
@@ -3343,8 +3330,6 @@ int pico_igm_frame(unsigned int keys)
 		if (dir) {
 			if (G.page == IGM_CORE) c->opt_change(l->item, dir);
 			else if (l->kind == IGM_VALUE) { if (c->change(l->item, dir, 0)) { G.closing = 1; G.latch = 0; } }
-			else if ((l->item == c->save_item || l->item == c->load_item) && c->slot_item >= 0 && l->item >= 0)
-				c->change(c->slot_item, dir, 0);
 			else if (l->kind == IGM_LINK && dir > 0) { igm_go(l->item, 1); return -1; }
 			else return -1;
 			G.nudge_row = sel; G.nudge_dir = dir; G.nudge_t = 0; G.dirty = 1;
@@ -3420,8 +3405,7 @@ static void igm_rows(int page, float dx, int op, int wash)
 		/* a link shows no value, except Achievements' count ("12/40", Sign in, Off) */
 		v = ln[i].kind == IGM_LINK && ln[i].item != IGM_ACH && ln[i].item != IGM_CHT ? 0 : igm_value(page, &ln[i], vb);
 		{	/* the value takes at most 55 % of the row (cut with an ellipsis), the name what is left */
-			int arrows = f && v && v[0] && (ln[i].kind == IGM_VALUE || (page != IGM_ACH && page != IGM_CTL && page != IGM_NET && (ln[i].item == G.c->save_item ||
-				     ln[i].item == G.c->load_item) && G.c->slot_item >= 0));
+			int arrows = f && v && v[0] && ln[i].kind == IGM_VALUE;
 			int room = ln[i].kind == IGM_LINK ? G.chev.w + U(16) : U(40);
 			if (v && v[0]) {
 				v = fit_str(&G.sval, v, U(rw) * 55 / 100 - (arrows ? 2 * G.chev.w + U(12) : 0), vfit, sizeof vfit);
@@ -3456,8 +3440,7 @@ static void igm_rows(int page, float dx, int op, int wash)
 				float e = igm_ease(G.nudge_t);
 				nudge = (int)((1 - e) * U(12)) * G.nudge_dir; vop = (int)(rop * (.35f + .65f * e));
 			}
-			if (f && (ln[i].kind == IGM_VALUE || (page != IGM_ACH && page != IGM_CTL && page != IGM_NET && (ln[i].item == G.c->save_item || ln[i].item == G.c->load_item)
-								&& G.c->slot_item >= 0))) {	/* Left / Right change it */
+			if (f && ln[i].kind == IGM_VALUE) {	/* Left / Right change it */
 				draw_mask(&G.chev, vx - G.chev.w, yy + (ph - G.chev.h) / 2, C_INK, rop);
 				vx -= G.chev.w + U(6);
 			}
@@ -3467,8 +3450,7 @@ static void igm_rows(int page, float dx, int op, int wash)
 				uint32_t vc = tone == 1 ? 0xFFC870u : tone == 2 ? 0xFFD36Bu : f ? C_INK : C_MUTED;
 				text(&G.sval, vx + nudge, yy + (int)(ph * .61f), v, vc, vop, 2, 0, 0);
 			}
-			if (f && (ln[i].kind == IGM_VALUE || (page != IGM_ACH && page != IGM_CTL && page != IGM_NET && (ln[i].item == G.c->save_item || ln[i].item == G.c->load_item)
-								&& G.c->slot_item >= 0)))
+			if (f && ln[i].kind == IGM_VALUE)
 				draw_mask(&G.back, vx - w - U(6) - G.back.w, yy + (ph - G.back.h) / 2, C_INK, rop);
 			if (len >= 2 && v[len - 1] == '%' && v[0] >= '0' && v[0] <= '9') {	/* a level: its bar */
 				int k = 0, bw = U(64), bx;
@@ -3763,15 +3745,12 @@ static int pg_text(const char *s, int x, int y, uint32_t rgb, int draw)
 	}
 	return x > x0 ? x - x0 - 1 : 0;
 }
-/* the row's value as the label shows it: a save slot's word after its dot left out ("Slot 2") */
+/* the row's value as the label shows it, in buf (a value of a shared buffer outlives the next row) */
 static const char *pg_value(int i, char *buf)
 {
 	const char *v = s_igm_ln[i].kind == IGM_LINK ? 0 : igm_value(G.page, &s_igm_ln[i], buf);
-	char *dot;
 	if (!v || !v[0]) return 0;
-	if (v != buf) { snprintf(buf, 96, "%s", v); v = buf; }
-	dot = strstr(buf, " \xC2\xB7");
-	if (dot) *dot = 0;
+	if (v != buf) snprintf(buf, 96, "%s", v);
 	return buf;
 }
 /* the GBA's 240 x 160 grid on a screen of W x H: each of its pixels a block of the screen's */
@@ -3895,8 +3874,9 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	int blink = pause ? 0 : pg_blink(), dim;
 	int toast = !pause && G.toast[0] && G.toast_t < 2.2f;
 	/* The menu: the label at the left edge, sliding in from beyond it as the menu opens (out as it
-	 * closes), the game never darkened, so a change on Screen, Grid or Ghosting shows as it is made.
-	 * Auto sleep's pause: centred, the game darkened by half, as before. */
+	 * closes), the game never darkened, so a change on Screen, Grid or Ghosting shows as it is made;
+	 * drawn three quarters the game's pixel size. Auto sleep's pause: centred, the game darkened by
+	 * half, as before. */
 	int x = -148 + (int)(152 * igm_ease(G.show) + .5f);
 	uint32_t sig = 2166136261u;
 	dim = pause ? (int)(128 * igm_ease(G.show)) : 0;
@@ -3907,7 +3887,7 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 		if (pause) { val[i] = 0; lab[i] = "Press B to continue"; steps[i] = 0; continue; }
 		v = val[i] = pg_value(i, vb[i]);
 		lab[i] = l->label;
-		steps[i] = l->kind == IGM_VALUE || ((l->item == G.c->save_item || l->item == G.c->load_item) && G.c->slot_item >= 0);
+		steps[i] = l->kind == IGM_VALUE;
 		for (; v && *v; v++) sig = (sig ^ (uint8_t)*v) * 16777619u;
 		sig = (sig ^ 0xFFu) * 16777619u;
 	}
@@ -3920,6 +3900,11 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	G.last_paint = gpt4_get_current_tick();
 	g_fb = buf; g_W = (int)W; g_H = (int)H; g_track = 0;
 	pg_place((int)W, (int)H);
+	if (!pause && s_pg_s > 3) {	/* the menu on a finer grid than the game's (3 screen pixels to its
+					 * pixel, not 4): a smaller label, letters and all, at the game's left edge */
+		s_pg_s--;
+		s_pg_oy = ((int)H - 160 * s_pg_s) / 2;
+	}
 	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* (the pause: the game darkened by half) */
 	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
 	if (pause && !up) return 1;	/* the pause's label comes and goes at once; the dark fades */

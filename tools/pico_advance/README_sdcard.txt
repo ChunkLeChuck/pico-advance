@@ -19,7 +19,7 @@ flash package).
   licences/         the licences of the emulators, RetroAchievements, the fonts and the shelf's
                     art and sounds
 
-The console makes saves/gba/ (saves), states/armgba/ (save states) and gammaos/ra/ and
+The console makes saves/gba/ (saves), states/armgba/ (where auto resume carries on) and gammaos/ra/ and
 gammaos/net/ (the RetroAchievements account and the unlocks to send, the saved Wi-Fi networks)
 itself.
 

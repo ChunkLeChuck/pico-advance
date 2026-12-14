@@ -28,9 +28,8 @@ struct igm_row { short item; unsigned char page, kind; };
 struct igm_core {
 	const struct igm_row *rows;
 	int nrows;
-	/* the core's items with a part of their own (-1 when it has none): the save slot is changed
-	 * with Left/Right on the save and load rows rather than shown as a row */
-	int slot_item, save_item, load_item, reset_item, exit_item;
+	/* the core's items with a part of their own (-1 when it has none) */
+	int reset_item, exit_item;
 	const char *(*label)(int item);
 	const char *(*value)(int item, char *buf);      /* buf holds 96 */
 	int (*change)(int item, int dir, int act);       /* the core's handler; 1 closes the menu */

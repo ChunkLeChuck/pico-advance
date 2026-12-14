@@ -125,7 +125,7 @@ class App:
                   "card that already has Pico Advance, it replaces these files with the ones of this version: this is "
                   "how you update the card.")
         self.para(f, "Your data",
-                  "Nothing is erased, and the card is not formatted. Your games, saves, save states, labels, BIOS, "
+                  "Nothing is erased, and the card is not formatted. Your games, saves, labels, BIOS, "
                   "settings, Wi-Fi networks and RetroAchievements account stay as they are. Other files on the card "
                   "stay too, except a README.txt at its top, which becomes Pico Advance's.")
         self.para(f, "The card",

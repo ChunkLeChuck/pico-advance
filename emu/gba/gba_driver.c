@@ -442,29 +442,16 @@ volatile unsigned int g_dbg_legacy_refused;   /* oem mode: partition state / sav
 #define GBA_STATE_MAGIC	0x53414247u	/* "GBAS" */
 #define GBA_STATE_MAX	(1u * 1024 * 1024)	/* 512 KB gpSP state + hdr, block-aligned */
 
-#define STATES_ON_CARD() sd_mode_on()	/* a manual state is a card file (its RetroAchievements progress beside it) */
 /* RetroAchievements' hardcore limits how often the menu may pause the game (pico_ra.c) */
 static int ra_may_pause(void)
 {
 	extern int pico_ra_may_pause(void) __attribute__((weak));
 	return !pico_ra_may_pause || pico_ra_may_pause();
 }
-/* RetroAchievements' hardcore holds (pico_ra.c, on the consoles with Wi-Fi): no state loads, no rewind */
-static int ra_hardcore_now(void)
-{
-	extern int pico_ra_hardcore(void) __attribute__((weak));
-	return pico_ra_hardcore && pico_ra_hardcore();
-}
 static int  sd_mode_on(void);            /* defined after the SD globals below */
 static int  sd_state_write(unsigned char *scratch);
 static int  sd_state_read(unsigned char *scratch, const char *ext);
-static int  sd_manual_write(unsigned char *scratch);
-static int  sd_manual_read(unsigned char *scratch);
 static void sd_sav_write(void);
-static void sd_sav_write_bg(void);
-static int  sd_manual_write_bg(unsigned char *scratch, char *status);
-static int  manual_state_write(unsigned char *scratch);  /* menu Save State -> selected slot */
-static int  manual_state_read(unsigned char *scratch);   /* menu Load State -> selected slot */
 
 static int state_write(unsigned char *scratch)
 {
@@ -490,26 +477,11 @@ static int state_read(unsigned char *scratch)
 	return sd_mode_on() ? sd_state_read(scratch, "sus") : 0;
 }
 
-/* the state a launch opens (gba_launch_state): "sus" the suspend point, "st0".."st2" a slot */
+/* the state a launch opens (gba_launch_state): "sus" the suspend point */
 static int state_read_open(unsigned char *scratch, const char *ext)
 {
 	if (sd_mode_on()) return sd_state_read(scratch, ext);
 	(void)ext;
-	return state_read(scratch);
-}
-
-/* Manual Save/Load wrappers (menu): SD uses the selected slot st0..2; the legacy partition path
- * has a single fixed state region (no slots), so it falls back to the suspend state_write/read. */
-static int manual_state_write(unsigned char *scratch)
-{
-	if (sd_mode_on()) return sd_manual_write(scratch);
-	return state_write(scratch);
-}
-static int manual_state_read(unsigned char *scratch)
-{
-	extern volatile int g_gba_test_noio;
-	if (g_gba_test_noio) return 0;    /* load testing: from reset only */
-	if (sd_mode_on()) return sd_manual_read(scratch);
 	return state_read(scratch);
 }
 
@@ -1853,7 +1825,7 @@ unsigned menu_keys(void)	/* exported for gba_menu.c (carousel) */
 #define MI_BOOTROW MI_INTROBG
 enum {
 	MI_BRIGHT, MI_VOLUME, MI_FILTER, MI_ASPECT, MI_COLORCORRECT, MI_LOADBOOT, MI_RESUME, MI_BOOTROW, MI_SKIPINTRO,
-	MI_SLOT, MI_LOADSTATE, MI_SAVESTATE, MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
+	MI_BATTERY, MI_CPU, MI_PANEL, MI_STROBE, MI_PREEMPT, MI_REWIND, MI_BENCH, MI_SHOWFPS, MI_LATLED, MI_CORESET, MI_RESET, MI_CLOSE, MI_FFCAP, MI_BIGCORE, MI_BIGMHZ, MI_SCALE0, MI_SCALE1, MI_SCALE2, MI_SCALE3,
 	MI_GHOST,	/* the GBA screen's ghosting (emu/gba/pa_lcd.c) */
 	MI_DPAD,	/* the D-pad eight or four ways, the game's own (pico_input_four_way) */
 	MI_SUN,		/* a light sensor cartridge's sunlight (Boktai): the core's Solar Sensor option */
@@ -1865,9 +1837,6 @@ enum {
  * ayaneo_gbc_show_frame (mt_disp_drv.c); session-scoped, defaults to Pixel = current behaviour. */
 extern volatile int g_gba_aspect;
 
-/* Manual save-state slot (0..GBA_SLOT_COUNT-1). Session-scoped; the .st<slot> files persist. */
-#define GBA_SLOT_COUNT 3
-static int s_gba_slot;
 
 int gba_motion_info(int out[6]);
 static void gba_igm_opt_change(int i, int dir);
@@ -1927,9 +1896,6 @@ static const char *menu_value(int item, char *buf)
 			     p = mi_puts(p, x ? x : g_gba_aspect == 2 ? "Stretch" : g_gba_aspect == 1 ? "Fit" : "Pixel Perfect"); break; }
 	case MI_SCALE0: case MI_SCALE1: case MI_SCALE2: case MI_SCALE3:
 		p = pico_scale_row_value(PICO_SCALE_GBA, item - MI_SCALE0, p); break;
-	case MI_SLOT:      p = mi_putu(p, (unsigned)s_gba_slot); break;
-	case MI_LOADSTATE:
-	case MI_SAVESTATE:
 	case MI_RESET:     p = mi_puts(p, "[A]"); break;
 	case MI_BATTERY: {
 		extern int ayaneo_gauge_time_str(char *out, int n);
@@ -1995,9 +1961,6 @@ static const char *menu_label(int item)
 	case MI_INTROBG:   return "BIOS Intro Background";
 	case MI_SKIPINTRO: return "Skip BIOS Intro";
 	case MI_ASPECT:    return "Aspect Ratio";
-	case MI_SLOT:      return "Save Slot";
-	case MI_LOADSTATE: return "Load State";
-	case MI_SAVESTATE: return "Save State";
 	case MI_BATTERY:   return "Battery";
 	case MI_CPU:       return "CPU Clock";
 	case MI_SCALE0: case MI_SCALE1: case MI_SCALE2: case MI_SCALE3: return pico_scale_row_label(item - MI_SCALE0);
@@ -2018,13 +1981,12 @@ static const char *menu_label(int item)
 	return "";
 }
 
-volatile unsigned int g_dbg_savestate_ms[3];   /* oem persist: the last menu save, state and battery save ms, and how many */
 static int s_menu_sel;
 static char s_menu_status[48];
 
 static void gba_screen_keep(void);	/* the game's own screen choice to the card (with gba_ra_core_ready) */
 static void gba_dpad_keep(int four);	/* the game's own D-pad choice, in force and to the card (the same) */
-static int menu_change(int item, int dir, int act, unsigned char *state, char *status)
+static int menu_change(int item, int dir, int act, char *status)
 {
 	int changed = 1;
 	status[0] = 0;
@@ -2085,27 +2047,6 @@ static int menu_change(int item, int dir, int act, unsigned char *state, char *s
 		changed = pico_scale_row_change(PICO_SCALE_GBA, item - MI_SCALE0, dir);
 		if (changed && item == MI_SCALE1) preempt_apply_cpu(ayaneo_get_preempt_frames());   /* a filter on the screen's pixels costs more */
 		break;
-	case MI_SLOT:     if (dir) s_gba_slot = (s_gba_slot + dir + GBA_SLOT_COUNT) % GBA_SLOT_COUNT; changed = 0; break;
-	case MI_LOADSTATE: if (act && s_gba_np) { mi_puts(status, "Not during netplay"); }
-			   else if (act && ra_hardcore_now()) { mi_puts(status, "Load state is off in hardcore"); } else if (act) { int ok = manual_state_read(state); if (ok) { gba_rewind_arm(); if (!STATES_ON_CARD()) { extern void pico_ra_state_loaded(void) __attribute__((weak)); if (pico_ra_state_loaded) pico_ra_state_loaded(); } } mi_puts(status, ok ? "State loaded" : "No save state"); } changed = 0; break;
-	case MI_SAVESTATE: if (act) {
-		/* the state and the battery save go to the card from the writer's thread, so the game and
-		 * its sound go on; the note comes once the state is there. oem persist: the time the game
-		 * itself was held (the state taken and handed over), ms */
-		extern volatile unsigned int g_dbg_savestate_ms[3];
-		unsigned int t0 = gpt4_get_current_tick();
-		int ok;
-		if (sd_mode_on()) ok = sd_manual_write_bg(state, status);
-		else
-		{ ok = manual_state_write(state); mi_puts(status, ok ? "State saved" : "Save failed"); }
-		g_dbg_savestate_ms[0] = (gpt4_get_current_tick() - t0) / 13000u;
-		t0 = gpt4_get_current_tick();
-		if (sd_mode_on()) sd_sav_write_bg();
-		else
-		sav_save(state);
-		g_dbg_savestate_ms[1] = (gpt4_get_current_tick() - t0) / 13000u;
-		g_dbg_savestate_ms[2]++;
-		if (!ok) mi_puts(status, "Save failed"); } changed = 0; break;
 	case MI_RESET:
 			  if (act && s_gba_np) {	/* the host's, on both consoles at the same frame */
 				extern int pico_np_is_host(void);
@@ -2153,7 +2094,7 @@ static void menu_toggle(void)
 	menu_keys();		/* drop the AYA edge */
 }
 
-static void menu_tick(unsigned char *state)
+static void menu_tick(void)
 {
 	extern void ayaneo_menu_overlay_mark_dirty(void);
 	unsigned k = menu_keys();
@@ -2183,9 +2124,9 @@ static void menu_tick(unsigned char *state)
 	}
 	if (k & MK_UP)    { s_menu_sel = (s_menu_sel + MI_COUNT - 1) % MI_COUNT; s_menu_status[0] = 0; }
 	if (k & MK_DOWN)  { s_menu_sel = (s_menu_sel + 1) % MI_COUNT; s_menu_status[0] = 0; }
-	if (k & MK_LEFT)  { if (menu_change(s_menu_sel, -1, 0, state, s_menu_status)) s_menu_open = 0; }
-	if (k & MK_RIGHT) { if (menu_change(s_menu_sel, +1, 0, state, s_menu_status)) s_menu_open = 0; }
-	if (k & MK_A)     { if (menu_change(s_menu_sel, 0, 1, state, s_menu_status)) { s_menu_open = 0; pico_input_hold_back(); } }
+	if (k & MK_LEFT)  { if (menu_change(s_menu_sel, -1, 0, s_menu_status)) s_menu_open = 0; }
+	if (k & MK_RIGHT) { if (menu_change(s_menu_sel, +1, 0, s_menu_status)) s_menu_open = 0; }
+	if (k & MK_A)     { if (menu_change(s_menu_sel, 0, 1, s_menu_status)) { s_menu_open = 0; pico_input_hold_back(); } }
 	if (k & MK_B)     { s_menu_open = 0; pico_input_hold_back(); }
 }
 
@@ -2198,12 +2139,9 @@ static const struct igm_row k_gba_igm_rows[] = {
 	 * buttons set it */
 	{ MI_COLORCORRECT, IGM_TOP, IGM_VALUE }, { MI_FILTER, IGM_TOP, IGM_VALUE }, { MI_GHOST, IGM_TOP, IGM_VALUE },
 	{ MI_DPAD, IGM_TOP, IGM_VALUE }, { MI_SUN, IGM_TOP, IGM_VALUE },	/* (Sun: a light sensor cartridge's only) */
-	{ MI_SAVESTATE, IGM_TOP, IGM_ACTION }, { MI_LOADSTATE, IGM_TOP, IGM_ACTION },
 	{ MI_RESET, IGM_TOP, IGM_ACTION }, { MI_CLOSE, IGM_TOP, IGM_ACTION },
 };
-/* the save and load rows work in the game loop's scratch: always the same buffer, so a hotkey's save
- * (pico_input.c, the menu shut, perhaps never opened this game) has it too */
-static int gba_igm_change(int item, int dir, int act) { return menu_change(item, dir, act, GBA_SCRATCH, s_menu_status); }
+static int gba_igm_change(int item, int dir, int act) { return menu_change(item, dir, act, s_menu_status); }
 /* the running core's own options (Core options) */
 static int gba_igm_opt_n(void)
 {
@@ -2243,7 +2181,7 @@ static void gba_hot(int hk)
 #define GBA_HOT gba_hot
 static struct igm_core s_gba_igm = {
 	k_gba_igm_rows, (int)(sizeof k_gba_igm_rows / sizeof k_gba_igm_rows[0]),
-	MI_SLOT, MI_SAVESTATE, MI_LOADSTATE, MI_RESET, MI_CLOSE,
+	MI_RESET, MI_CLOSE,
 	menu_label, menu_value, gba_igm_change, s_menu_status,
 	gba_igm_opt_n, gba_igm_opt_label, gba_igm_opt_value, gba_igm_opt_change,
 	GBA_CONSOLE_GBA, 0, GBA_HOT,
@@ -2838,52 +2776,6 @@ static int sd_state_read(unsigned char *scratch, const char *ext)
 	return 1;
 }
 
-/* MANUAL state (Pico menu Save/Load State): the user-selected slot st0..st2. */
-static const char *gba_slot_ext(void)
-{
-	static char e[4];
-	e[0] = 's'; e[1] = 't'; e[2] = (char)('0' + s_gba_slot % 10); e[3] = 0;
-	return e;
-}
-static int sd_manual_write(unsigned char *scratch)
-{
-	unsigned sz = gba_core_state_size();
-	if (!sz || g_gba_test_noio) return 0;
-	gba_core_state_save(scratch);
-	if (gba_sd_write_state(&s_sd_vol, s_roms[s_sel_rom].name, s_gba_slot, scratch, sz) != 0) return 0;
-	pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, gba_slot_ext(), 0);
-	{ extern void pico_ra_state_saved(fat_vol *v, const char *d, const char *r, const char *e) __attribute__((weak));
-	  if (pico_ra_state_saved) pico_ra_state_saved(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, gba_slot_ext()); }
-	return 1;
-}
-
-/* the same, to the card from the writer's thread; status gets the note once it is there */
-static int sd_manual_write_bg(unsigned char *scratch, char *status)
-{
-	unsigned sz = gba_core_state_size();
-	if (!sz || g_gba_test_noio) return 0;
-	gba_core_state_save(scratch);
-	if (gba_sd_write_state_bg(&s_sd_vol, s_roms[s_sel_rom].name, s_gba_slot, scratch, sz,
-				  status, 48, "State saved", "Save failed") != 0) return 0;
-	pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, gba_slot_ext(), 1);
-	{ extern void pico_ra_state_saved(fat_vol *v, const char *d, const char *r, const char *e) __attribute__((weak));
-	  if (pico_ra_state_saved) pico_ra_state_saved(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, gba_slot_ext()); }
-	return 1;
-}
-
-static int sd_manual_read(unsigned char *scratch)
-{
-	unsigned sz = gba_core_state_size();
-	uint32_t n = gba_sd_load_state(&s_sd_vol, s_roms[s_sel_rom].name, s_gba_slot, scratch, GBA_STATE_MAX);
-	if (!sz || n != sz) return 0;
-	gba_core_state_load(scratch);
-	{	/* and RetroAchievements' progress kept beside it (its counts start again without one) */
-		extern void pico_ra_state_loaded_from(fat_vol *v, const char *d, const char *r, const char *e) __attribute__((weak));
-		if (pico_ra_state_loaded_from) pico_ra_state_loaded_from(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, gba_slot_ext());
-	}
-	return 1;
-}
-
 /* oem gbabench[:N]: the same N frames every time, to compare core builds and settings on the
  * device. Loads the game's save state slot 0 (the control scene, or the slot given; with no state
  * there the game is started afresh instead), runs N frames (audio muted,
@@ -2974,13 +2866,6 @@ static void sd_sav_write(void)
 	gba_sd_write_sav(&s_sd_vol, s_roms[s_sel_rom].name,
 			 gba_core_backup_ptr(), gba_core_backup_size());
 }
-static void sd_sav_write_bg(void)
-{
-	if (g_gba_test_noio) return;
-	gba_sd_write_sav_bg(&s_sd_vol, s_roms[s_sel_rom].name,
-			    gba_core_backup_ptr(), gba_core_backup_size());
-}
-
 /* Mirror the GammaOS Pico settings to the SD card whenever they change, so they
  * travel with the card and are read back at the next LK start. No-op if not in
  * the SD flow. */
@@ -4284,7 +4169,7 @@ static int emu_thread(void *arg)
 			if (s_menu_open && s_gba_igm_on)
 				gba_igm_tick(scratch);
 			else if (s_menu_open)
-				menu_tick(scratch);
+				menu_tick();
 			gba_np_page(scratch);
 
 			/* soft reset (menu "Reset Game" or the Select+Start+L+R hotkey): restart

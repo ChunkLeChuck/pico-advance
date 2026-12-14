@@ -20,7 +20,7 @@ better.
 - Games shown as carts on a shelf, with their label art
 - Screen options: GBA SP, GBA or None, with an optional LCD grid and ghosting
 - One frame of run-ahead for low input lag
-- Rewind, fast forward and save states
+- Rewind and fast forward
 - Auto resume: hold Power to save and switch off, and the game continues at the next power on
 - 8-way or 4-way D-pad, set per game
 - Bluetooth headphones
@@ -94,7 +94,7 @@ Android's developer options and USB debugging are not needed.
 it off and on. The console installs the new version from the card by itself and restarts. (Or
 copy the new sdcard zip's files to the card in [USB drive](#usb-drive) mode, then switch the
 console off and on.) If Android starts, hold SELECT while you switch it on. A console on
-Pico Advance 1.1.1 or older needs step 3 once more for this. Your games, saves, states, labels,
+Pico Advance 1.1.1 or older needs step 3 once more for this. Your games, saves, labels,
 settings and Wi-Fi networks are kept.
 
 **Going back to stock:** click **Put the original back** on the Console page. Without the card
@@ -129,7 +129,7 @@ The labels then come from `make_labels.py` (see [cart labels](documentation/cart
 Hold SELECT + START at power on to boot Android instead.
 
 **Game menu:** screen, grid, ghosting, D-pad (8-way or 4-way, per game), sun (Boktai only),
-save and load state, reset and exit. The menu sits at the left edge and the game is never
+reset and exit. The menu sits at the left edge and the game is never
 darkened, so you see each screen, grid or ghosting change as you make it. Brightness is set with
 the console's own buttons.
 

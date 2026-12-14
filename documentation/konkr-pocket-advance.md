@@ -74,7 +74,7 @@ the root and add games (the release's `README.txt` on the card lists its folders
                          too); without it armGBA runs on its built-in replacement
 /roms/gba/*.gba          (or .zip and .7z)
 /roms/gba/boxart/<romstem>.ART   the cart labels
-/saves/gba/              /states/armgba/        saves and save states (created by the LK)
+/saves/gba/              /states/armgba/        saves and the auto resume state (created by the LK)
 /gba/armgba-pico.cfg     armGBA's options
 ```
 

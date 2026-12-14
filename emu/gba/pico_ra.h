@@ -52,12 +52,6 @@ int  pico_ra_hardcore(void);
 /* the in-game menu may pause the game now (hardcore limits how often): 0 not yet, a card says so */
 int  pico_ra_may_pause(void);
 void pico_ra_game_end(void);
-/* a save state was loaded by the player: rcheevos' counts start again from it */
-void pico_ra_state_loaded(void);
-/* a save state saved / loaded (dir, the game's name, the state's extension): its progress is kept
- * beside it, and brought back with it (counts start again when there is none) */
-void pico_ra_state_saved(fat_vol *v, const char *dir, const char *rom, const char *state_ext);
-void pico_ra_state_loaded_from(fat_vol *v, const char *dir, const char *rom, const char *state_ext);
 
 /* the card to draw over the game now: 1 there is one */
 enum { PICO_RA_CARD_UNLOCK, PICO_RA_CARD_MASTERED, PICO_RA_CARD_GAME, PICO_RA_CARD_PROGRESS, PICO_RA_CARD_NOTE,

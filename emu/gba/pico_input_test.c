@@ -68,20 +68,19 @@ void pico_ra_toast(const char *head, const char *line, int tone)
 	snprintf(s_last_note, sizeof s_last_note, "%s|%s|%d", head, line, tone);
 }
 
-/* a core's menu: its save, load, restart and a special item */
-enum { IT_SLOT, IT_SAVE, IT_LOAD, IT_RESET, IT_EXIT, IT_DISK };
+/* a core's menu: its restart, exit and a special item */
+enum { IT_RESET, IT_EXIT, IT_DISK };
 static char s_status[96];
+static const char *s_reset_says = "Game reset";	/* what the restart answers (a refusal: red) */
 static int s_ran[8];
 static int change(int item, int dir, int act)
 {
 	(void)dir;
 	if (act && item >= 0 && item < 8) s_ran[item]++;
-	if (act && item == IT_SAVE) snprintf(s_status, sizeof s_status, "State saved");
-	if (act && item == IT_LOAD) snprintf(s_status, sizeof s_status, "Load failed");
+	if (act && item == IT_RESET) snprintf(s_status, sizeof s_status, "%s", s_reset_says);
 	return 0;
 }
-static struct igm_core s_igm = { .slot_item = IT_SLOT, .save_item = IT_SAVE, .load_item = IT_LOAD,
-	.reset_item = IT_RESET, .exit_item = IT_EXIT, .change = change, .status = s_status };
+static struct igm_core s_igm = { .reset_item = IT_RESET, .exit_item = IT_EXIT, .change = change, .status = s_status };
 
 static int s_fail;
 #define CHECK(c, ...) do { if (!(c)) { s_fail++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -191,28 +190,28 @@ int main(int argc, char **argv)
 	while (strcmp(pico_input_row_value(r2), "B")) pico_input_row_change(r2, -1);
 
 	/* a hotkey of three: Select, R and Button 2 */
-	r = row_of("Save state");
+	r = row_of("Reset Game");
 	s_lines = 0; pico_input_row_change(r, 0); frames(0, 2);
 	frames(B(PB_SELECT), 2); frames(B(PB_SELECT) | B(PB_R), 2); frames(B(PB_SELECT) | B(PB_R) | B(PB_EXTRA + 1), 2);
 	frames(B(PB_SELECT) | B(PB_R) | B(PB_EXTRA + 1) | B(PB_START), 2);	/* a fourth: not taken */
 	frames(0, 2);
 	CHECK(!pico_input_busy() && !strcmp(pico_input_row_value(r), "R + SELECT + Button 2"), "'%s'", pico_input_row_value(r));
-	/* held together: the game sees none of them, the core saves once, and says so */
+	/* held together: the game sees none of them, the core resets once, and says so */
 	memset(s_ran, 0, sizeof s_ran);
 	frames(B(PB_SELECT), 1);
 	CHECK(pico_input_gba_keys() == 0x004u, "Select alone is the game's");
 	frames(B(PB_SELECT) | B(PB_R) | B(PB_EXTRA + 1), 3);
 	CHECK(pico_input_gba_keys() == 0, "the hotkey's buttons reach the game: %03x", pico_input_gba_keys());
-	CHECK(s_ran[IT_SAVE] == 1, "saved %d times", s_ran[IT_SAVE]);
+	CHECK(s_ran[IT_RESET] == 1, "reset %d times", s_ran[IT_RESET]);
 	frames(0, 1);
-	CHECK(!strcmp(s_last_note, "Save state|State saved|1"), "note '%s'", s_last_note);
-	/* load on Button 2 alone (Left / Right): a refusal is red */
-	r = row_of("Load state");
+	CHECK(!strcmp(s_last_note, "Reset Game|Game reset|1"), "note '%s'", s_last_note);
+	/* on Button 2 alone (Left / Right): a refusal is red */
 	while (strcmp(pico_input_row_value(r), "Button 2")) pico_input_row_change(r, 1);
+	s_reset_says = "Reset failed";
 	frames(B(PB_EXTRA + 1), 2); frames(0, 1);
-	CHECK(s_ran[IT_LOAD] == 0, "two frames of a press (a glitch) loaded a state");
+	CHECK(s_ran[IT_RESET] == 1, "two frames of a press (a glitch) reset the game");
 	frames(B(PB_EXTRA + 1), 3); frames(0, 1);
-	CHECK(s_ran[IT_LOAD] == 1 && !strcmp(s_last_note, "Load state|Load failed|-1"), "load %d '%s'", s_ran[IT_LOAD], s_last_note);
+	CHECK(s_ran[IT_RESET] == 2 && !strcmp(s_last_note, "Reset Game|Reset failed|-1"), "reset %d '%s'", s_ran[IT_RESET], s_last_note);
 	/* the menu hotkey taps the menu key */
 	r = row_of("Open the menu");
 	while (strcmp(pico_input_row_value(r), "Button 3")) pico_input_row_change(r, 1);
@@ -220,10 +219,10 @@ int main(int argc, char **argv)
 	frames(B(PB_EXTRA + 2), 3);
 	CHECK(g_dbg_igm_toggle == 1, "no tap of the menu key");
 	frames(0, 1);
-	/* netplay: no states */
+	/* netplay: the core's hotkeys do nothing */
 	pico_input_netplay(1);
 	frames(B(PB_EXTRA + 1), 3); frames(0, 1);
-	CHECK(s_ran[IT_LOAD] == 1, "a state loaded in netplay");
+	CHECK(s_ran[IT_RESET] == 2, "a reset in netplay");
 	pico_input_netplay(0);
 	/* fast forward moved to Button 1 alone: R2 no longer */
 	r = row_of("Fast forward");
@@ -276,7 +275,7 @@ int main(int argc, char **argv)
 	s_lines = B(PB_A);
 	CHECK(pico_input_gba_keys() == 0x001u, "reset: A %03x", pico_input_gba_keys());
 	t = slurp("/gammaos/controls/gba.map");
-	CHECK(t && strstr(t, "\na=a\n") && strstr(t, "\nsave=-\n"), "reset map: %s", t ? t : "(none)");
+	CHECK(t && strstr(t, "\na=a\n") && strstr(t, "\nrestart=-\n"), "reset map: %s", t ? t : "(none)");
 
 	/* the Mega Drive's names; the NES's special hotkey only for a disk */
 	pico_input_game(&vol, GBA_CONSOLE_GENESIS, "Sonic.md", &s_igm, -1);
