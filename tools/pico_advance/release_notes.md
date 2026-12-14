@@ -6,7 +6,7 @@ Pico Advance replaces the bootloader of the KONKR Pocket Advance and runs GBA ga
 
 For everything new in 1.1, see the [1.1.0 release notes](https://github.com/ChunkLeChuck/pico-advance/releases/tag/v1.1.0).
 
-To update, open the new setup and run step 1 (SD card), then step 2 (Console) once more. From this version on, step 1 is all an update needs: with the card in, the console installs the new version by itself. Your games, saves and labels won't be harmed.
+To update, open the new setup, update the card, then install on the console once more (the setup shows this for a card from 1.1.1 or older). From this version on, updating the card is all an update needs: with the card in, the console installs the new version by itself. Your games, saves and labels won't be harmed.
 
 **Which file to download**
 

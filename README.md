@@ -65,19 +65,20 @@ Android's developer options and USB debugging are not needed.
    - Linux: run `./PicoAdvanceSetup`. `.7z` and `.rar` games need `bsdtar`
      (`sudo apt install libarchive-tools` on Debian and Ubuntu).
 
-### 2. Follow the two steps
+### 2. Follow the page
 
-1. **SD card.** Put the card in the computer; the setup finds it. Click **Set up the card**:
+1. **The SD card.** Put the card in the computer; the setup finds it. Click **Set up the card**:
    Pico Advance's files go to the root of the card; nothing is erased or formatted. The card has
-   to be exFAT or FAT32, which most cards are. Then, on the same page, drag in `.gba`, `.zip`,
-   `.7z` or `.rar` files, or a whole folder. Each game gets its label from
-   [slot](https://github.com/slot-cfw/slot)'s art server, matched by checksum, so file names don't
-   matter. You can add a dump of your own GBA BIOS (`gba_bios.bin`) the same way. It isn't
-   included; most games run without it, but some don't.
-2. **Console** (first time only). Put the card in the console and click **Install**. In the
-   window that opens, switch the console off, connect it to the
-   PC within 2 minutes and wait for **Done**. Unplug it and it starts on the shelf. If it starts
-   Android instead, the card isn't in: switch it off, insert the card and switch it on.
+   to be exFAT or FAT32, which most cards are.
+2. **Games.** On the same page, drag in `.gba`, `.zip`, `.7z` or `.rar` files, or a whole
+   folder. Each game gets its label from [slot](https://github.com/slot-cfw/slot)'s art server,
+   matched by checksum, so file names don't matter. You can add a dump of your own GBA BIOS
+   (`gba_bios.bin`) the same way. It isn't included; most games run without it, but some don't.
+3. **The console** (first time only; the page shows this part for a card new to Pico Advance).
+   Put the card in the console and click **Install**. In the window that opens, switch the
+   console off, connect it to the PC within 2 minutes and wait for **Done**. Unplug it and it
+   starts on the shelf. If it starts Android instead, the card isn't in: switch it off, insert
+   the card and switch it on.
    On macOS and Linux this step uses [mtkclient](https://github.com/bkerler/mtkclient) inside the
    setup window instead: click the button and, when the setup says "Connect the console now",
    connect the switched-off console. It is
@@ -87,15 +88,17 @@ Android's developer options and USB debugging are not needed.
 
 **Adding games later:** use [USB drive](#usb-drive) mode; the card can stay in the console.
 
-**Updating:** download the new setup and run step 1, then put the card in the console and switch
-it off and on. The console installs the new version from the card by itself and restarts. (Or
-copy the new sdcard zip's files to the card in [USB drive](#usb-drive) mode, then switch the
-console off and on.) If Android starts, hold SELECT while you switch it on. A console on
-Pico Advance 1.1.1 or older needs step 2 once more for this. Your games, saves, labels,
-settings and Wi-Fi networks are kept.
+**Updating:** download the new setup and open it. On the shelf, connect the console with a USB
+data cable (the card stays in it) and click **Update the card**. Eject the drive, unplug the
+cable and switch the console off and on: it installs the new version from the card by itself
+and restarts. A card in a card reader works the same way. If Android starts, hold SELECT while
+you switch it on. A console on Pico Advance 1.1.1 or older needs the console's install once more
+for this: the setup shows it for such a card. Your games, saves, labels, settings and Wi-Fi
+networks are kept.
 
-**Going back to stock:** click **Put the original back** on the Console page. Without the card
-the console boots Android anyway; this removes Pico Advance completely.
+**Going back to stock** (Windows): click **Put the original back** beside **Install** (on a
+card that already has Pico Advance, click **Install on the console...** first). Without the card the
+console boots Android anyway; this removes Pico Advance completely.
 
 **Custom labels:** put a PNG with the same name as the game (`<game>.png`) in `roms/gba/boxart/`.
 The console turns it into the game's label at the next power on and deletes the PNG, so keep a
@@ -164,7 +167,7 @@ Once Pico Advance is installed, the card can stay in the console. To add games:
 1. Switch the console on and wait for the shelf.
 2. Connect it to a computer with a USB cable that carries data. The console shows **USB drive**
    and the card shows up as a drive on the computer (Windows, macOS and Linux, no driver needed).
-3. Copy games with Pico Advance Setup's SD card page (choose that drive, so the games get their
+3. Copy games with Pico Advance Setup (choose that drive, so the games get their
    labels), or by hand into `roms/gba/`. Games copied by hand get their labels on the console
    after the drive closes, if the console has a saved Wi-Fi network (see
    [cart labels](documentation/cart-labels.md)).

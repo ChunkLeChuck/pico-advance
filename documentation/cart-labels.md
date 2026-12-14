@@ -5,7 +5,7 @@ game's file name without its extension. A game without one shows its name.
 
 ## Pico Advance Setup's Add games
 
-Add games, on the SD card page of **Pico Advance Setup** (see the README's Install), finds each game's label scan
+Add games, in **Pico Advance Setup** (see the README's Install), finds each game's label scan
 by the game's CRC32 on [slot](https://github.com/slot-cfw/slot)'s art server, so file names do
 not matter. Each label also gets the colour of the game's real cart (from the game code in the
 ROM): the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed, and so on.
