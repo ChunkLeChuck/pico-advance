@@ -814,7 +814,7 @@ void nui_view(struct nui_view *v)
 		/* (the shelf's label shows no button hints: the note names the buttons) */
 		v->status = s_msg[0] ? s_msg : s_prof_ask >= 0 && s_prof_del ? tr("Its saves stay on the card, in the profiles folder") :
 			    s_prof_ask >= 0 ? tr("The console restarts in that profile") :
-			    s_sel >= np ? tr("A new profile starts with no saves and the first settings") :
+			    s_sel >= np ? tr("A new profile starts with no saves and default settings") :
 			    tr("Own saves, settings and achievements. A switch, X rename, Y delete");
 		if (s_sel >= np) {
 			v->nhints = 2;
