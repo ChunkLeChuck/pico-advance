@@ -147,6 +147,10 @@ int  ayaneo_get_batt_care(void)  { return s_batt_care; }
 void ayaneo_set_batt_care(int v) { s_batt_care = v ? 1 : 0; }
 /* Auto sleep (Pico Advance's Settings, Power), On by default: the screen off after 2 minutes with
  * no button, the console off after 10 (pico_sleep_tick, gba_driver.c). b[187]: 0 never written, 1 Off, 2 On. */
+/* the shelf's corner: bit 0 the clock hidden, bit 1 the profile's name hidden (both shown at first) */
+static int  s_shelf_hide;
+int  ayaneo_get_shelf_hide(int bit)  { return (s_shelf_hide >> bit) & 1; }
+void ayaneo_set_shelf_hide(int bit, int v) { s_shelf_hide = (s_shelf_hide & ~(1 << bit)) | ((v ? 1 : 0) << bit); }
 static int  s_auto_sleep = 1;
 int  ayaneo_get_auto_sleep(void)  { return s_auto_sleep; }
 void ayaneo_set_auto_sleep(int v) { s_auto_sleep = v ? 1 : 0; }
@@ -275,9 +279,10 @@ unsigned ayaneo_scale_ratio_x1000(int sys)
 	return w * 1000u / h;
 }
 /* the settings block's length: 192 bytes up to the fast forward cap, Big Core's two, the ghosting's one, the rumble's and fast forward's one,
- * then four per system for the picture scaling. A card written before is shorter and keeps the
- * defaults for what it lacks; a build from before reads the part of a longer one it knows. */
-#define AYANEO_SET_LEN 216
+ * then four per system for the picture scaling, then the shelf's corner. A card written before is
+ * shorter and keeps the defaults for what it lacks; a build from before reads the part of a longer
+ * one it knows. */
+#define AYANEO_SET_LEN 217
 static void resume_fields_write(unsigned char *b)
 {
 	unsigned i;
@@ -308,6 +313,7 @@ static void resume_fields_write(unsigned char *b)
 		b[198 + i * 4] = s_scale[i].cw;
 		b[199 + i * 4] = s_scale[i].ch;
 	}
+	b[216] = (unsigned char)(0x80u | ((unsigned)s_shelf_hide & 3u));   /* bit 7: written */
 }
 static unsigned char s_cpu_manual[5] = { 5, 5, 5, 5, 5 };   /* manual CPU clock per core (GBA, GBC, SNES, Genesis, NES), grid index + 1, 0 = automatic; 1400 (reads 1399) on a new card */
 static void resume_fields_read(const unsigned char *b, int len)
@@ -345,6 +351,7 @@ static void resume_fields_read(const unsigned char *b, int len)
 			s_scale[k].cw = q[2] > 99u ? 0 : q[2]; s_scale[k].ch = q[3] > 99u ? 0 : q[3];
 		}
 	}
+	if (len >= 217 && (b[216] & 0x80u)) s_shelf_hide = b[216] & 3u;
 	if (len < 172) return;
 	{ unsigned int r = rd32(b + 64); if (r == 1u || r == 2u) s_resume_on_boot = (r == 2u); }
 	if (rd32(b + 68) == AYANEO_RESUME_MAGIC) {

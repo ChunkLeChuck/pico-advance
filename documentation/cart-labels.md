@@ -31,7 +31,7 @@ label as it is made. There is no setting.
 - It needs a saved Wi-Fi network (Settings, Wi-Fi). Without one it does nothing.
 - Wi-Fi that was off is turned on for it and off again at the end. Wi-Fi that was on stays on.
 - Starting a game pauses it; it carries on back on the shelf. After a power off it carries on at
-  the next power on. Auto sleep waits until it is done.
+  the next power on. Auto power off waits until it is done.
 - A game with no scan is not looked for again for 30 days. The lists are kept on the card in
   `gammaos/labels/` and read again from the internet once a week.
 

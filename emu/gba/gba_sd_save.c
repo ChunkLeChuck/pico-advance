@@ -229,7 +229,7 @@ static int s_clock_kept = -1;	/* what clock.dat holds (the zone + 64, the 12 hou
 
 int gba_sd_settings_load(fat_vol *v)
 {
-	unsigned char b[256];   /* the block is 216 bytes; a card from an older build has 192 or 196 */
+	unsigned char b[256];   /* the block is 217 bytes; a card from an older build has 192 or 196 */
 	fat_file f;
 	uint32_t n;
 	int r = -1;

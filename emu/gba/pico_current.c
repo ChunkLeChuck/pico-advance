@@ -655,13 +655,14 @@ enum { SET_BRIGHT, SET_VOLUME, SET_BFI, SET_THEME, SET_COLOUR, SET_BIOS, SET_RES
        SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, SET_RESUME_BOOT, SET_RESUME_OPEN,
        SET_LANGUAGE, SET_CLOCK, SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12,
        SET_ABOUT, SET_N };
-enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK, SPAGE_POWER, SPAGE_N };
+enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK, SPAGE_POWER, SPAGE_SHELF, SPAGE_N };
 /* Pico Advance's own rows: Wi-Fi and RetroAchievements open a page of pico_net_ui, Controls its page
  * of the rumble's strength, rewind, fast forward and turbo, Link its page of the switch and the
  * Link screen (pico_link_ui), which are worked here. Past every shared setting (PS_N), so
  * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
-       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP, SET_PA_PROFILE };
+       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP, SET_PA_PROFILE,
+       SET_PA_SHELF, SET_PA_HIDECLK, SET_PA_HIDEPRF };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 /* the rows are the shared settings' (pico_settings.h), in its order */
 typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BOOT_OS && SET_LANGUAGE == PS_LANGUAGE &&
@@ -671,17 +672,20 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 	/* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About; the rest
 	 * keep their defaults. No Android row: the boot's key combination stays the way there */
 	{ SET_PA_PROFILE, SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_POWER,
-	  SET_ABOUT, -1 },
+	  SET_PA_SHELF, SET_ABOUT, -1 },
 	{ SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, -1 },
 	{ SET_RESUME_BOOT, SET_RESUME_OPEN, -1 },
 	{ SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12, -1 },
 	{ SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO, -1 },
 	{ SET_PA_LINK, SET_PA_LOPEN, -1 },
 	{ SET_PA_CARE, SET_PA_SLEEP, -1 },
+	{ SET_PA_HIDECLK, SET_PA_HIDEPRF, -1 },
 };
 /* the row of the main list that opens a page, and the page a row opens (or -1) */
-static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link", "Power" };
-static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL, SET_PA_LINKS, SET_PA_POWER };
+static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link", "Power",
+						      "Shelf" };
+static const signed char k_page_row[SPAGE_N] = { -1, SET_BIOS, SET_RESUME, SET_CLOCK, SET_PA_CTRL, SET_PA_LINKS, SET_PA_POWER,
+						 SET_PA_SHELF };
 static int page_of_row(int item)
 {
 	int p;
@@ -1503,6 +1507,8 @@ static int s_pa_wood;                 /* the table, the slot's back on it, is in
 static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
 static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
 static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico_net_ui) is open over Settings */
+static float s_grow;                  /* 0 the main list alone .. 1 the page s_grow_page out beside it */
+static int s_grow_page;
 static int s_pa_link;                 /* the Link screen (pico_link_ui) is open over Settings */
 static void drive_screen(void);       /* the USB drive (pico_drive.c), from the shelf (below) */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
@@ -1682,16 +1688,20 @@ static void shelf_draw(void)
 		}
 	}
 	draw_img(&s_pa_front, 0, band, 256);
-	{	/* the time at the right of the bar, the battery left of it */
+	{	/* the time at the right of the bar, the battery left of it (Settings, Shelf: the time and the
+		 * profile's name may be hidden) */
+		extern int ayaneo_get_shelf_hide(int bit);
 		char t[32];
 		int x = g_W - (int)(24 * k), y = band + (int)(PA_BAND_H * k * .62f);
-		pico_clock_time_text(pico_clock_local(), t, sizeof t);
-		x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
+		if (!ayaneo_get_shelf_hide(0)) {
+			pico_clock_time_text(pico_clock_local(), t, sizeof t);
+			x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
+		}
 		if (S.batt >= 0) {
 			snprintf(t, sizeof t, "%d%%", S.batt);
 			x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
 		}
-		if (pico_profile_count() > 1)	/* whose shelf it is, once there is more than one profile */
+		if (pico_profile_count() > 1 && !ayaneo_get_shelf_hide(1))	/* whose shelf it is, once there is more than one profile */
 			x -= text(&A.realm, x, y, pico_profile_name(pico_profile_current()), C_INK, 220, 2, 0, 0) + (int)(18 * k);
 		{	/* new games' labels being made: how many of how many, a thin bar under it */
 			int done, total, w, h = (int)(3 * k + .5f);
@@ -2656,11 +2666,12 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					if (up && S.set_sel > 0) S.set_sel--;
 					if (dn && S.set_sel < set_count(S.set_page) - 1) S.set_sel++;
 					it = set_item();
-					if (eb && S.set_page) {	/* back to the main list, on the row that opened it */
+					if (eb && S.set_page) {	/* back to the main list, on the row that opened it (the page
+								 * goes back into it: pa_settings_paint) */
 						S.set_sel = set_row_of(k_page_row[S.set_page]);
-						S.set_page = SPAGE_MAIN; S.dip = .45f;
-					} else if (page_of_row(it) > 0 && (ea || rt)) {
-						S.set_page = page_of_row(it); S.set_sel = 0; S.dip = .45f;
+						S.set_page = SPAGE_MAIN;
+					} else if (page_of_row(it) > 0 && (ea || rt)) {	/* the page grows out of the row */
+						S.set_page = page_of_row(it); S.set_sel = 0;
 					}
 					if (pico_set_kind(it) == PSK_STEP || pico_set_kind(it) == PSK_SWITCH)
 						pico_set_change(it, dir, ea);   /* as every theme does it */
@@ -2718,6 +2729,12 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 							extern void ayaneo_set_auto_sleep(int v);
 							ayaneo_set_auto_sleep(!ayaneo_get_auto_sleep()); ayaneo_menu_settings_persist();
 						}
+						if ((it == SET_PA_HIDECLK || it == SET_PA_HIDEPRF) && flip) {
+							extern int ayaneo_get_shelf_hide(int bit);
+							extern void ayaneo_set_shelf_hide(int bit, int v);
+							int bit = it == SET_PA_HIDEPRF;
+							ayaneo_set_shelf_hide(bit, !ayaneo_get_shelf_hide(bit)); ayaneo_menu_settings_persist();
+						}
 						if (it == SET_PA_LOPEN && (ea || rt) && ayaneo_get_link()) {	/* Play together, Send: the shelf's cart */
 							lui_open_home_game(s_roms, s_nrom, pa_rom(P.goal));
 							s_pa_link = 1; S.dip = .45f;
@@ -2738,6 +2755,17 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		}
 		if (S.sys_t < 1) { S.sys_t += dt / .46f; if (S.sys_t >= 1) { S.sys_t = 1; S.sys_from = S.sys; dirty = 1; } }
 		if (S.dip > 0) { S.dip -= dt / .28f; if (S.dip <= 0) { S.dip = 0; dirty = 1; } }
+		{	/* a Settings page growing out of the main list (0.18 s), or going back into it */
+			float to = S.set_page ? 1.f : 0.f;
+			if (S.tab != TAB_SETTINGS) s_grow = 0;
+			else if (s_grow != to) {
+				s_grow += (to > s_grow ? dt : -dt) / .18f;
+				if (s_grow > 1) s_grow = 1;
+				if (s_grow < 0) s_grow = 0;
+				dirty = 1;
+			}
+			if (S.set_page) s_grow_page = S.set_page;
+		}
 		if (S.note_t > 0) { S.note_t -= dt; if (S.note_t <= 0) { S.note_t = 0; dirty = 1; } }
 		if (S.reveal < 1) { S.reveal += dt / (.36f * g_dbg_anim_slow); if (S.reveal > 1) S.reveal = 1; }
 		if (S.leave > 0) {	/* the search going: when it has, the screen behind it comes in */
@@ -3720,11 +3748,17 @@ static const uint8_t k_pg_font[95][7] = {	/* ' ' .. '~', each row 5 bits, the le
 #define PG_INK    0x26262Au
 #define PG_FOCUS  0xC9C3B6u   /* the focused row */
 #define PG_OFF    0x9B9588u   /* a brightness block that is off */
+#define PG_CENTRE (-1000)     /* s_pg_by: the label centred */
 static int s_pg_s, s_pg_ox, s_pg_oy;	/* the grid's pixel in the screen's, and where the grid is */
 static int s_pg_cy0, s_pg_cy1 = 160;	/* pg_rect draws on the grid's lines cy0 .. cy1 - 1 only (the title's band) */
+static int s_pg_top, s_pg_bot = 160;	/* the lines pg_rect may draw on otherwise (the shelf's finer grid: the screen's) */
+static int s_pg_right = 240;		/* pg_panel: a note ends left of it (the shelf's finer grid: the screen's edge) */
+/* the bounds back to the game's grid (the other labels) after the shelf's finer one */
+static void pg_grid_game(void) { s_pg_top = s_pg_cy0 = 0; s_pg_bot = s_pg_cy1 = 160; s_pg_right = 240; }
 static void pg_rect(int x, int y, int w, int h, uint32_t rgb)
 {
-	if (x < 0) { w += x; x = 0; }	/* (the in-game menu's label slides in from the left edge) */
+	int x0 = -s_pg_ox / s_pg_s;	/* the screen's left edge on the grid */
+	if (x < x0) { w -= x0 - x; x = x0; }	/* (the in-game menu's label slides in from the left edge) */
 	if (y < s_pg_cy0) { h -= s_pg_cy0 - y; y = s_pg_cy0; }
 	if (y + h > s_pg_cy1) h = s_pg_cy1 - y;
 	if (w <= 0 || h <= 0) return;
@@ -3783,16 +3817,55 @@ static const char *pg_fit(const char *s, int w, char *buf, int cap)
 	return buf;
 }
 static int s_pg_side, s_pg_x;	/* pa_igm_paint: the label at s_pg_x (the left edge, sliding), not centred */
+static int s_pg_by = PG_CENTRE;	/* pg_panel: the label's top (a page growing out of Settings), else centred */
+/* a note (the state saved, ...): a small label of its own at line ny under the label at BX, BW wide,
+ * two lines at most; side: under that label (else centred on the grid, moved by dx) */
+static void pg_note(const char *note, int BX, int BW, int ny, int side, int dx)
+{
+	char t[2][40], cut[48];
+	int nl = 1, tw, tx, h, k;
+	if (!note || !note[0]) return;
+	k = (int)strlen(note);
+	if (k <= 37) snprintf(t[0], sizeof t[0], "%s", note);
+	else {	/* cut at the last space that fits */
+		int c = 37;
+		while (c > 10 && note[c] != ' ') c--;
+		if (note[c] != ' ') c = 37;
+		memcpy(t[0], note, (unsigned)c); t[0][c] = 0;
+		while (note[c] == ' ') c++;
+		snprintf(t[1], sizeof t[1], "%s", pg_fit(note + c, 221, cut, sizeof cut));
+		nl = 2;
+	}
+	tw = pg_text(t[0], 0, 0, 0, 0);
+	if (nl == 2 && pg_text(t[1], 0, 0, 0, 0) > tw) tw = pg_text(t[1], 0, 0, 0, 0);
+	tx = side ? BX + (BW - tw - 12) / 2 : (240 - tw - 12) / 2 + dx;	/* (under the label) */
+	if (side && tx < BX - 2) tx = BX - 2;	/* a long one: from the label's left, and out with it */
+	if (!side && tx < 2 - s_pg_ox / s_pg_s) tx = 2 - s_pg_ox / s_pg_s;	/* (moved by dx: on the screen) */
+	if (tx + tw + 14 > s_pg_right) tx = s_pg_right - tw - 14;	/* (a page grown out: on the screen) */
+	h = nl == 2 ? 22 : 13;
+	pg_rect(tx + 2, ny + 2, tw + 12, h, 0);
+	pg_rect(tx, ny, tw + 12, h, PG_EDGE);
+	pg_rect(tx + 1, ny + 1, tw + 10, h - 2, PG_LABEL);
+	for (k = 0; k < nl; k++) pg_text(t[k], tx + 6, ny + 3 + k * 9, PG_INK, 1);
+}
+/* a label of n rows: its row pitch, height and top (13 px rows up to seven, 11 up to nine, 10 for
+ * ten or eleven; a little high: the note's label fits under it) */
+static void pg_geom(int n, int *P, int *BH, int *BY)
+{
+	if (n > 11) n = 11;
+	*P = n <= 7 ? 13 : n <= 9 ? 11 : 10;
+	*BH = 25 + n * *P - (*P - 7) / 2;	/* the last focus band ends above the bottom bevel */
+	*BY = (160 - *BH) / 2 - 4;
+}
 static void pg_panel(const char *title, int n, const char *const *lab, const char *const *val,
 		     const unsigned char *steps, int sel, int blink, const char *note)
 {
 	const int BX = s_pg_side ? s_pg_x : s_pg_wide ? 8 : 48, BW = s_pg_wide ? 224 : 144;
-	int P, BH, BY, i, band = 15, fy, nh;	/* the row pitch, the label's height and top: 13 px rows up to seven, 11 up to nine, 10 for ten */
+	int P, BH, BY, i, band = 15, fy;
 	char cut[48];
-	if (n > 10) n = 10;
-	P = n <= 7 ? 13 : n <= 9 ? 11 : 10;
-	BH = 25 + n * P - (P - 7) / 2;	/* the last focus band ends above the bottom bevel */
-	BY = (160 - BH) / 2 - 4;	/* a little high: the note's label fits under it */
+	if (n > 11) n = 11;
+	pg_geom(n, &P, &BH, &BY);
+	if (s_pg_by != PG_CENTRE) BY = s_pg_by;
 	fy = BY + 22 + sel * P;		/* the focused row */
 	pg_rect(BX + 3, BY + 3, BW, BH, 0);	/* the hard shadow */
 	pg_rect(BX, BY, BW, BH, PG_EDGE);
@@ -3838,34 +3911,11 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 			if (arrows) { pg_text("<", vx - 8, ry, PG_INDIGO, 1); pg_text(">", right - 4, ry, PG_INDIGO, 1); vx -= 8; }
 		}
 		s_pg_case = (s_pg_keep >> i) & 1;
-		pg_text(pg_fit(lab[i] ? lab[i] : "", vx - 6 - lx, cut, sizeof cut), lx, ry, PG_INK, 1);
+		pg_text(pg_fit(lab[i] ? lab[i] : "", vx - 5 - lx, cut, sizeof cut), lx, ry, PG_INK, 1);	/* ("AUTO POWER OFF  < OFF >" fits) */
 		s_pg_case = 0;
 	}
-	s_pg_cy0 = 0; s_pg_cy1 = 160;
-	if (note && note[0]) {	/* a note (the state saved, ...): a small label of its own under the menu, two lines at most */
-		char t[2][40];
-		int nl = 1, tw, tx, h, k = (int)strlen(note);
-		if (k <= 37) snprintf(t[0], sizeof t[0], "%s", note);
-		else {	/* cut at the last space that fits */
-			int c = 37;
-			while (c > 10 && note[c] != ' ') c--;
-			if (note[c] != ' ') c = 37;
-			memcpy(t[0], note, (unsigned)c); t[0][c] = 0;
-			while (note[c] == ' ') c++;
-			snprintf(t[1], sizeof t[1], "%s", pg_fit(note + c, 221, cut, sizeof cut));
-			nl = 2;
-		}
-		tw = pg_text(t[0], 0, 0, 0, 0);
-		if (nl == 2 && pg_text(t[1], 0, 0, 0, 0) > tw) tw = pg_text(t[1], 0, 0, 0, 0);
-		tx = s_pg_side ? BX + (BW - tw - 12) / 2 : (240 - tw - 12) / 2;	/* (under the label) */
-		if (s_pg_side && tx < BX - 2) tx = BX - 2;	/* a long one: from the label's left, and out with it */
-		h = nl == 2 ? 22 : 13;
-		nh = BY + BH + 5;
-		pg_rect(tx + 2, nh + 2, tw + 12, h, 0);
-		pg_rect(tx, nh, tw + 12, h, PG_EDGE);
-		pg_rect(tx + 1, nh + 1, tw + 10, h - 2, PG_LABEL);
-		for (k = 0; k < nl; k++) pg_text(t[k], tx + 6, nh + 3 + k * 9, PG_INK, 1);
-	}
+	s_pg_cy0 = s_pg_top; s_pg_cy1 = s_pg_bot;
+	pg_note(note, BX, BW, BY + BH + 5, s_pg_side, 0);
 }
 static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
 {
@@ -4082,22 +4132,17 @@ static int pa_link_progress(const struct lui_progress *p)
 	ayaneo_canvas_present();
 	return cancel;
 }
-static void pa_settings_paint(void)
+/* the rows of a Settings page as its label shows them, into vb, lab, val and steps; keep: the
+ * values shown as typed (s_pg_keep: the network's name); the number of rows */
+static int pa_rows(int page, char (*vb)[64], const char **lab, const char **val, unsigned char *steps,
+		   unsigned int *keep)
 {
-	extern int ayaneo_get_link(void);
-	static char vb[SET_ROWS][64];
-	const char *lab[SET_ROWS], *val[SET_ROWS];
-	unsigned char steps[SET_ROWS];
-	char note[48];
-	int i, num, n = set_count(S.set_page), it = set_item();
-	unsigned int keep = 0;	/* (s_pg_keep: the network's name as typed) */
-	if (n > 10) n = 10;
-	pg_place(g_W, g_H);
-	fill(0, 0, g_W, g_H, 0, 128);
-	if (s_pa_net) { pa_net_paint(); return; }
-	if (s_pa_link) { pa_link_paint(); return; }
+	extern int ayaneo_get_link(void), ayaneo_get_shelf_hide(int bit);
+	int i, num, n = set_count(page);
+	*keep = 0;
+	if (n > 11) n = 11;
 	for (i = 0; i < n; i++) {
-		int k = k_set_page[S.set_page][i];
+		int k = k_set_page[page][i];
 		extern int ayaneo_get_rumble(void), ayaneo_get_rewind(void), ayaneo_get_ff_on(void), ayaneo_get_turbo(void);
 		static const char *const k_rumble[5] = { "Off", "Very weak", "Weak", "Medium", "Strong" };
 		lab[i] = pico_set_name(k);
@@ -4107,12 +4152,12 @@ static void pa_settings_paint(void)
 			char cutp[16];
 			lab[i] = "Profile";
 			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(pico_profile_name(pico_profile_current()), 77, cutp, sizeof cutp));
-			keep |= 1u << (16 + i);
+			*keep |= 1u << (16 + i);
 		} else if (k == SET_PA_WIFI) {	/* the network joined (as typed, cut to fit), or how Wi-Fi stands */
 			char cutw[16];
 			lab[i] = "Wi-Fi";
 			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(nui_wifi_summary(), 77, cutw, sizeof cutw));	/* 13: "WI-FI" and the ">" keep their room */
-			if (nui_wifi_online()) keep |= 1u << (16 + i);
+			if (nui_wifi_online()) *keep |= 1u << (16 + i);
 		} else if (k == SET_PA_BTA) {	/* Bluetooth headphones: how they stand, in a word */
 			struct pico_bta_info bi;
 			pico_bta_get(&bi);
@@ -4130,7 +4175,12 @@ static void pa_settings_paint(void)
 		}
 		else if (k == SET_PA_SLEEP) {
 			extern int ayaneo_get_auto_sleep(void);
-			lab[i] = "Auto sleep"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_auto_sleep() ? "On" : "Off"); steps[i] = 1;
+			lab[i] = "Auto power off"; snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_auto_sleep() ? "On" : "Off"); steps[i] = 1;
+		}
+		else if (k == SET_PA_SHELF) lab[i] = "Shelf";
+		else if (k == SET_PA_HIDECLK || k == SET_PA_HIDEPRF) {	/* the corner of the shelf's bar */
+			lab[i] = k == SET_PA_HIDECLK ? "Hide clock" : "Hide profile";
+			snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_shelf_hide(k == SET_PA_HIDEPRF) ? "On" : "Off"); steps[i] = 1;
 		}
 		else if (k == SET_PA_POWER) lab[i] = "Power";
 		else if (k == SET_PA_CTRL) lab[i] = "Controls";
@@ -4153,6 +4203,34 @@ static void pa_settings_paint(void)
 		val[i] = vb[i][0] ? vb[i] : 0;
 		if (k == SET_PA_WIFI || k == SET_PA_BTA || k == SET_PA_RA || k == SET_PA_PROFILE || page_of_row(k) > 0) steps[i] = 2;	/* it opens a page: ">" */
 	}
+	return n;
+}
+/* Pico Advance's Settings over the shelf, on a finer grid than the shelf's (3 screen pixels to its
+ * pixel, as the in-game menu): the main list, and the page a row opens growing out from behind its
+ * right edge, level with that row, as the main list moves left to make room (s_grow; back in with
+ * B). Wi-Fi, Headphones, Achievements, Profile and Link take the wide label: those replace it. */
+static void pa_settings_paint(void)
+{
+	extern int ayaneo_get_link(void);
+	static char vbm[SET_ROWS][64], vbs[SET_ROWS][64];
+	const char *labm[SET_ROWS], *valm[SET_ROWS], *labs[SET_ROWS], *vals[SET_ROWS];
+	unsigned char stm[SET_ROWS], sts[SET_ROWS];
+	unsigned int keepm, keeps;
+	char note[48];
+	int it = set_item(), sub = s_grow > 0 ? s_grow_page : 0, open = sub && S.set_page, nm, ns;
+	pg_place(g_W, g_H);
+	if (s_pg_s > 3) {	/* the finer grid, centred */
+		s_pg_s--;
+		s_pg_ox = (g_W - 240 * s_pg_s) / 2; s_pg_oy = (g_H - 160 * s_pg_s) / 2;
+	}
+	s_pg_top = -s_pg_oy / s_pg_s; s_pg_bot = (g_H - s_pg_oy) / s_pg_s;	/* the screen's lines on it */
+	s_pg_cy0 = s_pg_top; s_pg_cy1 = s_pg_bot; s_pg_right = (g_W - s_pg_ox) / s_pg_s;
+	fill(0, 0, g_W, g_H, 0, 128);
+	if (s_pa_net || s_pa_link) {
+		if (s_pa_net) pa_net_paint(); else pa_link_paint();
+		pg_grid_game();
+		return;
+	}
 	note[0] = 0;
 	if (it == SET_ABOUT) snprintf(note, sizeof note, "Build %s %s", pico_commit(), pico_build_day());
 	else if (it == SET_PA_RA && pico_ra_state() != PICO_RA_SIGNED_IN) snprintf(note, sizeof note, "%s", "Not signed in");
@@ -4170,9 +4248,34 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_LINK) snprintf(note, sizeof note, "%s", "Off: Bluetooth stays off");
 	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "Off: games start from their own save");
 	else if (it == SET_PA_LOPEN) snprintf(note, sizeof note, "%s", ayaneo_get_link() ? "With the cart on the shelf" : "Turn Link on first");
-	s_pg_keep = keep;
-	pg_panel(S.set_page ? k_set_page_name[S.set_page] : "Settings", n, lab, val, steps, S.set_sel, pg_blink(), note);
+	else if (it == SET_PA_SHELF) snprintf(note, sizeof note, "%s", "The clock and profile on the shelf");
+	else if (it == SET_PA_HIDECLK) snprintf(note, sizeof note, "%s", "On: no time on the shelf");
+	else if (it == SET_PA_HIDEPRF) snprintf(note, sizeof note, "%s", "On: no profile name on the shelf");
+	nm = pa_rows(SPAGE_MAIN, vbm, labm, valm, stm, &keepm);
+	if (sub) {	/* the page first: the main list is over its left edge (the page's focus while it is open) */
+		float e = igm_ease(s_grow);
+		int r = set_row_of(k_page_row[sub]), mx = 48 - (int)(68 * e + .5f), P, BH, BY, sP, sBH, sBY;
+		ns = pa_rows(sub, vbs, labs, vals, sts, &keeps);
+		pg_geom(nm, &P, &BH, &BY);
+		pg_geom(ns, &sP, &sBH, &sBY);
+		sBY = BY + r * P;	/* its first row level with the row that opened it */
+		if (sBY + sBH + 29 > s_pg_bot) sBY = s_pg_bot - sBH - 29;	/* (its note under it) */
+		if (sBY < s_pg_top + 2) sBY = s_pg_top + 2;
+		s_pg_side = 1; s_pg_x = mx + (int)(138 * e + .5f); s_pg_by = sBY; s_pg_keep = keeps;
+		pg_panel(k_set_page_name[sub], ns, labs, vals, sts, open ? S.set_sel : -1, open && pg_blink(), 0);
+		s_pg_x = mx; s_pg_by = PG_CENTRE; s_pg_keep = keepm;
+		pg_panel("Settings", nm, labm, valm, stm, open ? r : S.set_sel, !open && pg_blink(), 0);
+		s_pg_side = 0;
+		/* the note last (over the main list's edge): the page's under it; while the page goes back
+		 * in, the main list's, where it is when the page is gone */
+		if (open && e > .6f) pg_note(note, mx + (int)(138 * e + .5f), 144, sBY + sBH + 5, 1, 0);	/* (once it is out) */
+		else pg_note(note, mx, 144, BY + BH + 5, 0, mx - 48);
+	} else {
+		s_pg_keep = keepm;
+		pg_panel("Settings", nm, labm, valm, stm, S.set_sel, pg_blink(), note);
+	}
 	s_pg_keep = 0;
+	pg_grid_game();
 }
 /* A still screen of the USB drive: the wide label over black into the canvas's back buffer, only
  * when it changes (both buffers, then left alone); 1 drawn: the caller presents it */

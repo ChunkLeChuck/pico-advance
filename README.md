@@ -31,7 +31,7 @@ better.
 - RetroAchievements (softcore); unlocks made offline are sent once Wi-Fi is on again
 - USB drive mode: copy games from a computer without taking the card out
 - Cart labels made on the console for games copied over USB
-- Auto sleep and Battery care (charging stops at 90 %)
+- Auto power off and Battery care (charging stops at 90 %)
 - Wi-Fi is off at every power on
 
 | | |
@@ -138,7 +138,7 @@ the console's own buttons.
 | | |
 |---|---|
 | ![Settings](documentation/screenshots/pico-advance/settings.png) | ![Headphones](documentation/screenshots/pico-advance/headphones.png) |
-| ![Power: Battery care](documentation/screenshots/pico-advance/power-battery-care.png) | ![Power: Auto sleep](documentation/screenshots/pico-advance/power-auto-sleep.png) |
+| ![Power: Battery care](documentation/screenshots/pico-advance/power-battery-care.png) | ![Power: Auto power off](documentation/screenshots/pico-advance/power-auto-sleep.png) |
 
 - **Date & Time**: the clock for games with a clock in the cart (Pokemon Ruby, Sapphire and
   Emerald, Boktai).
@@ -150,9 +150,11 @@ the console's own buttons.
 - **Controls**: rumble strength, and rewind, fast forward and turbo on or off.
 - **Auto resume**: start the last game where you left off (on by default).
 - **Link**: two players over Bluetooth. Off by default, and not yet tested on two consoles.
-- **Power**: Battery care (charging stops at 90 %) and Auto sleep (screen off after 2 minutes
+- **Power**: Battery care (charging stops at 90 %) and Auto power off (screen off after 2 minutes
   without a button, console off after 10 minutes on battery; on a charger the screen just stays
   off).
+- **Shelf**: hide the clock or the profile's name in the corner of the shelf (both shown by
+  default).
 
 ## Save backups
 
