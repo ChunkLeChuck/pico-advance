@@ -285,12 +285,13 @@ class App:
 
     def part_later(self, f):
         self.head(f, "When you are done")
-        self.steps(f, ["Eject the card: " + EJECT + ".",
-                       "Card in this computer: put it in the console and switch it on.",
-                       "Console on a USB cable: unplug it, then switch the console off and on."])
-        self.text(f, "The console updates itself at that start. To update later: get the newest Pico Advance Setup, "
-                     "connect the console on the shelf with a USB data cable, and click \"Update the card\".",
-                  muted=True, pady=(6, 0))
+        self.text(f, "If the console is connected with a USB cable: eject its drive (" + EJECT + "), unplug the "
+                     "cable, then switch the console off and on.")
+        self.text(f, "If the card is in this computer: eject it (" + EJECT + "), put it in the console, then switch "
+                     "the console on.", pady=(6, 0))
+        self.text(f, "At that start the console installs an update from the card by itself. To update later: get the "
+                     "newest Pico Advance Setup, connect the console on the shelf with a USB data cable, and click "
+                     "\"Update the card\".", muted=True, pady=(6, 0))
         row = ttk.Frame(f)
         row.pack(fill="x", pady=(8, 0))
         ttk.Label(row, text="A console without Pico Advance, or on 1.1.1 or older?").pack(side="left", padx=(0, 8))
@@ -451,10 +452,15 @@ class App:
         def work():
             self.q.put("%s the card %s..." % ("Updating" if update else "Setting up", card))
             sc.copy(self.src, card, say=self.q.put)
-            self.q.put("Done: the card has Pico Advance %s. Now add your games, or eject the card." % self.ver)
             if old and old < SELF_UPDATE:
+                self.q.put("Done: the card has Pico Advance %s." % self.ver)
                 self.q.put("This card had Pico Advance %s: install on the console once more (below), so it can install "
                            "new versions from the card by itself." % ".".join(map(str, old)))
+            elif update and old != version_tuple(self.ver):
+                self.q.put("Done: the card has Pico Advance %s. Now eject the card and start the console with it (see "
+                           "\"When you are done\"): it installs the update by itself." % self.ver)
+            else:
+                self.q.put("Done: the card has Pico Advance %s. Now add your games, or eject the card." % self.ver)
         self.run(work)
 
     def choose_games(self):

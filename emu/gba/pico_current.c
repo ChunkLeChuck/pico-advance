@@ -4246,7 +4246,7 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_CARE) snprintf(note, sizeof note, "%s", "On: charging stops at 90%");
 	else if (it == SET_PA_SLEEP) snprintf(note, sizeof note, "%s", "Screen off 2 min, power off 10 min");
 	else if (it == SET_PA_LINK) snprintf(note, sizeof note, "%s", "Off: Bluetooth stays off");
-	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "Off: games start from their own save");
+	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "On: each game continues where you left it");
 	else if (it == SET_PA_LOPEN) snprintf(note, sizeof note, "%s", ayaneo_get_link() ? "With the cart on the shelf" : "Turn Link on first");
 	else if (it == SET_PA_SHELF) snprintf(note, sizeof note, "%s", "The clock and profile on the shelf");
 	else if (it == SET_PA_HIDECLK) snprintf(note, sizeof note, "%s", "On: no time on the shelf");
