@@ -89,9 +89,9 @@ Android's developer options and USB debugging are not needed.
 **Adding games later:** use [USB drive](#usb-drive) mode; the card can stay in the console.
 
 **Updating:** download the new setup and open it. On the shelf, connect the console with a USB
-data cable (the card stays in it) and click **Update the card**. Eject the drive, unplug the
-cable and switch the console off and on: it installs the new version from the card by itself
-and restarts. A card in a card reader works the same way. If Android starts, hold SELECT while
+data cable (the card stays in it) and click **Update the card**. Eject the drive: the console
+restarts by itself and installs the new version from the card. A card in a card reader: put it
+back in the console and switch it on. If Android starts, hold SELECT while
 you switch it on. A console on Pico Advance 1.1.1 or older needs the console's install once more
 for this: the setup shows it for such a card. Your games, saves, labels, settings and Wi-Fi
 networks are kept.

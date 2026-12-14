@@ -285,13 +285,12 @@ class App:
 
     def part_later(self, f):
         self.head(f, "When you are done")
-        self.text(f, "If the console is connected with a USB cable: eject its drive (" + EJECT + "), unplug the "
-                     "cable, then switch the console off and on.")
+        self.text(f, "If the console is connected with a USB cable: eject its drive (" + EJECT + "), then unplug "
+                     "the cable. With an update on the card, the console restarts by itself to install it.")
         self.text(f, "If the card is in this computer: eject it (" + EJECT + "), put it in the console, then switch "
-                     "the console on.", pady=(6, 0))
-        self.text(f, "At that start the console installs an update from the card by itself. To update later: get the "
-                     "newest Pico Advance Setup, connect the console on the shelf with a USB data cable, and click "
-                     "\"Update the card\".", muted=True, pady=(6, 0))
+                     "the console on. It installs an update from the card by itself.", pady=(6, 0))
+        self.text(f, "To update later: get the newest Pico Advance Setup, connect the console on the shelf with a "
+                     "USB data cable, and click \"Update the card\".", muted=True, pady=(6, 0))
         row = ttk.Frame(f)
         row.pack(fill="x", pady=(8, 0))
         ttk.Label(row, text="A console without Pico Advance, or on 1.1.1 or older?").pack(side="left", padx=(0, 8))
@@ -457,8 +456,9 @@ class App:
                 self.q.put("This card had Pico Advance %s: install on the console once more (below), so it can install "
                            "new versions from the card by itself." % ".".join(map(str, old)))
             elif update and old != version_tuple(self.ver):
-                self.q.put("Done: the card has Pico Advance %s. Now eject the card and start the console with it (see "
-                           "\"When you are done\"): it installs the update by itself." % self.ver)
+                self.q.put("Done: the card has Pico Advance %s. Now eject the card: the console restarts by itself "
+                           "and installs the update. (A card in this computer: put it in the console and switch it "
+                           "on.)" % self.ver)
             else:
                 self.q.put("Done: the card has Pico Advance %s. Now add your games, or eject the card." % self.ver)
         self.run(work)
