@@ -16,18 +16,10 @@ For everything new in 1.1, see the [1.1.0 release notes](https://github.com/Chun
 
 **How to update**
 
-From 1.1.1 or older (this time only):
-
 1. Download and open the new setup.
-2. Put the card in your computer, or connect the console on the shelf with a USB cable. Click **Update the card**.
-3. Follow the **Install on the console** steps on the same page. Versions before 1.2.0 cannot update themselves, so the console needs this one more time.
+2. Follow the instructions on the screen.
 
-From 1.2.0 on, for every later update:
-
-1. Download and open the new setup, and connect the console on the shelf with a USB cable.
-2. Click **Update the card**, then eject the drive. The console restarts and installs the update by itself.
-
-Your games, saves, labels and settings stay.
+After this update, the console restarts and updates itself each time you put a new version on the card with the setup. Your games, saves, labels and settings stay.
 
 **Which file to download**
 
