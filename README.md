@@ -43,9 +43,10 @@ better.
 
 ## Install
 
-You need a microSD card, a card reader, a USB-C cable that carries data, and a Windows 10 or 11
-PC for the first install on the console. Nothing on the console gets unlocked or erased, and
-Android's developer options and USB debugging are not needed.
+You need a microSD card, a card reader, a USB-C cable that carries data, and a computer with
+Windows 10 or 11, macOS (Apple silicon) or Linux. On macOS and Linux the install on the console
+is experimental. Nothing on the console gets unlocked or erased, and Android's developer options
+and USB debugging are not needed.
 
 ### 1. Download Pico Advance Setup
 
