@@ -28,7 +28,7 @@ the computer sees this card as a USB drive. Eject it there when done.
 
 Games and labels from a computer: Pico Advance Setup (on the release page, for Windows, macOS and
 Linux) finds each game's label scan by the game's checksum, so file names do not matter. On its
-Games page, choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders of
+SD card page, choose this card and drop your games on it (.gba, .zip, .7z, .rar, or folders of
 them): they go to roms/gba/ with their labels in roms/gba/boxart/, a .rar unpacked, and a GBA BIOS
 among them to bios/gba_bios.bin. Or drop this card itself: its games get their labels. The same
 program also updates this card to a new release, and keeps your files. A card with a newer release

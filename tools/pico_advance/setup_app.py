@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pico Advance Setup: the three steps of an install in one window, each saying what it does, what
+"""Pico Advance Setup: the two steps of an install in one window, each saying what it does, what
 happens to the player's data and what comes next. 1. SD card: the release's card files onto the card,
-or an update of them (setup_card.py). 2. Games: games, their cart labels and a BIOS onto the card
-(make_labels.py; drop games, a folder or the card on the window or, on Windows, on the program's
-icon). 3. Console: on Windows flash.bat in a window of its own (SP Flash Tool); on macOS and Linux
+or an update of them (setup_card.py), and games, their cart labels and a BIOS onto it (make_labels.py;
+drop games, a folder or the card on the window or, on Windows, on the program's icon).
+2. Console (once): on Windows flash.bat in a window of its own (SP Flash Tool); on macOS and Linux
 mtkclient (setup_mtk.py, experimental). The setup zip holds this program beside the folders sdcard
 (the card's files) and console (Windows: the flash package; macOS, Linux: its LK image). CI builds it for Windows, macOS and Linux
 (PyInstaller); elsewhere: python3 setup_app.py (Pillow; tkinterdnd2 for dropping, optional)."""
@@ -24,7 +24,9 @@ SELF_UPDATE = (1, 2, 0)   # the first version that installs a newer one from the
 UPDATES = ("To update a console that runs Pico Advance, do step 1 with the new setup, eject the card, put it in "
            "the console and switch the console off and on: it installs the new version by itself and restarts (if "
            "Android starts, hold SELECT while you switch it on). A console on Pico Advance 1.1.1 or older needs "
-           "step 3 once more for this.")
+           "step 2 once more for this.")
+START = "Pico Advance %s. Step 1 sets up the card and adds games; step 2, once, the console. Step 1 can be done " \
+        "again at any time: it never erases anything."
 WRAP = "465p"   # 620 pixels at 100 %: in points, so the text column grows with the screen's scaling as the font does
 
 
@@ -60,14 +62,13 @@ class App:
         root.minsize(int(700 * px), int(640 * px))
         self.card = tk.StringVar(value="")       # the card's path
         self.card_shown = tk.StringVar(value="No SD card found yet: put it in this computer")   # the list's text
-        self.cards, self.combos = [], []          # the cards found (sc.find_cards), the two pages' lists
+        self.cards, self.combos = [], []          # the cards found (sc.find_cards), the card lists
         self.buttons = []
         outer = ttk.Frame(root, padding=10)
         outer.pack(fill="both", expand=True)
         tabs = ttk.Notebook(outer)
         tabs.pack(fill="both", expand=True)
         self.tab_card(tabs)
-        self.tab_games(tabs)
         self.tab_console(tabs)
         box = ttk.Frame(outer)
         box.pack(fill="both", pady=(8, 0))
@@ -82,12 +83,10 @@ class App:
             self.say("The sdcard folder is not beside this program. Extract the whole setup download (on Windows: "
                      "right-click it, Extract All...), then open Pico Advance Setup from the extracted folder.")
         else:
-            self.say("Pico Advance %s. Start with step 1, then 2, then 3. Steps 1 and 2 can be done again at any "
-                     "time: they never erase anything." % self.ver)
+            self.say(START % self.ver)
         root.after(100, self.pump)
         root.after(200, self.look_for_cards)
         if paths:
-            tabs.select(1)
             root.after(200, lambda: self.games(paths))
 
     # ---- the page parts ----
@@ -119,47 +118,22 @@ class App:
 
     def tab_card(self, tabs):
         f = self.page(tabs, "1. SD card")
-        ttk.Label(f, text="Prepare the SD card", font=(FONT, 14, "bold")).pack(anchor="w")
-        self.para(f, "What this does",
-                  "Copies Pico Advance's menu, emulators and Wi-Fi files (about 16 MB) to the top of the card. On a "
-                  "card that already has Pico Advance, it replaces these files with the ones of this version: this is "
-                  "how you update the card.")
-        self.para(f, "Your data",
-                  "Nothing is erased, and the card is not formatted. Your games, saves, labels, BIOS, "
-                  "settings, Wi-Fi networks and RetroAchievements account stay as they are. Other files on the card "
-                  "stay too, except a README.txt at its top, which becomes Pico Advance's.")
+        ttk.Label(f, text="Prepare the SD card and add games", font=(FONT, 14, "bold")).pack(anchor="w")
         self.para(f, "The card",
-                  "A microSD card formatted exFAT or FAT32 (most cards come that way). Put it in this computer: the "
-                  "setup finds it by itself and shows it in the list below. Once the console runs Pico Advance, the "
-                  "card can stay in it: see step 2.")
+                  "A microSD card (exFAT or FAT32, as most come) in this computer: the setup finds it. Once the console "
+                  "runs Pico Advance, the card can stay in it: connect the console, on the shelf, with a USB cable that "
+                  "carries data, and the card appears in the list.")
         self.card_row(f)
         self.card_state = ttk.Label(f, text="", wraplength=WRAP, justify="left")
         self.card_state.pack(anchor="w", pady=(6, 0))
         self.card_go = self.button(f, "Set up the card", self.do_card, anchor="w", pady=(8, 0))
-        self.para(f, "After this step",
-                  "Go to step 2 to add your games. " + UPDATES)
-
-    def tab_games(self, tabs):
-        f = self.page(tabs, "2. Games")
-        ttk.Label(f, text="Add games and their cart labels", font=(FONT, 14, "bold")).pack(anchor="w")
-        self.para(f, "What this does",
-                  "Copies your games to the card's game folder (roms/gba). Use .gba, .zip, .7z or .rar files, or a "
-                  "folder of them. A .rar is unpacked on the way, because the console reads .gba, .zip and .7z.\n"
-                  "Automatic, with nothing to set:\n"
-                  "  - Each game gets its real cart label, found by the game's checksum, so file names do not matter.\n"
-                  "  - A GBA BIOS (gba_bios.bin, or a .zip that holds it) among the files or anywhere in a dropped "
-                  "folder goes to the right place on the card (bios/gba_bios.bin).\n"
-                  "Choose the card itself to give the games already on it their labels.")
-        self.para(f, "Your data",
-                  "The games on this computer are only read: they are never moved or changed. A game already on the "
-                  "card with the same name stays as it is. Labels already on the card are kept, unless you tick "
-                  "\"Make labels again\". The labels come from slot's art server (art.slot-cfw.fyi), which sees "
-                  "which labels are downloaded; nothing else is sent.")
-        self.para(f, "The card in the console",
-                  "Once the console runs Pico Advance, you do not have to take the card out. Switch the console on and "
-                  "wait for the shelf, then connect it to this computer with a USB cable that carries data. The "
-                  "console shows \"USB drive\" and the card appears in the list below. A charger does not do this.")
-        self.card_row(f)
+        ttk.Label(f, text="Nothing is erased or formatted: the button puts Pico Advance's files (about 16 MB) at the "
+                          "top of the card, or this version's in their place. Your games, saves, labels, settings and "
+                          "Wi-Fi networks stay.", wraplength=WRAP, justify="left").pack(anchor="w", pady=(6, 0))
+        self.para(f, "Add games",
+                  ".gba, .zip, .7z or .rar files, or folders of them, go to roms/gba, each with its cart label "
+                  "(found by checksum, from art.slot-cfw.fyi, which sees which labels are downloaded). A GBA BIOS "
+                  "among them goes to bios/. Drop the card itself to give its games their labels.")
         self.drop = tk.Label(f, text="Drop games, a games folder or the SD card here", relief="groove", height=3,
                              font=(FONT, 12))
         self.drop.pack(fill="x", pady=(10, 0))
@@ -176,11 +150,10 @@ class App:
             self.drop.configure(text="Choose games, a games folder or the SD card with the buttons below")
         self.para(f, "After this step",
                   "Eject the card (in File Explorer: right-click its drive, Eject). If it is in the console, the "
-                  "console goes back to the shelf with the new games. If not, put it in the console and switch it on. "
-                  "If the console does not run Pico Advance yet, do step 3 first.")
+                  "console goes back to the shelf with the new games. The first time, do step 2. " + UPDATES)
 
     def tab_console(self, tabs):
-        f = self.page(tabs, "3. Console")
+        f = self.page(tabs, "2. Console (first time only)")
         ttk.Label(f, text="Install Pico Advance on the console (once)", font=(FONT, 14, "bold")).pack(anchor="w")
         self.para(f, "What this does",
                   "Writes Pico Advance's start-up program (the bootloader) to the console. Only that one part is "
@@ -193,7 +166,7 @@ class App:
         win = sys.platform == "win32" and os.path.isfile(os.path.join(self.console, "flash.bat"))
         if win:
             self.para(f, "What happens",
-                      "Do the SD card and Games pages first, then eject the card. A black window opens and waits for "
+                      "Do the SD card page first, then eject the card. A black window opens and waits for "
                       "the console. Then:\n"
                       "  1. Put the card in the console. After the install the console starts by itself, and without "
                       "the card that start is Android.\n"
@@ -220,7 +193,7 @@ class App:
                       "the install did not work. If it fails, a Windows PC with the Windows setup can always do this "
                       "step. Please report what happened on the project's GitHub page.")
             self.para(f, "What happens",
-                      "Do the SD card and Games pages first, then eject the card. Then:\n"
+                      "Do the SD card page first, then eject the card. Then:\n"
                       "  1. Put the card in the console.\n"
                       "  2. Switch the console off (in Android: hold the power button, then tap Power off; in Pico "
                       "Advance: hold the power button).\n"
@@ -243,8 +216,7 @@ class App:
             return
         self.src, self.ver, self.console = os.path.join(d, "sdcard"), v, os.path.join(d, "console")
         self.root.title("Pico Advance %s Setup" % v)
-        self.say("Pico Advance %s. Start with step 1, then 2. Steps 1 and 2 can be done again at any time: they "
-                 "never erase anything." % v)
+        self.say(START % v)
 
     def say(self, text):
         self.log.configure(state="normal")
@@ -314,7 +286,7 @@ class App:
             old = version_tuple(v)
             self.card_state.configure(text="This card has Pico Advance %s. Step 1 updates it to %s and keeps "
                                            "everything of yours.%s" % (v, self.ver or "this version",
-                                           " Then do step 3 once more: a console on %s cannot install a new version "
+                                           " Then do step 2 once more: a console on %s cannot install a new version "
                                            "by itself yet." % v if old and old < SELF_UPDATE else ""))
             self.card_go.configure(text="Update the card")
         elif k == "gammaos":
@@ -383,10 +355,10 @@ class App:
         def work():
             self.q.put("%s the card %s..." % ("Updating" if update else "Setting up", card))
             sc.copy(self.src, card, say=self.q.put)
-            self.q.put("Done. The card has Pico Advance %s. Next: step 2, games. Eject the card before you pull "
-                       "it out." % self.ver)
+            self.q.put("Done. The card has Pico Advance %s. Next: add your games on this page. Eject the card before you "
+                       "pull it out." % self.ver)
             if old and old < SELF_UPDATE:
-                self.q.put("This card had Pico Advance %s: do step 3 once more, so the console can install new "
+                self.q.put("This card had Pico Advance %s: do step 2 once more, so the console can install new "
                            "versions from the card by itself." % ".".join(map(str, old)))
         self.run(work)
 

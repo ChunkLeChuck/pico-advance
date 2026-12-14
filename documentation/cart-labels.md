@@ -3,9 +3,9 @@
 Each cart on the shelf shows the label in `roms/gba/boxart/<game>.ART`, where `<game>` is the
 game's file name without its extension. A game without one shows its name.
 
-## Pico Advance Setup's Games page
+## Pico Advance Setup's Add games
 
-The Games page of **Pico Advance Setup** (see the README's Install) finds each game's label scan
+Add games, on the SD card page of **Pico Advance Setup** (see the README's Install), finds each game's label scan
 by the game's CRC32 on [slot](https://github.com/slot-cfw/slot)'s art server, so file names do
 not matter. Each label also gets the colour of the game's real cart (from the game code in the
 ROM): the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed, and so on.
@@ -24,7 +24,7 @@ ROM): the clear Pokemon Ruby, Sapphire and Emerald, the red FireRed, and so on.
 
 Games copied by hand over the USB drive get their labels on the console. When the drive ends
 (Eject, B, or the cable out), the shelf looks for GBA games without a label and finds each one's
-scan the same way as the Games page: by CRC, by slot's list of patched games, then by the game
+scan the same way as the setup's Add games: by CRC, by slot's list of patched games, then by the game
 code. The shelf shows **Labels 12/100** beside the battery while it works, and each cart gets its
 label as it is made. There is no setting.
 

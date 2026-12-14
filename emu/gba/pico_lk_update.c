@@ -16,7 +16,7 @@
  *
  * The risk left: power lost while the second slot is written. The order does not make that safe
  * (whether the preloader falls back to the other slot is unknown, and misc is not changed here);
- * a console that then does not start needs the setup's step 3, as before. A write takes about a
+ * a console that then does not start needs the setup's step 2 (Console), as before. A write takes about a
  * second.
  */
 #include <string.h>
@@ -156,7 +156,7 @@ int pico_lk_update(fat_vol *v)
 		if (c[0] && c[strlen(c) - 1] == '+') return 0;
 	}
 	dprintf(CRITICAL, "lk-update: the card has a newer build (%llu > %llu)\n", theirs, mine);
-	{	/* a write cut by an empty battery can leave the console needing the setup's step 3 */
+	{	/* a write cut by an empty battery can leave the console needing the setup's step 2 */
 		int chg = 0, pct = gba_battery_pct(&chg);
 		if (!chg && pct < LKU_MIN_PCT) {
 			dprintf(CRITICAL, "lk-update: battery %d%%, not charging - later\n", pct);
@@ -192,7 +192,7 @@ int pico_lk_update(fat_vol *v)
 	b = a >= 0 ? lku_slot(second, img, back) : -1;
 	dprintf(CRITICAL, "lk-update: %s %d, %s %d\n", first, a, second, b);
 	if (a < 0 || b < 0) {
-		lku_screen("The update did not finish", "Run step 3 of Pico Advance Setup.");
+		lku_screen("The update did not finish", "Run step 2 of Pico Advance Setup.");
 		lku_wait(8000);
 		return -1;
 	}

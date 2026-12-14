@@ -68,7 +68,7 @@ The shelf wraps round: after the last game comes the first.
 | Empty card | | the empty slot and "No games on the card" |
 
 Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC by
-`tools/pico_advance/make_labels.py` (or the Games page of `setup_app.py`, built by CI into
+`tools/pico_advance/make_labels.py` (or Add games on the SD card page of `setup_app.py`, built by CI into
 Pico Advance Setup for Windows, macOS and Linux) from the label scans on slot's art server. It can
 copy the games to the card first.
 A cart without one shows its name on a plain label. Art of another shape (a 224 x 224 cover) is
