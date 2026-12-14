@@ -1,6 +1,6 @@
 /*
  * pico_lk_update.c - Pico Advance installs a newer copy of itself from the card, so an update needs
- * the card alone (the setup's step 1, or the card's files copied over USB drive mode).
+ * the card alone (the setup's "Update the card", or the card's files copied over USB drive mode).
  *
  * The release's card files hold the bootloader that SP Flash Tool writes (/gammaos/lk.img, 2 MB)
  * and a note on it (/gammaos/lk.sha256: its SHA-256 in hex, a space, its LK_VER_TAG). At the SD
@@ -14,9 +14,12 @@
  * lk.sha256 off the card). Below 20 % battery, not charging, it waits for a later start.
  * On a failure the boot goes on with the build running, after a message.
  *
+ * When USB drive mode ends on the shelf, the note is read the same way: a newer build (the image
+ * 2 MB, the battery as above) restarts the console, and that start installs it.
+ *
  * The risk left: power lost while the second slot is written. The order does not make that safe
  * (whether the preloader falls back to the other slot is unknown, and misc is not changed here);
- * a console that then does not start needs the setup's step 2 (Console), as before. A write takes about a
+ * a console that then does not start needs the setup's install on the console, as before. A write takes about a
  * second.
  */
 #include <string.h>
@@ -26,6 +29,7 @@
 #include "fat_ro.h"
 #include "pico_version.h"
 #include "pico_lk_update.h"
+#include "pico_profile.h"
 
 #define LKU_IMG     "/gammaos/lk.img"
 #define LKU_NOTE    "/gammaos/lk.sha256"
@@ -123,50 +127,105 @@ static int lku_slot(const char *part, unsigned char *img, unsigned char *back)
 	return -2;
 }
 
-int pico_lk_update(fat_vol *v)
+/* The card's note (into note, cap bytes): its build's date when that build is newer than this one
+ * and this one is not a build of changes not committed (a test build: never replaced), else 0.
+ * want: the note's SHA-256; *k: the length of the tag's project and "-"; *nat, *nlen: where the
+ * note's tag is. */
+static unsigned long long lku_newer(fat_vol *v, char *note, unsigned cap, unsigned char *want, unsigned *k,
+				    unsigned *nat, unsigned *nlen)
 {
-	unsigned char *img = (unsigned char *)LKU_IMG_PA, *back = (unsigned char *)LKU_BACK_PA, want[32], got[32];
-	static char note[160];
 	const char *tag = pico_lk_tag(), *dash = strchr(tag, '-');
-	const char *first, *second;
 	unsigned long long mine, theirs;
-	unsigned k, n, i, nat = 0, nlen = 0, iat = 0, ilen = 0;
+	unsigned n, i;
 	fat_file f;
-	int a, b;
 
 	if (!dash || fat_open(v, LKU_NOTE, &f) != 0) return 0;
-	k = (unsigned)(dash - tag) + 1;
-	n = fat_read(&f, 0, note, sizeof note - 1);
+	*k = (unsigned)(dash - tag) + 1;
+	n = fat_read(&f, 0, note, cap - 1);
 	note[n] = 0;
 	for (i = 0; i < 32; i++) {
 		int hi = lku_hex((unsigned char)note[2 * i]), lo = hi < 0 ? -1 : lku_hex((unsigned char)note[2 * i + 1]);
 		if (lo < 0) break;
 		want[i] = (unsigned char)(hi << 4 | lo);
 	}
-	mine = lku_tag(tag, (unsigned)strlen(tag), tag, k, 0, 0);
-	theirs = i == 32 && n > 65 ? lku_tag(note + 65, n - 65, tag, k, &nat, &nlen) : 0;
-	nat += 65;
+	mine = lku_tag(tag, (unsigned)strlen(tag), tag, *k, 0, 0);
+	theirs = i == 32 && n > 65 ? lku_tag(note + 65, n - 65, tag, *k, nat, nlen) : 0;
+	*nat += 65;
 	if (!mine || !theirs) {
 		dprintf(CRITICAL, "lk-update: no build date (running %llu, card %llu)\n", mine, theirs);
 		return 0;
 	}
 	if (theirs <= mine) return 0;	/* the usual case: the card's build is this one or older */
-	{	/* a build of changes not committed (a test build): never replaced */
+	{
 		const char *c = pico_commit();
 		if (c[0] && c[strlen(c) - 1] == '+') return 0;
 	}
 	dprintf(CRITICAL, "lk-update: the card has a newer build (%llu > %llu)\n", theirs, mine);
-	{	/* a write cut by an empty battery can leave the console needing the setup's step 2 */
-		int chg = 0, pct = gba_battery_pct(&chg);
-		if (!chg && pct < LKU_MIN_PCT) {
-			dprintf(CRITICAL, "lk-update: battery %d%%, not charging - later\n", pct);
-			lku_screen("Charge the console to update", "The update on the card installs at a start above 20%.");
-			lku_wait(4000);
-			return 0;
-		}
+	return theirs;
+}
+
+/* a write cut by an empty battery can leave the console needing the setup's install: below
+ * LKU_MIN_PCT, not charging, the update waits (the battery's level, else -1) */
+static int lku_battery_low(void)
+{
+	int chg = 0, pct = gba_battery_pct(&chg);
+	return !chg && pct < LKU_MIN_PCT ? pct : -1;
+}
+
+void pico_lk_update_after_drive(fat_vol *v)
+{
+	extern void ayaneo_resume_clear(void), ayaneo_menu_settings_persist(void), ayaneo_settings_persist_flush(void);
+	extern void card_writer_flush(void) __attribute__((weak));
+	static char note[160];
+	unsigned char want[32];
+	unsigned k = 0, nat = 0, nlen = 0;
+	fat_file f;
+	int chg;
+
+	if (!lku_newer(v, note, sizeof note, want, &k, &nat, &nlen)) return;
+	/* the battery above the floor, charging or not: the cable is still in here, and is often
+	 * pulled while the start writes */
+	if (gba_battery_pct(&chg) < LKU_MIN_PCT) {
+		dprintf(CRITICAL, "lk-update: after the drive, battery below %d%% - no restart\n", LKU_MIN_PCT);
+		return;
+	}
+	/* the image as big as it must be (all of it is checked at the start: the memory to read it
+	 * into is the running game arena's here) */
+	if (fat_open(v, LKU_IMG, &f) != 0 || f.size != LKU_SIZE) {
+		dprintf(CRITICAL, "lk-update: after the drive, no whole %s - no restart\n", LKU_IMG);
+		return;
+	}
+	dprintf(CRITICAL, "lk-update: after the drive - restarting to install it\n");
+	ayaneo_resume_clear();		/* (the next start on the shelf, as after a power off from it) */
+	ayaneo_menu_settings_persist();
+	ayaneo_settings_persist_flush();
+	if (card_writer_flush) card_writer_flush();
+	lku_screen("An update is on the card", "Restarting to install it...");
+	lku_wait(1500);
+	pico_shelf_restart();
+}
+
+int pico_lk_update(fat_vol *v)
+{
+	unsigned char *img = (unsigned char *)LKU_IMG_PA, *back = (unsigned char *)LKU_BACK_PA, want[32], got[32];
+	static char note[160];
+	const char *tag = pico_lk_tag();
+	const char *first, *second;
+	unsigned long long theirs;
+	unsigned k = 0, nat = 0, nlen = 0, iat = 0, ilen = 0;
+	fat_file f;
+	int a, b, pct;
+
+	theirs = lku_newer(v, note, sizeof note, want, &k, &nat, &nlen);
+	if (!theirs) return 0;
+	if ((pct = lku_battery_low()) >= 0) {
+		dprintf(CRITICAL, "lk-update: battery %d%%, not charging - later\n", pct);
+		lku_screen("Charge the console to update", "The update on the card installs at a start above 20%.");
+		lku_wait(4000);
+		return 0;
 	}
 	if (fat_open(v, LKU_IMG, &f) != 0 || f.size != LKU_SIZE || fat_read(&f, 0, img, LKU_SIZE) != LKU_SIZE) {
-		lku_screen("The update on the card is incomplete", "Run step 1 of Pico Advance Setup again.");
+		lku_screen("The update on the card is incomplete", "Update the card with Pico Advance Setup again.");
 		lku_wait(5000);
 		return -1;
 	}
@@ -179,7 +238,7 @@ int pico_lk_update(fat_vol *v)
 		    lku_tag((const char *)img, LKU_SIZE, tag, k, &iat, &ilen) != theirs || ilen != nlen ||
 		    memcmp(img + iat, note + nat, nlen) != 0) {
 			dprintf(CRITICAL, "lk-update: the card's image does not match its note\n");
-			lku_screen("The update on the card is damaged", "Run step 1 of Pico Advance Setup again.");
+			lku_screen("The update on the card is damaged", "Update the card with Pico Advance Setup again.");
 			lku_wait(5000);
 			return -1;
 		}
@@ -192,7 +251,7 @@ int pico_lk_update(fat_vol *v)
 	b = a >= 0 ? lku_slot(second, img, back) : -1;
 	dprintf(CRITICAL, "lk-update: %s %d, %s %d\n", first, a, second, b);
 	if (a < 0 || b < 0) {
-		lku_screen("The update did not finish", "Run step 2 of Pico Advance Setup.");
+		lku_screen("The update did not finish", "Install on the console with Pico Advance Setup.");
 		lku_wait(8000);
 		return -1;
 	}

@@ -165,8 +165,6 @@ int pico_profile_switch(int i)
 {
 	extern void ayaneo_resume_clear(void), ayaneo_menu_settings_persist(void), ayaneo_settings_persist_flush(void);
 	extern void card_writer_flush(void) __attribute__((weak));
-	extern void mtk_wdt_restart(void), mtk_arch_reset(char mode);
-	extern void netsvc_wifi(int on), pico_bt_power_off_if_on(void), ayaneo_sd_guard_stable(void);
 	int was = s_cur;
 	if (i < 0 || i >= s_n || i == s_cur) return -1;
 	/* the profile in use keeps what is still to be written: its places stay the same until the
@@ -177,9 +175,17 @@ int pico_profile_switch(int i)
 	if (card_writer_flush) card_writer_flush();
 	s_cur = i;
 	if (list_write() != 0) { s_cur = was; return -1; }
+	pico_shelf_restart();
+	return 0;
+}
+
+void pico_shelf_restart(void)
+{
+	extern void mtk_wdt_restart(void), mtk_arch_reset(char mode);
+	extern void netsvc_wifi(int on), pico_bt_power_off_if_on(void), ayaneo_sd_guard_stable(void);
 	/* the radios off, as at a power off: a restart may leave CONNSYS powered, and Wi-Fi's start
 	 * at the next boot loads its firmware again (into a running chip: wedged until a power cut).
-	 * Wi-Fi's switch stays as it was (/gammaos/net): it comes back on in the next profile. */
+	 * Wi-Fi's switch stays as it was (/gammaos/net): it comes back on at the next start. */
 	netsvc_wifi(0);
 	pico_bt_power_off_if_on();
 	fat_wr_hold(1);			/* no card write halfway (box art, the saved networks) at the reset */

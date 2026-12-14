@@ -32,5 +32,8 @@ int  pico_profile_rename(int i, const char *name);
 int  pico_profile_remove(int i);
 /* the card's writes finished, the list written, then a restart: does not return when it works */
 int  pico_profile_switch(int i);
+/* a restart from the shelf, the card's writes finished by the caller: the radios off, the boot
+ * guard told the run was stable; does not return */
+void pico_shelf_restart(void);
 
 #endif

@@ -2697,6 +2697,9 @@ static int gba_sd_rom_select(void)
 					s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
 					cart_header_refresh();
 				}
+				/* a newer Pico Advance on the card: a restart installs it (after the labels' note is
+				 * written; with games only: a start without them has no shelf, so no USB drive) */
+				if (drive && s_nrom > 0) pico_lk_update_after_drive(&s_sd_vol);
 				if (s_sel_rom >= s_nrom) s_sel_rom = 0;
 			}
 			r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
