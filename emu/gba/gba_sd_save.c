@@ -1,6 +1,7 @@
 /* Save/state persistence to the microSD - see gba_sd_save.h. */
 #include "gba_sd_save.h"
 #include "fat_wr.h"
+#include "pico_profile.h"
 #include <string.h>
 extern const char *g_gba_state_dir;   /* gba_driver.c: the core's own state folder */
 /* the card writer (card_writer.c), where the LK has one: states and battery saves go to the card
@@ -215,29 +216,48 @@ int gba_sd_write_state(fat_vol *v, const char *rom, int slot, const void *buf, u
 }
 
 /* GammaOS menu settings, kept ON THE SD CARD only (the LK writes nothing on the eMMC): stored as
- * /gammaos/settings.bin, the serialized settings block (ayaneo_settings_serialize). A card from an
- * older build has them in /gba/settings.bin, read when the new file is not there yet; the next
- * save writes the new place. Read by the SD gate before the intro (skip intro, brightness...). */
+ * /gammaos/settings.bin, the serialized settings block (ayaneo_settings_serialize), the profile in
+ * use's own (pico_profile.h). A card from an older build has them in /gba/settings.bin, read when
+ * the new file is not there yet; the next save writes the new place. Read by the SD gate before
+ * the intro (skip intro, brightness...). The clock is the console's, not a profile's: its time
+ * zone and 12 hour switch are also in /gammaos/clock.dat (settings.bin's bytes 185 and 186), read
+ * over the profile's. */
 extern void ayaneo_settings_deserialize(const unsigned char *b, int len);
+extern int ayaneo_get_tz_quarters(void), ayaneo_get_clock12(void);
+extern void ayaneo_set_tz_quarters(int q), ayaneo_set_clock12(int on);
+static int s_clock_kept = -1;	/* what clock.dat holds (the zone + 64, the 12 hour switch << 8); -1 not known */
 
 int gba_sd_settings_load(fat_vol *v)
 {
 	unsigned char b[256];   /* the block is 216 bytes; a card from an older build has 192 or 196 */
 	fat_file f;
 	uint32_t n;
-	if (fat_open(v, "/gammaos/settings.bin", &f) != 0 && fat_open(v, "/gba/settings.bin", &f) != 0)
-		return -1;
-	n = f.size < (uint32_t)sizeof b ? f.size : (uint32_t)sizeof b;
-	if (n < 192u || fat_read(&f, 0, b, n) != n) return -1;
-	ayaneo_settings_deserialize(b, (int)n);
-	return 0;
+	int r = -1;
+	pico_profile_load(v);	/* the profile in use first: these are its settings */
+	if (fat_open(v, "/gammaos/settings.bin", &f) == 0 || fat_open(v, "/gba/settings.bin", &f) == 0) {
+		n = f.size < (uint32_t)sizeof b ? f.size : (uint32_t)sizeof b;
+		if (n >= 192u && fat_read(&f, 0, b, n) == n) { ayaneo_settings_deserialize(b, (int)n); r = 0; }
+	}
+	if (fat_open(v, "/gammaos/clock.dat", &f) == 0 && f.size >= 2u && fat_read(&f, 0, b, 2) == 2 &&
+	    b[0] >= 16u && b[0] <= 120u && b[1] <= 1u) {
+		ayaneo_set_tz_quarters((int)b[0] - 64);
+		ayaneo_set_clock12(b[1]);
+		s_clock_kept = b[0] | b[1] << 8;
+	}
+	return r;
 }
 
 int gba_sd_settings_write(fat_vol *v, const unsigned char *b, int n)
 {
+	int r, c = (ayaneo_get_tz_quarters() + 64) | ayaneo_get_clock12() << 8;
 	if (n <= 0) return -1;
 	fat_wr_mkpath(v, "/gammaos");
-	return fat_wr_put(v, "/gammaos", "settings.bin", b, (uint32_t)n);
+	r = fat_wr_put(v, "/gammaos", "settings.bin", b, (uint32_t)n);
+	if (c != s_clock_kept) {	/* (the clock is shared: its own file, written when it changed) */
+		unsigned char k[2] = { (unsigned char)(c & 0xFF), (unsigned char)(c >> 8) };
+		if (fat_wr_put(v, "/gammaos", "clock.dat", k, 2) == 0) s_clock_kept = c;
+	}
+	return r;
 }
 
 /* the same files, written off the caller's thread (status gets ok or fail once it is on the card) */

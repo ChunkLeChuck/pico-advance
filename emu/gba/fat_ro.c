@@ -1,6 +1,7 @@
 /* Minimal read-only FAT16/FAT32 reader - see fat_ro.h. exFAT volumes are handed to fat_exfat.c. */
 #include "fat_ro.h"
 #include "fat_exfat.h"
+#include "pico_profile.h"	/* a path of a profile's own: its place (pico_profile_path) */
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
 static void fr_memcpy(void *d, const void *s, unsigned n)
@@ -284,7 +285,8 @@ static void lfn_chunk(const uint8_t *rec, uint16_t *dst)
 int fat_opendir(fat_vol *v, const char *path, fat_dir *d)
 {
 	fat_dir cur;
-	const char *p = path;
+	char mb[256];
+	const char *p = path = pico_profile_path(path, mb, sizeof mb);
 	if (!v->mounted) return -1;
 	if (v->is_exfat) return exfat_opendir(v, path, d);
 	dir_init(v, &cur, v->is_fat32 ? v->root_cluster : 0);
@@ -363,9 +365,10 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 
 int fat_open(fat_vol *v, const char *path, fat_file *f)
 {
-	const char *slash = 0, *p = path;
-	char dirpath[256]; int dn;
+	const char *slash = 0, *p;
+	char dirpath[256], mb[320]; int dn;	/* (mb: the longest name Default opens, and a profile's folder) */
 	fat_dir d; fat_dirent e;
+	p = path = pico_profile_path(path, mb, sizeof mb);
 	if (!v->mounted) return -1;
 	if (v->is_exfat) return exfat_open(v, path, f);
 	for (; *p; p++) if (*p == '/') slash = p;         /* last slash */

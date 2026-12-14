@@ -41,6 +41,7 @@
 #include "fat_wr.h"
 #include "pico_i18n.h"          /* tr(): the menus' languages */
 #include "pico_clock.h"         /* the date and time */
+#include "pico_profile.h"       /* the players' profiles */
 #include "pico_stats.h"         /* play time and last played */
 #include "pico_libmem.h"        /* the library's tables: thousands of games */
 #include "rom_archive.h"        /* why a game did not start */
@@ -660,7 +661,7 @@ enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK
  * Link screen (pico_link_ui), which are worked here. Past every shared setting (PS_N), so
  * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
-       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP };
+       SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP, SET_PA_PROFILE };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 /* the rows are the shared settings' (pico_settings.h), in its order */
 typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BOOT_OS && SET_LANGUAGE == PS_LANGUAGE &&
@@ -669,7 +670,8 @@ typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BO
 static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 	/* the clock (the RTC games read it), Wi-Fi, RetroAchievements, Controls and About; the rest
 	 * keep their defaults. No Android row: the boot's key combination stays the way there */
-	{ SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_POWER, SET_ABOUT, -1 },
+	{ SET_PA_PROFILE, SET_CLOCK, SET_PA_WIFI, SET_PA_BTA, SET_PA_RA, SET_PA_CTRL, SET_RESUME_OPEN, SET_PA_LINKS, SET_PA_POWER,
+	  SET_ABOUT, -1 },
 	{ SET_SKIP_INTRO, SET_INTRO_BG, SET_MUTE_BIOS, SET_INTRO_RESUME, -1 },
 	{ SET_RESUME_BOOT, SET_RESUME_OPEN, -1 },
 	{ SET_YEAR, SET_MONTH, SET_DAY, SET_HOUR, SET_MINUTE, SET_ZONE, SET_CLOCK12, -1 },
@@ -1689,6 +1691,8 @@ static void shelf_draw(void)
 			snprintf(t, sizeof t, "%d%%", S.batt);
 			x -= text(&A.realm, x, y, t, C_INK, 220, 2, 0, 0) + (int)(18 * k);
 		}
+		if (pico_profile_count() > 1)	/* whose shelf it is, once there is more than one profile */
+			x -= text(&A.realm, x, y, pico_profile_name(pico_profile_current()), C_INK, 220, 2, 0, 0) + (int)(18 * k);
 		{	/* new games' labels being made: how many of how many, a thin bar under it */
 			int done, total, w, h = (int)(3 * k + .5f);
 			if (pico_labels_progress(&done, &total) && total > 0) {
@@ -2686,8 +2690,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						S.dip = .45f;
 					}
 					if (it == SET_BOOT_OS && ea) pico_set_change(it, 0, 1);   /* never returns */
-					if ((it == SET_PA_WIFI || it == SET_PA_BTA || it == SET_PA_RA) && (ea || rt)) {	/* as a page row: A or Right */
-						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : it == SET_PA_BTA ? NUI_BTA : NUI_RA);
+					if ((it == SET_PA_WIFI || it == SET_PA_BTA || it == SET_PA_RA || it == SET_PA_PROFILE) && (ea || rt)) {	/* as a page row: A or Right */
+						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : it == SET_PA_BTA ? NUI_BTA : it == SET_PA_RA ? NUI_RA : NUI_PROFILE);
 						s_pa_net = 1; S.dip = .45f;
 					}
 					if ((it == SET_PA_RUMBLE || it == SET_PA_REWIND || it == SET_PA_FF || it == SET_PA_TURBO) && flip) {
@@ -4087,7 +4091,7 @@ static void pa_settings_paint(void)
 	char note[48];
 	int i, num, n = set_count(S.set_page), it = set_item();
 	unsigned int keep = 0;	/* (s_pg_keep: the network's name as typed) */
-	if (n > 9) n = 9;
+	if (n > 10) n = 10;
 	pg_place(g_W, g_H);
 	fill(0, 0, g_W, g_H, 0, 128);
 	if (s_pa_net) { pa_net_paint(); return; }
@@ -4099,7 +4103,12 @@ static void pa_settings_paint(void)
 		lab[i] = pico_set_name(k);
 		vb[i][0] = 0;
 		steps[i] = pico_set_kind(k) == PSK_STEP || pico_set_kind(k) == PSK_SWITCH;
-		if (k == SET_PA_WIFI) {	/* the network joined (as typed, cut to fit), or how Wi-Fi stands */
+		if (k == SET_PA_PROFILE) {	/* the profile in use (as typed, cut to fit) */
+			char cutp[16];
+			lab[i] = "Profile";
+			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(pico_profile_name(pico_profile_current()), 77, cutp, sizeof cutp));
+			keep |= 1u << (16 + i);
+		} else if (k == SET_PA_WIFI) {	/* the network joined (as typed, cut to fit), or how Wi-Fi stands */
 			char cutw[16];
 			lab[i] = "Wi-Fi";
 			snprintf(vb[i], sizeof vb[i], "%s", pg_fit(nui_wifi_summary(), 77, cutw, sizeof cutw));	/* 13: "WI-FI" and the ">" keep their room */
@@ -4142,7 +4151,7 @@ static void pa_settings_paint(void)
 		} else set_value(k, vb[i], sizeof vb[i], &num);
 		if (k == SET_ZONE && !strncmp(vb[i], "UTC", 3)) memmove(vb[i], vb[i] + 3, strlen(vb[i] + 3) + 1);   /* "+01:00": it fits */
 		val[i] = vb[i][0] ? vb[i] : 0;
-		if (k == SET_PA_WIFI || k == SET_PA_BTA || k == SET_PA_RA || page_of_row(k) > 0) steps[i] = 2;	/* it opens a page: ">" */
+		if (k == SET_PA_WIFI || k == SET_PA_BTA || k == SET_PA_RA || k == SET_PA_PROFILE || page_of_row(k) > 0) steps[i] = 2;	/* it opens a page: ">" */
 	}
 	note[0] = 0;
 	if (it == SET_ABOUT) snprintf(note, sizeof note, "Build %s %s", pico_commit(), pico_build_day());
@@ -4151,6 +4160,7 @@ static void pa_settings_paint(void)
 		snprintf(note, sizeof note, "%s: %u to send", pico_ra_user(), pico_ra_waiting());
 	else if (it == SET_PA_RA) snprintf(note, sizeof note, "Signed in as %s", pico_ra_user());
 	else if (it == SET_PA_BTA) snprintf(note, sizeof note, "%s", "Bluetooth headphones");
+	else if (it == SET_PA_PROFILE) snprintf(note, sizeof note, "%s", "Each player's own saves and settings");
 	else if (it == SET_PA_RUMBLE) snprintf(note, sizeof note, "%s", "For rumble cartridges");
 	else if (it == SET_PA_REWIND) snprintf(note, sizeof note, "%s", "Off: L2 does nothing");
 	else if (it == SET_PA_FF) snprintf(note, sizeof note, "%s", "Off: R2 does nothing");

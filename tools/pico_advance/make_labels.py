@@ -34,7 +34,7 @@ MAGIC = b"GART"     # the .ART header (tools/ayaneo/gba/gen_boxart.py, emu/gba/g
 LW, LH = 352, 181   # the label on a full-size cart (pa_shelf.h's fractions of 480 x 283)
 BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
 SYSTEM_DIRS = ("gba", "gameboyadvance")   # the console's GBA folders (emu/gba/sd_fat.c k_systems)
-NOT_ROOTS = ("gammaos", "saves", "states", "cores", "bios", "boxart", "gba_states",   # (not_a_rom_root)
+NOT_ROOTS = ("gammaos", "saves", "states", "cores", "bios", "boxart", "gba_states", "profiles",   # (not_a_rom_root)
              "system volume information", "lost.dir")
 BIOS_SIZE, BIOS_CRC = 16384, 0x81977335   # the GBA's BIOS (No-Intro "[BIOS] Game Boy Advance (World)")
 

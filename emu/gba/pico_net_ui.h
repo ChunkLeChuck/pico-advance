@@ -12,8 +12,9 @@
 
 #include "sd_fat.h"
 
-/* SAVED: the saved networks, near or not; BTA: Bluetooth headphones */
-enum { NUI_CLOSED, NUI_HOME, NUI_WIFI, NUI_KEYBOARD, NUI_ART, NUI_RA, NUI_SAVED, NUI_BTA };
+/* SAVED: the saved networks, near or not; BTA: Bluetooth headphones; PROFILE: the players'
+ * profiles (pico_profile.h) */
+enum { NUI_CLOSED, NUI_HOME, NUI_WIFI, NUI_KEYBOARD, NUI_ART, NUI_RA, NUI_SAVED, NUI_BTA, NUI_PROFILE };
 
 /* buttons, as edges this frame */
 enum { NUI_UP = 1, NUI_DOWN = 2, NUI_LEFT = 4, NUI_RIGHT = 8, NUI_A = 16, NUI_B = 32, NUI_X = 64, NUI_Y = 128 };

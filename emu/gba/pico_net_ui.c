@@ -16,12 +16,14 @@
 #include "../../platform/common/pico/pico_netsvc.h"
 #include "../../platform/common/pico/pico_bta.h"
 #include "pico_ra.h"
+#include "pico_profile.h"
 #include "gba_sd_save.h"
 
 #define MAX_APS		24
 #define LIST_ROWS	8		/* networks in view at once */
 
-enum { KB_WIFI_PASS, KB_RA_USER, KB_RA_PASS };
+enum { KB_WIFI_PASS, KB_RA_USER, KB_RA_PASS, KB_PROF_NEW, KB_PROF_NAME };
+#define KB_PROF(k) ((k) == KB_PROF_NEW || (k) == KB_PROF_NAME)
 enum { LAYOUT_LOWER, LAYOUT_UPPER, LAYOUT_SYMBOLS };
 
 static int s_screen = NUI_CLOSED, s_sel, s_top;
@@ -54,6 +56,8 @@ static struct {
 static char s_ra_name[64], s_ra_pass[64];	/* typed for signing in (the password only until then) */
 static int s_ra_confirm;			/* Sign out pressed once: the next A signs out */
 static int s_bt_forget = -1;		/* the paired headphones X was pressed on once: the next X forgets */
+static int s_prof_ask = -1, s_prof_del;	/* the profile A (or Y, s_prof_del) was pressed on once */
+static int s_prof_switch = -1, s_prof_wait;	/* the profile to switch to once the screen said so */
 enum { RA_ROW_ACCOUNT, RA_ROW_POINTS, RA_ROW_WAITING, RA_ROW_CARDS, RA_ROW_SIGN_OUT = RA_ROW_CARDS + 3, RA_IN_ROWS };
 static const char *const k_ra_cards[3][2] = {	/* the cards' switches (pico_ra_card_pref): the row, its note */
 	{ "Unlock pop-up", "Off only hides the pop-up: achievements still unlock" },
@@ -134,6 +138,8 @@ void nui_open_at(int screen)
 	s_msg[0] = 0;
 	s_ra_confirm = 0;
 	s_bt_forget = -1;
+	s_prof_ask = -1;
+	if (screen == NUI_PROFILE) s_sel = pico_profile_current();
 }
 
 /* B on a page: back to the Network home, or closed when the page was opened as the first */
@@ -373,6 +379,12 @@ static void kb_open(int kind, const char *ssid)
 	if (kind == KB_WIFI_PASS) {
 		strncpy(K.ssid, ssid, sizeof K.ssid - 1);
 		snprintf(K.field, sizeof K.field, tr("Password for %s"), ssid);
+	} else if (KB_PROF(kind)) {	/* ssid: the name to change (KB_PROF_NAME), else "" */
+		int i;
+		snprintf(K.field, sizeof K.field, "%s", tr("Profile name"));
+		for (i = 0; ssid[i] > 31 && ssid[i] < 127; i++) ;
+		if (!ssid[i]) strncpy(K.text, ssid, PROF_NAME);	/* (Default's name in another language: typed afresh) */
+		K.n = (int)strlen(K.text);
 	} else {
 		snprintf(K.field, sizeof K.field, "%s", kind == KB_RA_USER ? tr("RetroAchievements user name") :
 			 tr("RetroAchievements password"));
@@ -396,6 +408,15 @@ static void kb_done(void)
 		memcpy(s_ra_name, K.text, sizeof s_ra_name);
 	} else if (K.kind == KB_RA_PASS) {
 		memcpy(s_ra_pass, K.text, sizeof s_ra_pass);
+	} else if (KB_PROF(K.kind)) {
+		int add = K.kind == KB_PROF_NEW;
+		if (!K.text[strspn(K.text, " ")]) { snprintf(s_msg, sizeof s_msg, "%s", tr("Type a name")); return; }
+		if ((add ? pico_profile_add(K.text) : pico_profile_rename(s_sel, K.text)) != 0)
+			snprintf(s_msg, sizeof s_msg, "%s", tr("The card did not take the change"));
+		else if (add) {
+			s_sel = pico_profile_count() - 1;
+			snprintf(s_msg, sizeof s_msg, tr("%s added: A switches to it"), pico_profile_name(s_sel));
+		} else s_msg[0] = 0;
 	}
 	memset(K.text, 0, sizeof K.text);
 	K.n = 0;
@@ -404,15 +425,16 @@ static void kb_done(void)
 
 static void kb_press(void)
 {
+	int cap = KB_PROF(K.kind) ? PROF_NAME : 63;
 	if (K.r < 4) {
-		if (K.n < 63) { K.text[K.n++] = k_layouts[K.layout][K.r][K.c]; K.text[K.n] = 0; }
+		if (K.n < cap) { K.text[K.n++] = k_layouts[K.layout][K.r][K.c]; K.text[K.n] = 0; }
 		if (K.layout == LAYOUT_UPPER) K.layout = LAYOUT_LOWER;	/* a capital, then small letters again */
 		return;
 	}
 	switch (wide_at(K.c)) {
 	case WIDE_SHIFT:   K.layout = K.layout == LAYOUT_LOWER ? LAYOUT_UPPER : LAYOUT_LOWER; break;
 	case WIDE_SYMBOLS: K.layout = K.layout == LAYOUT_SYMBOLS ? LAYOUT_LOWER : LAYOUT_SYMBOLS; break;
-	case WIDE_SPACE:   if (K.n < 63) { K.text[K.n++] = ' '; K.text[K.n] = 0; } break;
+	case WIDE_SPACE:   if (K.n < cap) { K.text[K.n++] = ' '; K.text[K.n] = 0; } break;
 	case WIDE_DEL:     if (K.n) K.text[--K.n] = 0; break;
 	case WIDE_OK:      kb_done(); break;
 	}
@@ -538,6 +560,48 @@ int nui_input(int e)
 		return kb_input(e);
 	case NUI_BTA:
 		return bt_input(e);
+	case NUI_PROFILE: {	/* the profiles, then Add a profile (while there is room) */
+		int np = pico_profile_count(), cur = pico_profile_current(), rows = np + (np < PROF_MAX);
+		if (s_prof_switch >= 0) return NUI_ACT_NONE;	/* switching: the console restarts */
+		if (e & NUI_B) {
+			if (s_prof_ask >= 0) { s_prof_ask = -1; return NUI_ACT_NONE; }	/* B: not after all */
+			return page_back(0);
+		}
+		if (e & (NUI_UP | NUI_DOWN)) { s_prof_ask = -1; s_msg[0] = 0; }
+		if (e & NUI_UP) s_sel = s_sel > 0 ? s_sel - 1 : rows - 1;
+		if (e & NUI_DOWN) s_sel = s_sel < rows - 1 ? s_sel + 1 : 0;
+		if (s_sel >= rows) s_sel = rows - 1;
+		if (s_sel >= np) {
+			if (e & NUI_A) { s_msg[0] = 0; kb_open(KB_PROF_NEW, ""); }
+			return NUI_ACT_NONE;
+		}
+		if (e & NUI_X) { s_prof_ask = -1; s_msg[0] = 0; kb_open(KB_PROF_NAME, pico_profile_name(s_sel)); }
+		if (e & NUI_A) {
+			if (s_sel == cur) snprintf(s_msg, sizeof s_msg, "%s", tr("This profile is in use"));
+			else if (s_prof_ask != s_sel || s_prof_del) { s_prof_ask = s_sel; s_prof_del = 0; s_msg[0] = 0; }	/* once more to be sure */
+			else {
+				s_prof_ask = -1;
+				s_prof_switch = s_sel; s_prof_wait = 2;
+				snprintf(s_msg, sizeof s_msg, tr("Switching to %s..."), pico_profile_name(s_sel));
+			}
+		}
+		if (e & NUI_Y) {
+			if (s_sel == 0) snprintf(s_msg, sizeof s_msg, "%s", tr("The first profile stays"));
+			else if (s_sel == cur) snprintf(s_msg, sizeof s_msg, "%s", tr("Switch to another profile first"));
+			else if (s_prof_ask != s_sel || !s_prof_del) { s_prof_ask = s_sel; s_prof_del = 1; s_msg[0] = 0; }
+			else {
+				char nm[PROF_NAME + 1];
+				snprintf(nm, sizeof nm, "%s", pico_profile_name(s_sel));
+				s_prof_ask = -1;
+				if (pico_profile_remove(s_sel) != 0) snprintf(s_msg, sizeof s_msg, "%s", tr("The card did not take the change"));
+				else {
+					snprintf(s_msg, sizeof s_msg, tr("%s deleted"), nm);
+					if (s_sel >= pico_profile_count()) s_sel = pico_profile_count() - 1;
+				}
+			}
+		}
+		return NUI_ACT_NONE;
+	}
 	case NUI_SAVED:
 		if (e & NUI_B) {
 			if (s_forget_confirm >= 0) { s_forget_confirm = -1; return NUI_ACT_NONE; }	/* B: keep it after all */
@@ -618,6 +682,11 @@ int nui_tick(void)
 					  SCRAPE_BOTH : SCRAPE_LIBRETRO,
 					  k_regions[s_art_region]), s_art_running = 1;
 		g_dbg_nui_scrape = 0;
+	}
+	if (s_prof_switch >= 0 && --s_prof_wait <= 0) {	/* the screen said "Switching" first */
+		if (pico_profile_switch(s_prof_switch) != 0)	/* (it restarts the console when it works) */
+			snprintf(s_msg, sizeof s_msg, "%s", tr("The card did not take the change"));
+		s_prof_switch = -1;
 	}
 	if (s_start_pending && --s_start_pending == 0) netsvc_wifi(1);	/* the screen said "Starting" first */
 	netsvc_get(&s_st);
@@ -729,6 +798,37 @@ void nui_view(struct nui_view *v)
 		v->hint_code[1] = "X"; v->hint_label[1] = tr("Forget");
 		v->hint_code[2] = "B"; v->hint_label[2] = tr("Back");
 		break;
+	case NUI_PROFILE: {
+		int np = pico_profile_count(), cur = pico_profile_current();
+		v->title = tr("Profiles");
+		for (i = 0; i < np; i++) {
+			v->rows[i] = pico_profile_name(i);
+			v->as_typed |= 1u << i;
+			v->values[i] = i == s_prof_ask ? (s_prof_del ? tr("Y again: delete") : tr("A again: switch")) :
+				       i == cur ? tr("In use") : 0;
+		}
+		v->nrows = np;
+		if (np < PROF_MAX) v->rows[v->nrows++] = tr("Add a profile");
+		v->sel = s_sel;
+		v->busy = s_prof_switch >= 0;
+		/* (the shelf's label shows no button hints: the note names the buttons) */
+		v->status = s_msg[0] ? s_msg : s_prof_ask >= 0 && s_prof_del ? tr("Its saves stay on the card, in the profiles folder") :
+			    s_prof_ask >= 0 ? tr("The console restarts in that profile") :
+			    s_sel >= np ? tr("A new profile starts with no saves and the first settings") :
+			    tr("Own saves, settings and achievements. A switch, X rename, Y delete");
+		if (s_sel >= np) {
+			v->nhints = 2;
+			v->hint_code[0] = "A"; v->hint_label[0] = tr("Add");
+			v->hint_code[1] = "B"; v->hint_label[1] = tr("Back");
+		} else {
+			v->nhints = 4;
+			v->hint_code[0] = "A"; v->hint_label[0] = tr("Switch");
+			v->hint_code[1] = "X"; v->hint_label[1] = tr("Rename");
+			v->hint_code[2] = "Y"; v->hint_label[2] = tr("Delete");
+			v->hint_code[3] = "B"; v->hint_label[3] = tr("Back");
+		}
+		break;
+	}
 	case NUI_BTA:
 		bt_view(v);
 		break;
@@ -796,8 +896,8 @@ void nui_view(struct nui_view *v)
 	}
 	case NUI_KEYBOARD: {
 		struct nui_kb *k = &v->kb;
-		int secret = K.kind != KB_RA_USER;
-		v->title = K.kind == KB_WIFI_PASS ? tr("Wi-Fi") : "RetroAchievements";
+		int secret = K.kind == KB_WIFI_PASS || K.kind == KB_RA_PASS;
+		v->title = K.kind == KB_WIFI_PASS ? tr("Wi-Fi") : KB_PROF(K.kind) ? tr("Profiles") : "RetroAchievements";
 		k->field = K.field;
 		for (i = 0; i < K.n && i < (int)sizeof k->shown - 1; i++) k->shown[i] = secret ? '*' : K.text[i];	/* a password: dots */
 		k->shown[i] = 0;
@@ -811,7 +911,8 @@ void nui_view(struct nui_view *v)
 		}
 		k->r = K.r;
 		k->c = K.r == 4 ? k_wide_col[wide_at(K.c)] : K.c;
-		k->note = s_msg[0] ? s_msg : K.kind == KB_WIFI_PASS ? tr("8 to 63 characters") : 0;
+		k->note = s_msg[0] ? s_msg : K.kind == KB_WIFI_PASS ? tr("8 to 63 characters") :
+			  KB_PROF(K.kind) ? tr("Up to 20 characters") : 0;
 		v->nhints = 4;
 		v->hint_code[0] = "A"; v->hint_label[0] = tr("Type");
 		v->hint_code[1] = "Y"; v->hint_label[1] = tr("Shift");

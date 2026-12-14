@@ -1,6 +1,9 @@
 /* Minimal FAT16/FAT32 write support - see fat_wr.h. exFAT volumes are handed to fat_exfat.c. */
 #include "fat_wr.h"
 #include "fat_exfat.h"
+#include <string.h>	/* strrchr */
+#include <printf.h>	/* snprintf */
+#include "pico_profile.h"	/* a path of a profile's own: its place (pico_profile_path) */
 
 static char up(char c) { return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c; }
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -339,9 +342,26 @@ static void wr_unlock(void)
 void fat_wr_hold(int on) { if (on) wr_lock(); else wr_unlock(); }
 /* a whole file write (data clusters + FAT + directory entry) is one critical section: the
  * settings writer thread and the game thread (saves, states) may both call this */
+/* the profile in use's place of dirpath/name (pico_profile.h): its folder, or its file in a shared
+ * folder (/gammaos/settings.bin); else dirpath */
+static const char *own_dir(const char *dirpath, const char *name, char *buf, int cap)
+{
+	char full[96];
+	const char *m = pico_profile_path(dirpath, buf, cap);
+	if (m != dirpath) return m;
+	/* (a longer name is a game's: never a profile's file in a shared folder) */
+	if (snprintf(full, sizeof full, "%s/%s", dirpath, name) >= (int)sizeof full ||
+	    pico_profile_path(full, buf, cap) == full) return dirpath;
+	*strrchr(buf, '/') = 0;
+	return buf;
+}
 int fat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *data, uint32_t len)
 {
+	char mb[256];
+	const char *d = own_dir(dirpath, name, mb, sizeof mb);
 	int r;
+	if (d != dirpath) fat_wr_mkpath(v, d);	/* a profile's folders: made at its first file */
+	dirpath = d;
 	wr_lock();
 	r = fat_wr_put_locked(v, dirpath, name, data, len);
 	wr_unlock();
@@ -352,8 +372,10 @@ int fat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *da
 int fat_wr_delete(fat_vol *v, const char *dirpath, const char *name, uint32_t first_clus)
 {
 	uint32_t cluster, root_sec, root_left;
+	char mb[256];
 	int r = 0;
 	if (!v->wr) return -1;
+	dirpath = own_dir(dirpath, name, mb, sizeof mb);
 	wr_lock();
 	if (v->is_exfat) r = exfat_wr_delete(v, dirpath, name, first_clus);
 	else if (dir_head(v, dirpath, &cluster, &root_sec, &root_left) != 0) r = -3;
@@ -600,7 +622,9 @@ static int fat_wr_mkpath_i(fat_vol *v, const char *path);
 
 int fat_wr_mkpath(fat_vol *v, const char *path)
 {
+	char mb[256];
 	int r;
+	path = pico_profile_path(path, mb, sizeof mb);
 	wr_lock();
 	if (v->is_exfat) r = exfat_wr_mkpath(v, path);
 	else {

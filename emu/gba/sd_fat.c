@@ -777,7 +777,7 @@ static int scan_user_folders(fat_vol *v, gba_rom_entry *out, int max, int n, int
 /* folders at the card's root that never hold games: skipped when looking for a ROMs folder */
 static int not_a_rom_root(const char *nm)
 {
-	return nm[0] == '.' || word_in(nm, "gammaos saves states cores bios boxart gba_states", 0) ||
+	return nm[0] == '.' || word_in(nm, "gammaos saves states cores bios boxart gba_states profiles", 0) ||
 	       name_ci_cmp(nm, "System Volume Information") == 0 || name_ci_cmp(nm, "LOST.DIR") == 0;
 }
 
