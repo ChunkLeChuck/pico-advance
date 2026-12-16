@@ -195,5 +195,6 @@ To build it yourself: [building](documentation/building.md).
 
 ## AI disclosure
 
-Pico Advance's code was written by an AI (Claude, by Anthropic) and reviewed by ChunkLeChuck. If
-you don't want to use software written this way, don't use it.
+Pico Advance's code was written by an AI (Claude, by Anthropic). The concept, ideas, testing and review was done by me  (ChunkLeChuck).
+
+If you don't want to use software written this way, don't use it.
