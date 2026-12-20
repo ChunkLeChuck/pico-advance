@@ -1,6 +1,7 @@
 /* SD-backed box art loader (see gba_boxart_sd.h). LK-only. */
 #include "gba_boxart_sd.h"
 #include "gba_boxart.h"
+#include "fat_wr.h"
 
 /* GammaOS's own box art folder of each console type (sd_fat.h GBA_CONSOLE_*) */
 static const char *const s_art_dir[] = {
@@ -33,6 +34,37 @@ static int same_ci(const char *a, const char *b)
 		if (x != y) return 0;
 	}
 	return *a == *b;
+}
+
+/* the file in dir that starts at cluster clus, or (name given) of that name, into e: 1 found, 0 not
+ * there, -1 no such folder */
+static int file_find(fat_vol *v, const char *dir, const char *name, uint32_t clus, fat_dirent *e)
+{
+	static fat_dir d;
+	if (fat_opendir(v, dir, &d) != 0) return -1;
+	while (fat_readdir(&d, e) == 1)
+		if (!e->is_dir && (name ? fat_name_eq(name, e->name) : e->first_clus == clus)) return 1;
+	return 0;
+}
+int gba_sd_delete_game(fat_vol *v, const gba_rom_entry *rom)
+{
+	extern void card_writer_flush(void) __attribute__((weak));
+	static fat_dirent e;
+	const char *dir = gba_sd_rom_dir(rom), *home = gba_boxart_home_dir((int)rom->type);
+	char art[112], nm[288];
+	if (card_writer_flush) card_writer_flush();
+	/* the game first (a card that takes no write keeps both), looked for again after: a name the
+	 * delete does not match is left alone without an error */
+	if (rom->first_clus < 2 || file_find(v, dir, 0, rom->first_clus, &e) != 1 ||
+	    fat_wr_delete(v, dir, e.name, e.first_clus) != 0 || file_find(v, dir, 0, rom->first_clus, &e) != 0)
+		return -1;
+	/* its label, where gba_boxart_load_sd reads it (not the older cut names: they may be another
+	 * game's) */
+	gba_boxart_dir(rom, art, sizeof art);
+	gba_sd_file_name(rom->name, "ART", nm, sizeof nm, 0);
+	if (file_find(v, art, nm, 0, &e) == 1) fat_wr_delete(v, art, e.name, e.first_clus);
+	if (home && !same_ci(art, home) && file_find(v, home, nm, 0, &e) == 1) fat_wr_delete(v, home, e.name, e.first_clus);
+	return 0;
 }
 
 int gba_boxart_load_sd(fat_vol *v, const gba_rom_entry *rom,

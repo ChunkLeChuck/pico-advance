@@ -28,6 +28,7 @@
 #include "menu/gba_name.h"          /* gba_clean_name */
 #include "pico_names.h"            /* names in any script */
 #include "gba_sd_save.h"           /* gba_sd_legacy_own */
+#include "gba_boxart_sd.h"         /* gba_sd_delete_game */
 #include "pico_fold.h"             /* names' letters without their accents */
 #include "sd_fat.h"                 /* gba_rom_entry, GBA_CONSOLE_* */
 #include "pico_drive.h"             /* the USB drive */
@@ -99,6 +100,7 @@ extern const unsigned char *gba_menu_boxart(int i, unsigned int *w, unsigned int
 extern int  gba_menu_boxart_shell(int i);
 extern void gba_menu_boxart_budget(int n);
 extern int  gba_menu_boxart_pending(void);
+extern void gba_menu_art_forget(void);
 extern void gba_menu_reverse_into(void (*render)(uint32_t *snap, unsigned int pitch));
 extern void gba_menu_present(void);
 extern int  ayaneo_get_strobe(void);
@@ -662,7 +664,7 @@ enum { SPAGE_MAIN, SPAGE_BIOS, SPAGE_RESUME, SPAGE_CLOCK, SPAGE_CTRL, SPAGE_LINK
  * pico_settings sees none of them (its kind PSK_INFO: no change, no arrows) */
 enum { SET_PA_WIFI = 100, SET_PA_RA, SET_PA_CTRL, SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO,
        SET_PA_LINKS, SET_PA_LINK, SET_PA_LOPEN, SET_PA_BTA, SET_PA_CARE, SET_PA_POWER, SET_PA_SLEEP, SET_PA_PROFILE,
-       SET_PA_SHELF, SET_PA_HIDECLK, SET_PA_HIDEPRF };
+       SET_PA_SHELF, SET_PA_HIDECLK, SET_PA_HIDEPRF, SET_PA_DELETE };
 typedef char set_pa_ids_are_free[SET_PA_WIFI >= PS_N ? 1 : -1];
 /* the rows are the shared settings' (pico_settings.h), in its order */
 typedef char set_ids_are_shared[(SET_BRIGHT == PS_BRIGHT && SET_BOOT_OS == PS_BOOT_OS && SET_LANGUAGE == PS_LANGUAGE &&
@@ -679,7 +681,7 @@ static const signed char k_set_page[SPAGE_N][SET_ROWS] = {
 	{ SET_PA_RUMBLE, SET_PA_REWIND, SET_PA_FF, SET_PA_TURBO, -1 },
 	{ SET_PA_LINK, SET_PA_LOPEN, -1 },
 	{ SET_PA_CARE, SET_PA_SLEEP, -1 },
-	{ SET_PA_HIDECLK, SET_PA_HIDEPRF, -1 },
+	{ SET_PA_HIDECLK, SET_PA_HIDEPRF, SET_PA_DELETE, -1 },
 };
 /* the row of the main list that opens a page, and the page a row opens (or -1) */
 static const char *const k_set_page_name[SPAGE_N] = { "", "BIOS boot", "Game resume", "Date & Time", "Controls", "Link", "Power",
@@ -1510,6 +1512,10 @@ static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico
 static float s_grow;                  /* 0 the main list alone .. 1 the page s_grow_page out beside it */
 static int s_grow_page;
 static int s_pa_link;                 /* the Link screen (pico_link_ui) is open over Settings */
+/* Delete game's question, open over Settings: the game (s_roms), -1 closed; Delete focused (else
+ * Keep); how long A has been held on it (-1 not held); the card did not take it */
+static struct { int rom, yes; float held; int failed; } s_pa_del = { -1, 0, -1, 0 };
+#define PA_DEL_HOLD_S 2.f
 static void drive_screen(void);       /* the USB drive (pico_drive.c), from the shelf (below) */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
  * buffer after the table, a few at a time: the visible ones are at most five */
@@ -1533,6 +1539,17 @@ static int pa_sys(void) { return sys_of(GBA_CONSOLE_GBA); }
 static int pa_n(void) { return pa_sys() < 0 ? 0 : S.syscount[pa_sys()]; }
 static int pa_wrap(int p, int n) { p %= n; return p < 0 ? p + n : p; }
 static int pa_rom(int p) { int n = pa_n(); return n ? LIB(pa_sys())[pa_wrap(p, n)] : -1; }
+
+/* why the cart in front cannot be deleted (Settings, Shelf), 0 when it can: the shelf, and the USB
+ * drive with it, need a game; an archive of several games is one file */
+static const char *pa_del_refused(void)
+{
+	int rom = pa_rom(P.goal), i;
+	if (pa_n() < 2) return "The only game cannot be deleted";
+	for (i = 0; s_roms[rom].arc && i < s_nrom; i++)
+		if (i != rom && s_roms[i].first_clus == s_roms[rom].first_clus) return "It shares a zip with other games";
+	return 0;
+}
 
 /* the shelf's art for this menu run (the pack was read again), the table in 8 bits a channel */
 static void pa_art(void)
@@ -2415,7 +2432,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	lui_set_painter(link_paint);   /* the start of a session, drawn in this theme's look */
 	nui_set_roms(gba_sd_menu_vol(), s_roms, s_nrom);   /* the Network tab: the card, its games */
 #endif
-	s_pa_link = 0; S.pick = 0;   /* the menu opens on the shelf: no Link screen left open behind it */
+	s_pa_link = 0; S.pick = 0; s_pa_del.rom = -1;   /* the menu opens on the shelf: no Link screen left open behind it */
 	if (lui_open()) lui_close();
 
 	if (do_reverse) {	/* back from a game: it crossfades into the backdrop, the menu zooming in */
@@ -2581,8 +2598,27 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						if (lui_input(LUI_B) == LUI_ACT_RELIST) { S.tab = TAB_GAMES; ayaneo_set_cpu_mhz(saved_mhz); return -4; }
 						if (lui_open()) lui_close();
 					}
+					s_pa_del.rom = -1;
+					launch_gate = 1;	/* (A still held, on Delete: it puts no cart in) */
 					S.tab = TAB_GAMES; S.dip = .45f; dirty = 1;   /* back to the shelf */
 					keys_hold(); pa_keys_wait();
+				} else if (S.tab == TAB_SETTINGS && s_pa_del.rom >= 0) {	/* Delete game: Keep, or A held on Delete */
+					if (up || dn) { s_pa_del.yes = !up; s_pa_del.held = -1; }
+					if (eb || (ea && !s_pa_del.yes)) { s_pa_del.rom = -1; S.dip = .45f; }
+					else if (ea) { s_pa_del.held = 0; s_pa_del.failed = 0; }
+					else if (!in.a) s_pa_del.held = -1;
+					else if (s_pa_del.held >= 0) s_pa_del.held += dt;
+					if (s_pa_del.rom >= 0 && s_pa_del.held >= PA_DEL_HOLD_S) {
+						pico_labels_leave();	/* (it may be reading this game) */
+						if (gba_sd_delete_game(gba_sd_menu_vol(), &s_roms[s_pa_del.rom]) == 0) {
+							gba_menu_art_forget();	/* (a copy in another file may take its place in the list: the same list) */
+							S.tab = TAB_GAMES; S.set_page = SPAGE_MAIN; S.set_sel = 0;
+							ayaneo_set_cpu_mhz(saved_mhz);
+							return -4;	/* the card listed again; the shelf opens where it was: on the next cart */
+						}
+						s_pa_del.held = -1; s_pa_del.failed = 1;
+					}
+					dirty = 1;
 				} else if (S.tab == TAB_SETTINGS && s_pa_net) {	/* Wi-Fi or RetroAchievements: its flow */
 					unsigned int e = (up ? NUI_UP : 0) | (dn ? NUI_DOWN : 0) | (lf ? NUI_LEFT : 0) |
 							 (rt ? NUI_RIGHT : 0) | (ea ? NUI_A : 0) | (eb ? NUI_B : 0) |
@@ -2704,6 +2740,10 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					if ((it == SET_PA_WIFI || it == SET_PA_BTA || it == SET_PA_RA || it == SET_PA_PROFILE) && (ea || rt)) {	/* as a page row: A or Right */
 						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : it == SET_PA_BTA ? NUI_BTA : it == SET_PA_RA ? NUI_RA : NUI_PROFILE);
 						s_pa_net = 1; S.dip = .45f;
+					}
+					if (it == SET_PA_DELETE && (ea || rt) && !pa_del_refused()) {	/* on Keep */
+						s_pa_del.rom = pa_rom(P.goal); s_pa_del.yes = 0; s_pa_del.held = -1; s_pa_del.failed = 0;
+						S.dip = .45f;
 					}
 					if ((it == SET_PA_RUMBLE || it == SET_PA_REWIND || it == SET_PA_FF || it == SET_PA_TURBO) && flip) {
 						extern void ayaneo_step_rumble(int dir), ayaneo_set_rewind(int v), ayaneo_set_ff_on(int v),
@@ -4089,6 +4129,40 @@ static void pa_link_paint(void)
 	pg_panel(v.title ? v.title : "Link", n, lab, val, steps, sel, pg_blink(), note);
 	s_pg_wide = 0;
 }
+/* a game's name for the labels; one the label's letters cannot show: the cart itself */
+static const char *pa_del_name(int rom)
+{
+	const char *s = s_roms[rom].uname[0] ? s_roms[rom].uname : s_roms[rom].name;
+	return pg_text(s, 0, 0, 0, 0) ? s : "The cart on the shelf";
+}
+/* Delete game's question over Settings, on the wide label: the name (two lines at most), Keep, and
+ * Delete with five blocks filling while A is held */
+static void pa_del_paint(void)
+{
+	static char line[2][132];
+	const char *lab[4], *val[4] = { 0 }, *s = pa_del_name(s_pa_del.rom);
+	unsigned char steps[4] = { 0 };
+	char pct[8];
+	int n = 0, c = (int)strlen(s);
+	if (c > 33) {	/* cut at the last space that fits */
+		for (c = 33; c > 10 && s[c] != ' '; c--) ;
+		if (s[c] != ' ') c = 33;
+	}
+	snprintf(line[0], sizeof line[0], "%.*s", c, s);
+	for (s += c; *s == ' '; s++) ;
+	snprintf(line[1], sizeof line[1], "%s", s);
+	lab[n++] = line[0];
+	if (line[1][0]) lab[n++] = line[1];
+	s_pg_keep = (1u << n) - 1u;	/* the name as the card has it */
+	lab[n] = "Keep"; lab[n + 1] = "Delete";
+	snprintf(pct, sizeof pct, "%d%%", s_pa_del.held < 0 ? 0 : (int)(100 * s_pa_del.held / PA_DEL_HOLD_S));
+	if (s_pa_del.yes) val[n + 1] = s_pa_del.held >= 0 ? pct : "Hold A";
+	s_pg_wide = 1;
+	pg_panel("Delete this game?", n + 2, lab, val, steps, n + s_pa_del.yes, pg_blink(),
+		 s_pa_del.failed ? "The card did not take the change" :
+		 pico_profile_count() > 1 ? "Gone for every profile. Saves stay." : "Your save stays on the card");
+	s_pg_wide = 0; s_pg_keep = 0;
+}
 /* the start of a session, lui_set_painter: the menu is gone,
  * the game is loading. On the canvas, black, the cart label: the games, the other console, the step
  * with five blocks for how far; B cancels (1). Only the built-in font: no pack needed. */
@@ -4182,6 +4256,7 @@ static int pa_rows(int page, char (*vb)[64], const char **lab, const char **val,
 			lab[i] = k == SET_PA_HIDECLK ? "Hide clock" : "Hide profile";
 			snprintf(vb[i], sizeof vb[i], "%s", ayaneo_get_shelf_hide(k == SET_PA_HIDEPRF) ? "On" : "Off"); steps[i] = 1;
 		}
+		else if (k == SET_PA_DELETE) { lab[i] = "Delete game"; steps[i] = 2; }	/* (the cart in front: its name in the note) */
 		else if (k == SET_PA_POWER) lab[i] = "Power";
 		else if (k == SET_PA_CTRL) lab[i] = "Controls";
 		else if (k == SET_PA_LINKS || k == SET_PA_LINK) {	/* the page's row shows the switch too */
@@ -4226,8 +4301,8 @@ static void pa_settings_paint(void)
 	s_pg_top = -s_pg_oy / s_pg_s; s_pg_bot = (g_H - s_pg_oy) / s_pg_s;	/* the screen's lines on it */
 	s_pg_cy0 = s_pg_top; s_pg_cy1 = s_pg_bot; s_pg_right = (g_W - s_pg_ox) / s_pg_s;
 	fill(0, 0, g_W, g_H, 0, 128);
-	if (s_pa_net || s_pa_link) {
-		if (s_pa_net) pa_net_paint(); else pa_link_paint();
+	if (s_pa_net || s_pa_link || s_pa_del.rom >= 0) {
+		if (s_pa_net) pa_net_paint(); else if (s_pa_link) pa_link_paint(); else pa_del_paint();
 		pg_grid_game();
 		return;
 	}
@@ -4248,7 +4323,8 @@ static void pa_settings_paint(void)
 	else if (it == SET_PA_LINK) snprintf(note, sizeof note, "%s", "Off: Bluetooth stays off");
 	else if (it == SET_RESUME_OPEN) snprintf(note, sizeof note, "%s", "On: each game continues where you left it");
 	else if (it == SET_PA_LOPEN) snprintf(note, sizeof note, "%s", ayaneo_get_link() ? "With the cart on the shelf" : "Turn Link on first");
-	else if (it == SET_PA_SHELF) snprintf(note, sizeof note, "%s", "The clock and profile on the shelf");
+	else if (it == SET_PA_SHELF) snprintf(note, sizeof note, "%s", "Clock, profile name, delete a game");
+	else if (it == SET_PA_DELETE) snprintf(note, sizeof note, "%s", pa_del_refused() ? pa_del_refused() : pa_del_name(pa_rom(P.goal)));
 	else if (it == SET_PA_HIDECLK) snprintf(note, sizeof note, "%s", "On: no time on the shelf");
 	else if (it == SET_PA_HIDEPRF) snprintf(note, sizeof note, "%s", "On: no profile name on the shelf");
 	nm = pa_rows(SPAGE_MAIN, vbm, labm, valm, stm, &keepm);

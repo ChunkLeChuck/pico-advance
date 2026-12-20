@@ -30,4 +30,9 @@ void gba_boxart_dir(const gba_rom_entry *rom, char *out, int cap);
 /* GammaOS's own box art folder of a console type ("/roms/gba/boxart"), NULL for none */
 const char *gba_boxart_home_dir(int console);
 
+/* Delete a listed game from the card: its file, then its label. Its save, auto resume and settings
+ * stay (they are found by its name if it comes back). 0 done, -1 the game is still there. The
+ * list is old after it: list again. */
+int gba_sd_delete_game(fat_vol *v, const gba_rom_entry *rom);
+
 #endif /* GBA_BOXART_SD_H */
