@@ -1512,9 +1512,10 @@ static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico
 static float s_grow;                  /* 0 the main list alone .. 1 the page s_grow_page out beside it */
 static int s_grow_page;
 static int s_pa_link;                 /* the Link screen (pico_link_ui) is open over Settings */
-/* Delete game's question, open over Settings: the game (s_roms), -1 closed; Delete focused (else
- * Keep); how long A has been held on it (-1 not held); the card did not take it */
-static struct { int rom, yes; float held; int failed; } s_pa_del = { -1, 0, -1, 0 };
+/* Delete game's question, open over Settings: the game (s_roms), -1 closed; how long A, pressed anew
+ * there, has been held (-1 not held); how long A has been up there (a moment, before a press counts:
+ * a bounce of the press that opened it is no new one); the card did not take it */
+static struct { int rom; float held, up; int failed; } s_pa_del = { -1, -1, 0, 0 };
 #define PA_DEL_HOLD_S 2.f
 static void drive_screen(void);       /* the USB drive (pico_drive.c), from the shelf (below) */
 /* The carts, each built once (shell and label, premultiplied ARGB at full size) into the same
@@ -2599,14 +2600,13 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						if (lui_open()) lui_close();
 					}
 					s_pa_del.rom = -1;
-					launch_gate = 1;	/* (A still held, on Delete: it puts no cart in) */
+					launch_gate = 1;	/* (A still held, on Delete game: it puts no cart in) */
 					S.tab = TAB_GAMES; S.dip = .45f; dirty = 1;   /* back to the shelf */
 					keys_hold(); pa_keys_wait();
-				} else if (S.tab == TAB_SETTINGS && s_pa_del.rom >= 0) {	/* Delete game: Keep, or A held on Delete */
-					if (up || dn) { s_pa_del.yes = !up; s_pa_del.held = -1; }
-					if (eb || (ea && !s_pa_del.yes)) { s_pa_del.rom = -1; S.dip = .45f; }
-					else if (ea) { s_pa_del.held = 0; s_pa_del.failed = 0; }
-					else if (!in.a) s_pa_del.held = -1;
+				} else if (S.tab == TAB_SETTINGS && s_pa_del.rom >= 0) {	/* Delete game: A held, or B back */
+					if (eb) { s_pa_del.rom = -1; S.dip = .45f; }
+					else if (!in.a) { s_pa_del.held = -1; s_pa_del.up += dt; }
+					else if (ea) { if (s_pa_del.up >= .15f) s_pa_del.held = s_pa_del.failed = 0; }
 					else if (s_pa_del.held >= 0) s_pa_del.held += dt;
 					if (s_pa_del.rom >= 0 && s_pa_del.held >= PA_DEL_HOLD_S) {
 						pico_labels_leave();	/* (it may be reading this game) */
@@ -2741,8 +2741,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 						nui_open_at(it == SET_PA_WIFI ? NUI_WIFI : it == SET_PA_BTA ? NUI_BTA : it == SET_PA_RA ? NUI_RA : NUI_PROFILE);
 						s_pa_net = 1; S.dip = .45f;
 					}
-					if (it == SET_PA_DELETE && (ea || rt) && !pa_del_refused()) {	/* on Keep */
-						s_pa_del.rom = pa_rom(P.goal); s_pa_del.yes = 0; s_pa_del.held = -1; s_pa_del.failed = 0;
+					if (it == SET_PA_DELETE && (ea || rt) && !pa_del_refused()) {
+						s_pa_del.rom = pa_rom(P.goal); s_pa_del.held = -1; s_pa_del.up = 0; s_pa_del.failed = 0;
 						S.dip = .45f;
 					}
 					if ((it == SET_PA_RUMBLE || it == SET_PA_REWIND || it == SET_PA_FF || it == SET_PA_TURBO) && flip) {
@@ -4135,8 +4135,8 @@ static const char *pa_del_name(int rom)
 	const char *s = s_roms[rom].uname[0] ? s_roms[rom].uname : s_roms[rom].name;
 	return pg_text(s, 0, 0, 0, 0) ? s : "The cart on the shelf";
 }
-/* Delete game's question over Settings, on the wide label: the name (two lines at most), Keep, and
- * Delete with five blocks filling while A is held */
+/* Delete game's question over Settings, on the wide label: the name (two lines at most), a gap, and
+ * "Hold A to delete" with five blocks filling while A is held */
 static void pa_del_paint(void)
 {
 	static char line[2][132];
@@ -4154,13 +4154,14 @@ static void pa_del_paint(void)
 	lab[n++] = line[0];
 	if (line[1][0]) lab[n++] = line[1];
 	s_pg_keep = (1u << n) - 1u;	/* the name as the card has it */
-	lab[n] = "Keep"; lab[n + 1] = "Delete";
+	lab[n++] = "";
+	lab[n] = "Hold A to delete";
 	snprintf(pct, sizeof pct, "%d%%", s_pa_del.held < 0 ? 0 : (int)(100 * s_pa_del.held / PA_DEL_HOLD_S));
-	if (s_pa_del.yes) val[n + 1] = s_pa_del.held >= 0 ? pct : "Hold A";
+	val[n] = pct;
 	s_pg_wide = 1;
-	pg_panel("Delete this game?", n + 2, lab, val, steps, n + s_pa_del.yes, pg_blink(),
-		 s_pa_del.failed ? "The card did not take the change" :
-		 pico_profile_count() > 1 ? "Gone for every profile. Saves stay." : "Your save stays on the card");
+	pg_panel("Delete this game?", n + 1, lab, val, steps, n, 0,	/* (one row: no cursor to blink) */
+		 s_pa_del.failed ? "Not deleted. Try again.  B: Back" :
+		 pico_profile_count() > 1 ? "Gone for every profile. Saves stay.  B: Back" : "Your save stays.  B: Back");
 	s_pg_wide = 0; s_pg_keep = 0;
 }
 /* the start of a session, lui_set_painter: the menu is gone,
