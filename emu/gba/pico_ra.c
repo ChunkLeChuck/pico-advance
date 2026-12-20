@@ -1360,7 +1360,6 @@ badges:
 	 * while its in-game menu is open (never while it plays) */
 	if (online && s_bdg_wantn && (!s_in_game || (s_live_net && (badges_menu_open() || s_bdg_first)))) {
 		char path[48];
-		/* (LK's printf reads a precision as a width: %.8s would pad, never cut; the names end in a 0) */
 		snprintf(path, sizeof path, "/Badge/%s.png", s_bdg_want[0]);
 		if (netsvc_http_begin("media.retroachievements.org", path, 1, 0, 0) != 0) return;
 		s_http_id = 0xFFFFFFFEu;

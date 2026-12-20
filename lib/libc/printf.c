@@ -158,6 +158,7 @@ int vsnprintf(char *str, size_t len, const char *fmt, va_list ap)
 	void *ptr;
 	int flags;
 	unsigned int format_num;
+	size_t str_max;
 	size_t chars_written = 0;
 	char num_buffer[32];
 
@@ -182,6 +183,7 @@ int vsnprintf(char *str, size_t len, const char *fmt, va_list ap)
 		/* reset the format state */
 		flags = 0;
 		format_num = 0;
+		str_max = (size_t)-1;
 
 next_format:
 		/* grab the next format character */
@@ -197,6 +199,20 @@ next_format:
 				format_num += c - '0';
 				goto next_format;
 			case '.':
+				/* a string's precision, "%.8s" or "%.*s": at most so many of its letters */
+				if (fmt[0] == '*' && fmt[1] == 's') {
+					str_max = (size_t)va_arg(ap, int);	/* negative: all of it */
+					fmt++;
+				} else {
+					const char *q = fmt;
+					size_t p = 0;
+					while (*q >= '0' && *q <= '9')
+						p = p * 10 + (size_t)(*q++ - '0');
+					if (*q == 's') {
+						str_max = p;
+						fmt = q;
+					}
+				}
 				/* XXX for now eat numeric formatting */
 				goto next_format;
 			case '%':
@@ -308,7 +324,7 @@ _output_string:
 		if (flags & LEFTFORMATFLAG) {
 			/* left justify the text */
 			uint count = 0;
-			while (*s != 0) {
+			while (count < str_max && *s != 0) {
 				OUTPUT_CHAR(*s++);
 				count++;
 			}
@@ -318,13 +334,15 @@ _output_string:
 				OUTPUT_CHAR(' ');
 		} else {
 			/* right justify the text (digits) */
-			size_t string_len = strlen(s);
+			size_t string_len = 0;
 			char outchar = (flags & LEADZEROFLAG) ? '0' : ' ';
+			while (string_len < str_max && s[string_len] != 0)	/* (with a precision it may have no end) */
+				string_len++;
 			for (; format_num > string_len; format_num--)
 				OUTPUT_CHAR(outchar);
 
 			/* output the string */
-			while (*s != 0)
+			while (string_len-- > 0)
 				OUTPUT_CHAR(*s++);
 		}
 		continue;
