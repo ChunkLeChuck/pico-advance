@@ -1633,7 +1633,8 @@ static void led_thread_start(void)
 	thread_t *t;
 	if (up) return;
 	up = 1;
-	t = thread_create("ayaneo_led", &led_thread, NULL, LOW_PRIORITY, 8192);
+	/* (it writes the black box to the card: 8 KB of stack for that alone) */
+	t = thread_create("ayaneo_led", &led_thread, NULL, LOW_PRIORITY, 16384);
 	if (t) thread_resume(t);
 	t = thread_create("ayaneo_latled", &latency_led_thread, NULL, HIGHEST_PRIORITY, 4096);
 	if (t) thread_resume(t);

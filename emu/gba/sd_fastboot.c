@@ -38,7 +38,7 @@ static unsigned long parse_u(const char *s)
 
 static void cmd_sd_probe(const char *arg, void *data, unsigned sz)
 {
-	/* static: the fastboot thread's stack is 8 KB, and the listing below goes deep (commands run
+	/* static: the fastboot thread's stack is 16 KB, and the listing below goes deep (commands run
 	 * one at a time) */
 	static unsigned char s0[512];
 	static fat_vol v;

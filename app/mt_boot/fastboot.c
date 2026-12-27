@@ -919,7 +919,8 @@ int fastboot_init(void *base, unsigned size)
 		goto fail_udc_register;
 	}
 
-	thr = thread_create("fastboot", fastboot_handler, 0, DEFAULT_PRIORITY, DEFAULT_STACK_SIZE);
+	/* (its commands also write files to the card: 8 KB of stack for that alone) */
+	thr = thread_create("fastboot", fastboot_handler, 0, DEFAULT_PRIORITY, 16384);
 	if (!thr) {
 		ret = -1;
 		goto fail_alloc_in;

@@ -124,8 +124,9 @@ void kmain(void)
 	// create a thread to complete system initialization
 	dprintf(SPEW, "creating bootstrap completion thread\n");
 
+	// (it mounts the card and makes its folders: 8 KB of stack for that alone)
 	thread_t *thread_bs2 = thread_create("bootstrap2", &bootstrap2, NULL,
-		DEFAULT_PRIORITY, DEFAULT_STACK_SIZE);
+		DEFAULT_PRIORITY, 16384);
 	if (thread_bs2)
 		thread_resume(thread_bs2);
 	else {
