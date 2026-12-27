@@ -131,7 +131,6 @@ extern void ayaneo_canvas_dims(unsigned int *cw, unsigned int *ch);
 #define C_INK     0xF4F8FFu
 #define C_MUTED   0xBDCEE4u
 #define C_ACCENT  g_accent
-#define C_BTN_INK 0x112030u
 #define C_SHADOW  0x060A23u
 #define C_SHADE   0x060D19u
 
@@ -2123,7 +2122,7 @@ static void search_view(void)
 /* the menu into its own layer (transparent around it); redrawn only when something changed */
 extern volatile int g_dbg_colour;     /* oem showcolour:N - the menus in colour N for screenshots, the setting kept */
 volatile int g_dbg_anim_slow = 1;   /* oem animslow:N - the screen cascades N times slower, to look at */
-static void note_draw(void);   /* why a game did not start (with the launch, below) */
+static void note_draw(void);   /* why a game did not start (with the cart label, below) */
 static int s_ui_clean;   /* the layer is known clear outside what it tracked */
 /* clear what the last drawing of the menu layer touched, and start tracking again */
 static void ui_clear(void)
@@ -2319,28 +2318,15 @@ static void note_show(int err) { S.note_err = err; S.note_t = 4.5f; g_dbg_launch
 /* the game, or -1 with a note saying why it cannot start (its archive is looked into first) */
 static int launch_check(int rom)
 {
+	extern int pico_np_armed(unsigned int *delay);
 	int why;
 	if (rom < 0) return -1;
 	why = gba_rom_check(gba_sd_menu_vol(), &s_roms[rom]);
-	if (why == RA_OK) return rom;
+	if (why == RA_OK) { S.note_t = 0; return rom; }	/* (its cart passes where a note is) */
 	note_show(why);
+	pico_np_armed(0);	/* one from the Link screen: the next game is no session, and Bluetooth goes off */
+	lui_menu_enter();
 	return -1;
-}
-/* the note: a dark pill along the bottom, a mark in the accent, the reason */
-static void note_draw(void)
-{
-	const char *t;
-	int tw, w, x, y = U(720 - 92), h = U(44);
-	if (S.note_t <= 0) return;
-	t = tr(rom_archive_error_text(S.note_err));
-	tw = text_w(&A.info, t, 0, 0);
-	if (tw > U(s_uw - 2 * s_p - 80)) tw = U(s_uw - 2 * s_p - 80);
-	w = tw + U(70);
-	x = (g_W - w) / 2;
-	pill_fill(x, y, w, h, C_SHADE, 240);
-	disc(x + U(26) + .0f, y + h / 2 + .0f, U(9) + .0f, C_ACCENT, 256);
-	text(&A.hintc, x + U(26), y + h / 2 + U(4), "!", C_BTN_INK, 256, 1, 0, 0);
-	text_fit(&A.info, x + U(46), y + h / 2 + U(5), t, C_INK, 256, tw);
 }
 
 /* ---- input ------------------------------------------------------------------------------------- */
@@ -3981,6 +3967,29 @@ static void pg_note(const char *note, int BX, int BW, int ny, int side, int dx)
 	pg_rect(tx + 1, ny + 1, tw + 10, h - 2, PG_LABEL);
 	for (k = 0; k < nl; k++) pg_text(t[k], tx + 6, ny + 3 + k * 9, PG_INK, 1);
 }
+/* the shelf's finer grid (3 screen pixels to its pixel, as the in-game menu), centred, its bounds
+ * the screen's; pg_grid_game after it */
+static void pg_grid_shelf(void)
+{
+	pg_place(g_W, g_H);
+	if (s_pg_s > 3) {
+		s_pg_s--;
+		s_pg_ox = (g_W - 240 * s_pg_s) / 2; s_pg_oy = (g_H - 160 * s_pg_s) / 2;
+	}
+	s_pg_top = -s_pg_oy / s_pg_s; s_pg_bot = (g_H - s_pg_oy) / s_pg_s;	/* the screen's lines on it */
+	s_pg_cy0 = s_pg_top; s_pg_cy1 = s_pg_bot; s_pg_right = (g_W - s_pg_ox) / s_pg_s;
+}
+/* The shelf's own note, between the cart and the slot: why a game did not start, or that a Link
+ * guest is to pick a game. Over Settings (a Link screen's game that cannot start): at the bottom. */
+static void note_draw(void)
+{
+	const char *t = S.note_t > 0 ? rom_archive_error_text(S.note_err) :
+			S.pick && P.phase == PA_SHELF ? "Pick your game.  Menu: Cancel" : 0;
+	if (!t) return;
+	pg_grid_shelf();
+	pg_note(t, 0, 240, !shelf_on() ? 162 : strlen(t) > 37 ? 133 : 137, 0, 0);
+	pg_grid_game();
+}
 /* a label of n rows: its row pitch, height and top (13 px rows up to seven, 11 up to nine, 10 for
  * ten or eleven; a little high: the note's label fits under it) */
 static void pg_geom(int n, int *P, int *BH, int *BY)
@@ -4398,10 +4407,10 @@ static int pa_rows(int page, char (*vb)[64], const char **lab, const char **val,
 	}
 	return n;
 }
-/* Pico Advance's Settings over the shelf, on a finer grid than the shelf's (3 screen pixels to its
- * pixel, as the in-game menu): the main list, and the page a row opens growing out from behind its
- * right edge, level with that row, as the main list moves left to make room (s_grow; back in with
- * B). Wi-Fi, Headphones, Achievements, Profile and Link take the wide label: those replace it. */
+/* Pico Advance's Settings over the shelf (pg_grid_shelf): the main list, and the page a row opens
+ * growing out from behind its right edge, level with that row, as the main list moves left to make
+ * room (s_grow; back in with B). Wi-Fi, Headphones, Achievements, Profile and Link take the wide
+ * label: those replace it. */
 static void pa_settings_paint(void)
 {
 	extern int ayaneo_get_link(void);
@@ -4411,13 +4420,7 @@ static void pa_settings_paint(void)
 	unsigned int keepm, keeps;
 	char note[48];
 	int it = set_item(), sub = s_grow > 0 ? s_grow_page : 0, open = sub && S.set_page, nm, ns;
-	pg_place(g_W, g_H);
-	if (s_pg_s > 3) {	/* the finer grid, centred */
-		s_pg_s--;
-		s_pg_ox = (g_W - 240 * s_pg_s) / 2; s_pg_oy = (g_H - 160 * s_pg_s) / 2;
-	}
-	s_pg_top = -s_pg_oy / s_pg_s; s_pg_bot = (g_H - s_pg_oy) / s_pg_s;	/* the screen's lines on it */
-	s_pg_cy0 = s_pg_top; s_pg_cy1 = s_pg_bot; s_pg_right = (g_W - s_pg_ox) / s_pg_s;
+	pg_grid_shelf();
 	fill(0, 0, g_W, g_H, 0, 128);
 	if (s_pa_net || s_pa_link || s_pa_del.rom >= 0) {
 		if (s_pa_net) pa_net_paint(); else if (s_pa_link) pa_link_paint(); else pa_del_paint();

@@ -3239,18 +3239,30 @@ static void gba_cheats_again(void)
 static int s_np_in_game;		/* the start comes from the Netplay page: a failed one plays on */
 static unsigned int s_np_req_tick;	/* when the page asked for it (oem npstat's time before) */
 static volatile int s_gba_np_dropped;	/* the other console left: the Netplay page is told */
+static const char *gba_np_why(void);
+static const char *s_np_alone;		/* why: a card over the game's next frame says so (gba_np_page) */
+/* The game plays on alone, and Bluetooth goes off, which ends the other console's wait too (it
+ * takes a moment: no looping sound) */
+static void gba_np_alone(const char *why)
+{
+	s_np_alone = why;
+	ayaneo_menu_audio_silence();
+	lui_menu_enter();
+}
 static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 {
-	extern int pico_np_armed(unsigned int *delay);
+	extern int pico_np_armed(unsigned int *delay), pico_np_is_armed(void);
 	extern void pico_np_stop(void);
 	extern volatile int g_np_begin_rc;
 	unsigned int delay = 2, got = 0, msz, trom = 0, tflags = 0;
 	unsigned int t_in = s_np_req_tick ? s_np_req_tick : gpt4_get_current_tick(), t_pair, t_paired;
 	struct pico_np_pair pp;
-	int host = pico_np_armed(&delay), ok;
+	int armed = pico_np_is_armed(), host = pico_np_armed(&delay), ok;
 	s_gba_np = 0;
-	if (host < 0)
+	if (host < 0) {
+		if (armed) gba_np_alone("The other console left.");	/* (since it joined) */
 		return;
+	}
 	ok = g_core && s_core_is_sd && g_core->version >= GBA_CORE_ABI_V5 && g_core->pair_open;
 	msz = ok ? gba_core_state_size() : 0;
 	ok = ok && msz && msz <= GBA_NP_HALF && g_core->pair_rom_ptr();
@@ -3295,12 +3307,13 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 		 * the in-game menu's Close; the other console simply not coming lets the game play alone */
 		if (s_np_in_game)
 			return;
-		if (g_np_begin_rc == -11 || g_np_begin_rc == -8)
-			s_close_req = 1;
 		if (g_np_begin_rc == -12 || g_np_begin_rc == -13) {	/* the two do not go together: back to the menu, saying why */
 			gba_rom_set_error(g_np_begin_rc == -12 ? RA_ERR_LINKGAME : RA_ERR_LINKVER);
 			s_close_req = 1;
-		}
+		} else if (g_np_begin_rc == -11 || g_np_begin_rc == -8)
+			s_close_req = 1;
+		else
+			gba_np_alone(gba_np_why());
 		return;
 	}
 	s_gba_np = 1;
@@ -3428,6 +3441,12 @@ static void gba_np_page(unsigned char *scratch)
 		gba_cheats_again();
 		gba_rewind_arm();
 		lui_game_session(0, "The other console left.");
+		gba_np_alone("The other console left.");
+	}
+	if (s_np_alone) {	/* (Pico Advance's in-game menu has no Netplay page) */
+		extern void pico_ra_toast(const char *head, const char *line, int tone) __attribute__((weak));
+		if (pico_ra_toast) pico_ra_toast("Link", s_np_alone, 0);
+		s_np_alone = 0;
 	}
 }
 

@@ -61,7 +61,7 @@ static int s_info_sent, s_bt_on;
 static int s_time_sent;			/* this link has had our time ('T') */
 static struct pico_peer s_peer[LUI_ROWS];
 static int s_npeer;
-static char s_line[160], s_sub[96], s_rowbuf[LUI_ROWS][48], s_valbuf[LUI_ROWS][64];
+static char s_line[160], s_sub[96], s_rowbuf[LUI_ROWS][48];
 /* the start screen: the theme's painter, the names it shows */
 static int (*s_paint)(const struct lui_progress *p);
 static char s_game_mine[128], s_game_theirs[128];
@@ -473,14 +473,6 @@ static void time_take(const unsigned char *m, int n)
 	pico_clock_set_utc((long long)t);
 }
 
-/* a game's name as shown: the file name without its extension */
-static void shown_name(char *d, unsigned int cap, const char *name)
-{
-	unsigned int n = 0, dot = 0;
-	while (name[n] && n + 1 < cap) { d[n] = name[n]; if (name[n] == '.') dot = n; n++; }
-	d[dot ? dot : n] = 0;
-}
-
 /* netplay's progress hook during a start: the step in words, then the theme draws */
 static int start_progress(void)
 {
@@ -508,7 +500,7 @@ static int start_progress(void)
 static int launch(int rom, int host)
 {
 	if (rom >= 0)
-		shown_name(s_game_mine, sizeof s_game_mine, s_roms[rom].uname);
+		snprintf(s_game_mine, sizeof s_game_mine, "%s", s_roms[rom].uname);
 	pico_np_set_progress(start_progress);	/* the start's screen, drawn by the theme */
 	pico_np_arm(host, LUI_DELAY);		/* the launch starts a session (pico_netplay.c) */
 	s_act_rom = rom;
@@ -607,7 +599,7 @@ static int guest_step(void)
 				s_host_id_ok = 6u + nl + 9u <= (unsigned int)n && m[6 + nl] == 0;
 				if (s_host_id_ok) { s_host_usize = get32(m + 7 + nl); s_host_crc = get32(m + 11 + nl); }
 			}
-			shown_name(s_game_theirs, sizeof s_game_theirs, s_host_name);
+			snprintf(s_game_theirs, sizeof s_game_theirs, "%s", s_host_name);
 			if (link_system(s_host_system)) {
 				/* the host's game when this card has it (the same contents), else the
 				 * guest's own game of that system from the library */
@@ -780,10 +772,7 @@ void lui_view(struct lui_view *v)
 		for (i = 0; i < v->nrows; i++) {
 			v->rows[i] = lt(kind[i] == HOME_PLAY ? "Play together" : kind[i] == HOME_SEND ? "Send" :
 					kind[i] == HOME_JOIN ? "Join a game" : "Receive");
-			if (kind[i] == HOME_PLAY) {
-				shown_name(s_valbuf[i], sizeof s_valbuf[i], s_roms[s_home_rom].uname);
-				v->values[i] = s_valbuf[i];
-			}
+			if (kind[i] == HOME_PLAY) v->values[i] = s_roms[s_home_rom].uname;
 		}
 		v->sel = s_sel;
 		if (s_home_rom < 0)
@@ -806,9 +795,9 @@ void lui_view(struct lui_view *v)
 		v->title = lt("Join a game");
 		for (i = 0; i < s_npeer; i++) {
 			snprintf(s_rowbuf[i], sizeof s_rowbuf[i], "%s", lui_model_name(s_peer[i].model));
-			snprintf(s_valbuf[i], sizeof s_valbuf[i], "%s", lui_system_name(s_peer[i].system));
 			v->rows[i] = s_rowbuf[i];
-			v->values[i] = s_valbuf[i];
+			if (s_peer[i].system != GBA_CONSOLE_GBA)	/* (this console's own needs no word: the name fits) */
+				v->values[i] = lui_system_name(s_peer[i].system);
 		}
 		v->nrows = s_npeer;
 		v->sel = s_sel;
@@ -848,7 +837,7 @@ void lui_view(struct lui_view *v)
 		}
 		v->nrows = s_npeer;
 		v->sel = s_sel;
-		v->status = s_npeer ? NULL : lt("Looking for consoles ready to receive. On the other one: Link, Receive.");
+		v->status = s_npeer ? NULL : lt("Looking for consoles ready to receive. On the other one: Menu, Link, Play and share, Receive.");
 		v->busy = !s_npeer;
 		v->nhints = s_npeer ? 2 : 1;
 		if (s_npeer) { v->hint_code[0] = "A"; v->hint_label[0] = lt("Send"); }
@@ -881,7 +870,7 @@ void lui_view(struct lui_view *v)
 			v->status = lt(s_file_i < 0 ? "Connecting..." : "Waiting for the other console...");
 		else
 			v->status = lt(pico_link_state() == PICO_LINK_OPEN ? "A console is sending..."
-									  : "Ready. On the other console: a game, Link, Send.");
+									  : "Ready. On the other console: Menu, Link, Play and share, Send.");
 		v->nhints = 1;
 		v->hint_code[0] = "B"; v->hint_label[0] = lt(s_screen == LUI_SEND_RUN ? "Cancel" : "Close");
 		break;
