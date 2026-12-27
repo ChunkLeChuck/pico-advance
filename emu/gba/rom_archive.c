@@ -106,6 +106,7 @@ const char *rom_archive_error_text(int err)
 	case RA_ERR_LINKGAME: return "The other console's game is too large to play linked with this one.";
 	case RA_ERR_NOCORE:   return "The emulator is missing from the card: copy the card files again";
 	case RA_ERR_LINKVER:  return "To play linked, both consoles need the newest version.";
+	case RA_ERR_FULL:     return "The card is full: the latest progress was not saved. Make room on the card.";
 	default:              return "This game could not be started";
 	}
 }

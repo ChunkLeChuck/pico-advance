@@ -2408,6 +2408,7 @@ volatile unsigned int g_dbg_cur_ms[12];
 #define CUR_MARK(i) (g_dbg_cur_ms[i] = (gpt4_get_current_tick() - t_run) / 13000u)
 int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_reverse)
 {
+	extern int g_save_full;   /* gba_driver.c */
 	unsigned int pitch, W, H, saved_mhz, prev = 0, t_run = gpt4_get_current_tick();
 	int launch_gate = 1, i, dirty = 1, shown = 0, failed;
 	snes_input in;
@@ -2480,7 +2481,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	if (failed) {	/* it did not start: not among the games played, and the note says why */
 		note_show(failed);
 		if (P.ready && S.nrec && S.rec[0] == start_sel) recent_drop_first();   /* (picked here: not one resumed at power on) */
-	}
+	} else if (g_save_full) { note_show(RA_ERR_FULL); S.note_t = 9; }   /* (progress lost: twice as long) */
+	g_save_full = 0;
 	/* the shelf: on the last game played the first time; back from a game, its cart comes out of
 	 * the slot (the closing lands on it seated); nothing moving otherwise */
 	if (!P.ready) { P.ready = 1; P.goal = 0; P.pos = 0; if (S.nrec) pa_focus(S.rec[0]); }

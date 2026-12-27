@@ -472,7 +472,7 @@ unsigned gba_np_stat(unsigned what)
 static void save_for_suspend(unsigned char *scratch)
 {
 	unsigned t0 = gpt4_get_current_tick(), t1, t2;
-	g_dbg_suspend_ms[2] = (unsigned)game_save(scratch, 1);
+	g_dbg_suspend_ms[2] = game_save(scratch, 1) == 1;
 	t1 = gpt4_get_current_tick();
 	{ extern void ayaneo_resume_mark(const char *name); const char *nm = gba_sd_current_name(); if (nm) ayaneo_resume_mark(nm); }
 	ayaneo_settings_save();   /* to the card in the SD build */
@@ -2732,9 +2732,10 @@ static int keep_put(const char *dir, const char *ext, const void *p, unsigned n)
  * the card's, then its machine (the sz bytes at st, the sums go behind them; 0: none to keep) as its
  * suspend point, <game>.sus. The save first: with a newer one on the card the older suspend point is
  * not taken any more. A save that an error kept off the card is still in the new point. 1: that was
- * written. */
+ * written; FAT_FULL: no room for the save, or for the point with Auto resume on (off, nobody misses it) */
 static int game_keep(unsigned char *st, unsigned sz, const void *sav, unsigned nsav)
 {
+	extern int ayaneo_get_resume_on_open(void);
 	const char *nm = s_roms[s_sel_rom].name;
 	unsigned char *card = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;	/* the save there, as a start has it (none: all FF) */
 	struct sus_sums t = { s_rom_sum, 0 };
@@ -2748,21 +2749,25 @@ static int game_keep(unsigned char *st, unsigned sz, const void *sav, unsigned n
 		n = gba_sd_load_sav(&s_sd_vol, nm, card, nsav);	/* (a write that failed may be there all the same) */
 		if (n < 0 && !r) { memcpy(card, sav, nsav); n = 0; }	/* (one that did not fail is there) */
 	}
-	if (!sz || r == FAT_FULL) return 0;	/* (no room for the save: none for the larger point) */
+	if (r == FAT_FULL) return r;	/* (no room for the save: none for the larger point) */
+	if (!sz) return 0;
 	if (n >= 0) t.sav = sum_of(card, nsav);
 	memcpy(st + sz, &t, sizeof t);
-	return keep_put(g_gba_state_dir, "sus", st, sz + sizeof t) == 0;
+	r = keep_put(g_gba_state_dir, "sus", st, sz + sizeof t);
+	return !r ? 1 : ayaneo_get_resume_on_open() ? r : 0;
 }
 /* the running game; state 0: without its machine (it was cut in the middle of a frame) */
 static int game_save(unsigned char *scratch, int state)
 {
 	unsigned sz = state ? gba_core_state_size() : 0;
+	int r;
 	if (!gba_sd_current_name()) return 0;	/* (the intro) */
 	if (sz) gba_core_state_save(scratch);
-	if (!game_keep(scratch, sz, gba_core_backup_ptr(), gba_core_backup_size())) return 0;
-	pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", 0);
-	return 1;
+	r = game_keep(scratch, sz, gba_core_backup_ptr(), gba_core_backup_size());
+	if (r == 1) pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", 0);
+	return r;
 }
+int g_save_full;	/* the game just closed found no room on the card: the shelf says so */
 
 /* oem gbabench[:N]: the same N frames every time, to compare core builds and settings on the
  * device. Loads the game's save state slot 0 (the control scene, or the slot given; with no state
@@ -4245,7 +4250,7 @@ static int emu_thread(void *arg)
 					gba_np_end();			/* a netplay session ends with the game */
 					lui_game_end();
 					if (!s_core_lost)
-						game_save(scratch, !s_smp_abort);
+						g_save_full = game_save(scratch, !s_smp_abort) == FAT_FULL;
 					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
 					gba_menu_arm_reverse(s_core_lost ? 0 : gba_core_screen());  /* freeze frame for reverse */
 					s_core_lost = 0;
