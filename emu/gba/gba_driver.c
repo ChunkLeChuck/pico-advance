@@ -2677,33 +2677,58 @@ static const char *gba_sd_current_uname(void)
  * power on. */
 volatile int g_gba_test_noio;
 
-/* What a game leaves on the card, on every way out of it: its machine (the sz bytes at st; 0: none to
- * keep) as its suspend point, <game>.sus, and its battery save, when that is another than the card's.
- * A suspend point holds the save of its moment too, and a start from it brings that one back. So the
- * new one goes first, and an older one does not stay beside a newer save. On a card without room for
- * both files the save comes first: the suspend point there gives its room, and the new one is tried
- * again behind the save. 1: the suspend point was written. */
-static int sus_put(const void *st, unsigned n)
+/* The sums behind the machine in a suspend point: of the game's file, and of the save the card had as
+ * the point was written (0: it could not be read, a start does not compare it). A new version of a
+ * game often has the old one's name and size, and a save put on the card since (the backup, one from
+ * a computer) is the one to play: such a start is from the save (game_open). */
+struct sus_sums { unsigned int rom, sav; };
+static unsigned int s_rom_sum;	/* the running game's file (game_open) */
+/* the bytes at p (on a word) in one number, the last n % 4 left out */
+static unsigned int sum_of(const void *p, unsigned n)
 {
-	return gba_sd_write_named(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", st, n);
+	const unsigned int *w = p;
+	unsigned int h = 2166136261u, i;
+	for (i = 0; i < n / 4; i++) h = ((h << 5 | h >> 27) ^ w[i]) * 16777619u;
+	return h;
 }
-static int game_keep(const void *st, unsigned sz, const void *sav, unsigned nsav)
+
+/* one of a game's files written, 0 when it is on the card: an error gets another try, and a full card
+ * the older suspend point's room (once: each look for room on a full FAT32 card reads its whole FAT).
+ * FAT_FULL: that was not enough */
+static int keep_put(const char *dir, const char *ext, const void *p, unsigned n)
 {
 	const char *nm = s_roms[s_sel_rom].name;
-	unsigned char *was = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;	/* the card's, as a start has it (none: all FF) */
-	int newer, r, s = 0, gone = 0;
+	int i = 0, gone = 0, r;
+	while ((r = gba_sd_write_named(&s_sd_vol, dir, nm, ext, p, n)) != 0 && ++i < 3) {
+		if (r == FAT_FULL && gone) break;
+		if (r == FAT_FULL) gone = !gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", "", 0);	/* (0 bytes: the file is removed) */
+	}
+	return r == FAT_FULL && !gone ? -1 : r;
+}
+/* What a game leaves on the card, on every way out of it: its battery save, when that is another than
+ * the card's, then its machine (the sz bytes at st, the sums go behind them; 0: none to keep) as its
+ * suspend point, <game>.sus. The save first: with a newer one on the card the older suspend point is
+ * not taken any more. A save that an error kept off the card is still in the new point. 1: that was
+ * written. */
+static int game_keep(unsigned char *st, unsigned sz, const void *sav, unsigned nsav)
+{
+	const char *nm = s_roms[s_sel_rom].name;
+	unsigned char *card = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;	/* the save there, as a start has it (none: all FF) */
+	struct sus_sums t = { s_rom_sum, 0 };
+	int n, r = 0;
 
-	memset(was, 0xFF, nsav);
-	newer = gba_sd_load_own(&s_sd_vol, "/saves/gba", nm, "sav", was, nsav) < 0 || memcmp(was, sav, nsav);
-	r = sz ? sus_put(st, sz) : -1;
-	if (newer && r != FAT_FULL) s = gba_sd_write_sav(&s_sd_vol, nm, sav, nsav);
-	if (r == FAT_FULL || s == FAT_FULL) {
-		gone = sus_put("", 0) == 0;	/* (0 bytes: the file is removed) */
-		s = newer ? gba_sd_write_sav(&s_sd_vol, nm, sav, nsav) : 0;
-	} else if (r == 0) return 1;
-	if (sz && (gone || s == 0) && sus_put(st, sz) == 0) return 1;
-	if (newer && s == 0) sus_put("", 0);
-	return 0;
+	memset(card, 0xFF, nsav);
+	n = gba_sd_load_own(&s_sd_vol, "/saves/gba", nm, "sav", card, nsav);
+	if (!n && gba_sd_load_sav(&s_sd_vol, nm, card, nsav)) n = -1;	/* (under an older name: it moves to the game's own) */
+	if (n < 0 || memcmp(card, sav, nsav)) {
+		r = keep_put("/saves/gba", "sav", sav, nsav);
+		n = gba_sd_load_sav(&s_sd_vol, nm, card, nsav);	/* (a write that failed may be there all the same) */
+		if (n < 0 && !r) { memcpy(card, sav, nsav); n = 0; }	/* (one that did not fail is there) */
+	}
+	if (!sz || r == FAT_FULL) return 0;	/* (no room for the save: none for the larger point) */
+	if (n >= 0) t.sav = sum_of(card, nsav);
+	memcpy(st + sz, &t, sizeof t);
+	return keep_put(g_gba_state_dir, "sus", st, sz + sizeof t) == 0;
 }
 /* the running game; state 0: without its machine (it was cut in the middle of a frame) */
 static int game_save(unsigned char *scratch, int state)
@@ -3451,8 +3476,9 @@ static int game_open(void)
 	static char s_shut[128];	/* the game kept closed for that last: its name */
 	unsigned char *st = GBA_SCRATCH, *sav = GBA_SCRATCH + GBA_DRV_RESERVE / 2, *rp;
 	const gba_rom_entry *rom;
-	int nst = 0, nsav, sz, cap;
-	unsigned romsz;
+	struct sus_sums t = { 0, 0 };
+	int nst = 0, nsav, had, sz, cap;
+	unsigned romsz, sum;
 
 	s_sel_rom = gba_sd_rom_select();
 	rom = &s_roms[s_sel_rom];
@@ -3461,25 +3487,38 @@ static int game_open(void)
 	if (!rp) { gba_rom_set_error(RA_ERR_NOCORE); return 0; }
 	romsz = gba_sd_load_rom(&s_sd_vol, rom, rp, gba_core_rom_capacity());
 	if (!romsz) return 0;
+	s_rom_sum = sum_of(rp, romsz);
 	sz = (int)gba_core_state_size();
 	/* (B held: from the battery save; at a start together B is what cancels that) */
 	if (gba_launch_resumes(rom) && (pico_np_is_armed() || !PRESSED(GPIO_B)))
 		nst = gba_sd_load_own(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
+	if (nst == sz + (int)sizeof t) {	/* (without sums: from 1.2.0 or older) */
+		memcpy(&t, st + sz, sizeof t);
+		nst = t.rom == s_rom_sum ? sz : 0;
+	}
 	nsav = gba_sd_load_sav(&s_sd_vol, rom->name, sav, GBA_DRV_RESERVE / 2);
-	/* (a suspend point holds the save too, but a start together is from the save) */
-	if ((nst < 0 || (nsav < 0 && (nst != sz || pico_np_is_armed()))) && strcmp(s_shut, rom->name)) {
+	if ((nst < 0 || nsav < 0) && strcmp(s_shut, rom->name)) {
 		strcpy(s_shut, rom->name);
 		gba_rom_set_error(RA_ERR_READ);
 		return 0;
 	}
 	s_shut[0] = 0;
+	had = nsav > 0;
 	if (nsav < 0) nsav = gba_sd_load_named(&s_sd_vol, "/saves/gba/backup", rom->name, "sav", sav, GBA_DRV_RESERVE / 2);
 	if (gba_core_start(romsz, s_have_bios ? s_sd_bios : 0) != 0) { gba_rom_set_error(RA_ERR_START); return 0; }
 	gov_game_start();
 	cap = (int)gba_core_backup_size();
 	if (nsav > 0) memcpy(gba_core_backup_ptr(), sav, (size_t)(nsav < cap ? nsav : cap));
 	gba_np_begin(rom, romsz);	/* an armed launch: netplay */
-	if (!s_gba_np && nst > 0 && nst == sz) gba_core_state_load(st);	/* (another size: another version's) */
+	if (!s_gba_np && nst > 0 && nst == sz) {	/* (another size: another version's) */
+		sum = sum_of(memcpy(sav, gba_core_backup_ptr(), cap), cap);
+		gba_core_state_save(sav);
+		gba_core_state_load(st);
+		if (!t.rom) t.sav = sum_of(memcpy(st, gba_core_backup_ptr(), cap), cap);	/* (no sums: the save in it) */
+		/* the card has another save since: back to the start from that one. (None there, or it cannot
+		 * be read: the suspend point has the last one) */
+		if (had && t.sav && t.sav != sum) gba_core_state_load(sav);
+	}
 	gba_ra_core_ready(romsz);	/* RetroAchievements: the game's set */
 	/* The screen is not blanked: the shelf's last frame stays on it until the opening. The CPU
 	 * thread enters the core afresh: its start flushed the code that thread was in. */

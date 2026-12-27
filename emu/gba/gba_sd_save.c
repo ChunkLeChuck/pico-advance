@@ -216,9 +216,6 @@ int gba_sd_write_named(fat_vol *v, const char *dir, const char *romname,
 int gba_sd_load_sav(fat_vol *v, const char *rom, unsigned char *dst, uint32_t cap)
 { return gba_sd_load_named(v, "/saves/gba", rom, "sav", dst, cap); }
 
-int gba_sd_write_sav(fat_vol *v, const char *rom, const void *buf, uint32_t len)
-{ return gba_sd_write_named(v, "/saves/gba", rom, "sav", buf, len); }
-
 uint32_t gba_sd_load_state(fat_vol *v, const char *rom, int slot, unsigned char *dst, uint32_t cap)
 {
 	char ext[4]; ext[0] = 's'; ext[1] = 't'; ext[2] = (char)('0' + (slot % 10)); ext[3] = 0;
