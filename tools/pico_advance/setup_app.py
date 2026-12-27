@@ -23,6 +23,8 @@ except ImportError:   # no dropping on the window: the buttons, and dropping on 
 FONT = "Segoe UI" if sys.platform == "win32" else "Helvetica"
 SELF_UPDATE = (1, 2, 0)   # the first version that installs a newer one from the card (pico_lk_update.c)
 START = "Pico Advance %s. Choose the SD card, then follow the steps on this page."
+INSTALL = ("Install Pico Advance on the console?\n\nThe card needs this version too. If it has an older one, click "
+           "Cancel and update the card first.\n\n")
 EJECT = ("in File Explorer, right-click its drive, then Eject" if sys.platform == "win32" else
          "in Finder, click the eject button beside it" if sys.platform == "darwin" else
          "in your file manager, click Eject")
@@ -496,7 +498,7 @@ class App:
 
     def flash_mtk(self):
         """macOS and Linux: the bootloader through mtkclient (setup_mtk.py), its lines in the log"""
-        if not messagebox.askokcancel("Pico Advance Setup", "Install Pico Advance on the console?\n\nPut the card "
+        if not messagebox.askokcancel("Pico Advance Setup", INSTALL + "Put the card "
                                       "in the console and switch the console off. After you click OK, wait for the line "
                                       "\"Connect the console now\", then connect it to this computer and wait until the lines "
                                       "say Done.\n\nAndroid and everything on "
@@ -518,7 +520,7 @@ class App:
     def flash(self, which):
         bat = os.path.join(self.console, "flash.bat")
         if which == 1:
-            text = ("Install Pico Advance on the console?\n\nA black window opens. Put the card in the console, "
+            text = (INSTALL + "A black window opens. Put the card in the console, "
                     "switch the console off, then connect it to this PC within 2 minutes, and wait until the window "
                     "says Done.\n\nAndroid and everything on the console stay. Nothing is erased.")
         else:
