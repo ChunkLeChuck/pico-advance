@@ -323,6 +323,7 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 	uint8_t rec[32];
 	uint16_t lfn[261];                             /* the long name's UTF-16 units, 0 after its end */
 	int have_lfn = 0, i;
+	uint8_t sum = 0;
 	if (d->v && d->v->is_exfat) return exfat_readdir(d, e);
 	lfn[0] = 0;
 	while (next_raw(d, rec)) {
@@ -330,6 +331,9 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 		if (rec[0] == 0xE5) { have_lfn = 0; lfn[0] = 0; continue; }   /* deleted */
 		if (attr == 0x0F) {                            /* LFN record */
 			int seq = (rec[0] & 0x1F);
+			/* (0x40: a name starts here. Parts before it are of no file: a write was cut off there) */
+			if (rec[0] & 0x40) { have_lfn = 0; lfn[0] = 0; }
+			sum = rec[13];
 			if (seq >= 1 && seq <= 20) {
 				lfn_chunk(rec, lfn + (seq - 1) * 13);
 				if ((seq - 1) * 13 + 13 > have_lfn) have_lfn = (seq - 1) * 13 + 13;
@@ -339,7 +343,7 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 		}
 		if (attr & 0x08) { have_lfn = 0; lfn[0] = 0; continue; }      /* volume label */
 		/* short entry: build the name */
-		if (have_lfn && lfn[0]) {
+		if (have_lfn && lfn[0] && sum == fat_lfn_sum(rec)) {
 			fat_u16_name(lfn, have_lfn, e->name, 256);
 		} else {
 			char nm[13]; int k = 0;

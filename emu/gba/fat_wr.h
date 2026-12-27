@@ -17,7 +17,7 @@
  * fresh cluster chain, writes the data, then the directory entry, and only then removes
  * the old entry and frees its chain: a power cut or a card pulled out in between leaves
  * the old file or the new one. Returns 0 on success, negative on error (no writer / dir
- * missing / disk full). */
+ * missing / disk full / a card command failed). */
 int fat_wr_put(fat_vol *v, const char *dirpath, const char *name,
 	       const void *buf, uint32_t len);
 

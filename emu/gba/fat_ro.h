@@ -199,6 +199,16 @@ static inline int fat_u16_is(const char *comp, const uint16_t *u, int n)
 	return i == n && !*p;
 }
 
+/* FAT16/32: the sum of a short name's 11 bytes. Every part of its long name carries it: parts with
+ * another sum are not this file's */
+static inline uint8_t fat_lfn_sum(const uint8_t *n11)
+{
+	uint8_t s = 0;
+	int i;
+	for (i = 0; i < 11; i++) s = (uint8_t)((s << 7 | s >> 1) + n11[i]);
+	return s;
+}
+
 /* Read `count` 512-byte sectors starting at absolute LBA `lba` into `buf`.
  * Returns the number of sectors read (== count on success). */
 typedef unsigned (*fat_read_fn)(void *ctx, uint32_t lba, uint32_t count, void *buf);
