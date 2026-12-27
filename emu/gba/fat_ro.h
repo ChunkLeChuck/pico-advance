@@ -199,14 +199,39 @@ static inline int fat_u16_is(const char *comp, const uint16_t *u, int n)
 	return i == n && !*p;
 }
 
-/* FAT16/32: the sum of a short name's 11 bytes. Every part of its long name carries it: parts with
- * another sum are not this file's */
+/* FAT16/32: a file's long name stands in front of its short entry, in parts of 13 UTF-16 units, the
+ * part with its end first. Each has its number (and 0x40 on the first) and the sum of the short
+ * name's 11 bytes. Parts that do not count down to 1, or have another sum, are of no file: a write
+ * was cut off there. */
 static inline uint8_t fat_lfn_sum(const uint8_t *n11)
 {
 	uint8_t s = 0;
 	int i;
 	for (i = 0; i < 11; i++) s = (uint8_t)((s << 7 | s >> 1) + n11[i]);
 	return s;
+}
+/* where unit i (0 to 12) of a part stands in its entry */
+static inline int fat_lfn_at(int i) { return 2 * i + (i < 5 ? 1 : i < 11 ? 4 : 6); }
+typedef struct { uint16_t u[20 * 13]; int n, left; uint8_t sum; } fat_lfn;   /* n units, `left` parts to come */
+/* the next entry is a part (n is 0 after one that does not fit) */
+static inline void fat_lfn_part(fat_lfn *l, const uint8_t *rec)
+{
+	int no = rec[0] & 0xBF, i;
+	if (rec[0] & 0x40) { l->left = no <= 20 ? no : 0; l->n = 13 * l->left; l->sum = rec[13]; }
+	if (!l->left || no != l->left || rec[13] != l->sum) { l->n = l->left = 0; return; }
+	l->left--;
+	for (i = 0; i < 13; i++) {
+		const uint8_t *p = rec + fat_lfn_at(i);
+		uint16_t c = (uint16_t)(p[0] | p[1] << 8);
+		l->u[13 * l->left + i] = c == 0xFFFF ? 0 : c;   /* (the padding after the name's end) */
+	}
+}
+/* the next entry is another one, which ends the parts: how many units its long name has, 0 none */
+static inline int fat_lfn_end(fat_lfn *l, const uint8_t *rec)
+{
+	int n = l->n && !l->left && l->u[0] && l->sum == fat_lfn_sum(rec) ? l->n : 0;
+	l->n = l->left = 0;
+	return n;
 }
 
 /* Read `count` 512-byte sectors starting at absolute LBA `lba` into `buf`.

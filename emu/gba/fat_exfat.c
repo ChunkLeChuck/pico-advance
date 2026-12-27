@@ -41,13 +41,13 @@ static uint32_t fat_next(fat_vol *v, uint32_t n, uint8_t *fatb, uint32_t *fatb_s
 	val = rd32(fatb + off);
 	return (val >= 0xFFFFFFF8u || !clus_ok(v, val)) ? 0 : val;
 }
-/* the cluster that holds byte offset `pos` of a chain / run starting at `first` */
+/* the cluster that holds byte offset `pos` of a chain / run starting at `first`; 0: past its end */
 static uint32_t clus_at(fat_vol *v, uint32_t first, int nofat, uint32_t pos, uint8_t *fatb, uint32_t *fatb_sec)
 {
 	uint32_t skip = pos / cbytes(v), c = first, i;
 	if (nofat) return clus_ok(v, first + skip) ? first + skip : 0;
-	for (i = 0; i < skip && c; i++) c = fat_next(v, c, fatb, fatb_sec);
-	return c == FAT_ERR ? 0 : c;
+	for (i = 0; i < skip && c && c != FAT_ERR; i++) c = fat_next(v, c, fatb, fatb_sec);
+	return c;
 }
 
 /* ---- mount ---- */
@@ -298,7 +298,7 @@ static uint32_t bm_sector_lba(fat_vol *v, uint32_t byteoff)
 	 * mkfs places it contiguously, but follow the chain to be safe */
 	uint8_t fatb[512]; uint32_t fatb_sec = 0xFFFFFFFFu;
 	uint32_t c = clus_at(v, v->ex_bitmap_clus, 0, byteoff, fatb, &fatb_sec);
-	if (!c) return 0;
+	if (!clus_ok(v, c)) return 0;
 	return clus_lba(v, c) + (byteoff % cbytes(v)) / 512u;
 }
 static int bm_flush(bm_t *b) { if (b->valid && b->dirty) { if (wsec(b->v, b->sec, b->buf) != 0) return -1; b->dirty = 0; } return 0; }
@@ -360,28 +360,31 @@ static uint16_t set_checksum(const uint8_t *ents, int nents)
 	}
 	return s;
 }
-/* up-case one UTF-16 unit through the volume's table (compressed form: a 0xFFFF marker
- * followed by a count means "identity for the next count code points"). ASCII only needs
- * the plain rule, but the hash must match what Windows computes, so read the table. */
-static uint16_t upcase_unit(fat_vol *v, uint16_t ch)
+/* up-case one UTF-16 unit: ASCII by the plain rule, which the table of every volume must hold, the
+ * rest through the table (compressed form: a 0xFFFF marker followed by a count means "identity for
+ * the next count code points"), as the hash must match what Windows computes. -1: the card cannot
+ * be read. */
+static int upcase_unit(fat_vol *v, uint16_t ch)
 {
-	uint32_t pos = 0, code = 0, fpos;
+	uint32_t code = 0, fpos;
 	uint8_t fatb[512], sb[512]; uint32_t fatb_sec = 0xFFFFFFFFu;
-	if (!v->ex_upcase_clus) return (ch >= 'a' && ch <= 'z') ? (uint16_t)(ch - 32) : ch;
-	for (fpos = 0; fpos + 2u <= v->ex_upcase_len; ) {
+	if (ch < 0x80) return ch >= 'a' && ch <= 'z' ? ch - 32 : ch;
+	for (fpos = 0; v->ex_upcase_clus && fpos + 2u <= v->ex_upcase_len; ) {
 		uint32_t c = clus_at(v, v->ex_upcase_clus, 0, fpos, fatb, &fatb_sec);
 		uint32_t lba, so; uint16_t u;
-		if (!c) break;
+		if (c == FAT_ERR) return -1;
+		if (!clus_ok(v, c)) break;
 		lba = clus_lba(v, c) + (fpos % cbytes(v)) / 512u; so = fpos % 512u;
-		if (rsec(v, lba, sb) != 0) break;
+		if (rsec(v, lba, sb) != 0) return -1;
 		u = rd16(sb + so);
 		fpos += 2;
 		if (u == 0xFFFF) {                                /* run of identity mappings */
 			uint32_t cnt;
 			c = clus_at(v, v->ex_upcase_clus, 0, fpos, fatb, &fatb_sec);
-			if (!c) break;
+			if (c == FAT_ERR) return -1;
+			if (!clus_ok(v, c)) break;
 			lba = clus_lba(v, c) + (fpos % cbytes(v)) / 512u; so = fpos % 512u;
-			if (rsec(v, lba, sb) != 0) break;
+			if (rsec(v, lba, sb) != 0) return -1;
 			cnt = rd16(sb + so);
 			fpos += 2;
 			if (ch >= code && ch < code + cnt) return ch;
@@ -390,17 +393,17 @@ static uint16_t upcase_unit(fat_vol *v, uint16_t ch)
 		}
 		if (code == ch) return u;
 		code++;
-		pos++;
 		if (code > ch) break;
 	}
-	return (ch >= 'a' && ch <= 'z') ? (uint16_t)(ch - 32) : ch;
+	return ch;
 }
-static uint16_t name_hash(fat_vol *v, const char *name, int nlen)
+static int name_hash(fat_vol *v, const char *name, int nlen)   /* -1: the card cannot be read */
 {
 	uint16_t h = 0; int i;
 	for (i = 0; i < nlen; i++) {
-		uint16_t u = upcase_unit(v, fat_u8_unit_at(name, i));
-		h = (uint16_t)(((h & 1u) ? 0x8000u : 0u) + (h >> 1) + (u & 0xffu));
+		int u = upcase_unit(v, fat_u8_unit_at(name, i));
+		if (u < 0) return -1;
+		h = (uint16_t)(((h & 1u) ? 0x8000u : 0u) + (h >> 1) + (u & 0xff));
 		h = (uint16_t)(((h & 1u) ? 0x8000u : 0u) + (h >> 1) + (u >> 8));
 	}
 	return h;
@@ -450,13 +453,13 @@ static void free_clusters(fat_vol *v, bm_t *bm, uint32_t first, int nofat, uint3
 	}
 }
 
-/* resolve dirpath to a fat_dir plus, for a subdirectory, the location of its stream entry in
- * the parent (needed to grow the directory); the root has none (lba 0). -1: not there, -2: the
- * card cannot be read */
-static int dir_resolve(fat_vol *v, const char *dirpath, fat_dir *out, uint32_t *str_lba, int *str_ent)
+/* resolve dirpath to a fat_dir plus, for a subdirectory, the place in front of its entries in the
+ * parent (`up`, needed to grow the directory); the root has none (up->d.v 0). -1: not there, -2:
+ * the card cannot be read */
+static int dir_resolve(fat_vol *v, const char *dirpath, fat_dir *out, dit_t *up)
 {
 	fat_dir cur; const char *p = dirpath; int r = 0;
-	*str_lba = 0; *str_ent = 0;
+	up->d.v = 0;
 	dir_set(v, &cur, v->root_cluster, 0, 0);
 	while (*p == '/') p++;
 	while (*p) {
@@ -466,23 +469,23 @@ static int dir_resolve(fat_vol *v, const char *dirpath, fat_dir *out, uint32_t *
 		while (*p == '/') p++;
 		if (n == 0) break;
 		{
-			dit_t it; uint8_t rec[32];
+			dit_t it, at; uint8_t rec[32];
 			dit_init(&it, v, &cur);
-			while ((r = dit_next(&it, rec)) > 0) {
-				int secs, k, nlen = 0, ni = 0; uint16_t nm[255]; uint8_t attr;
-				uint32_t first = 0, dlen = 0, slba = 0; int sent = 0, nofat = 0;
+			for (at = it; (r = dit_next(&it, rec)) > 0; at = it) {
+				int secs, k, nlen = 0, ni = 0, nofat = 0; uint16_t nm[255]; uint8_t attr;
+				uint32_t first = 0, dlen = 0;
 				if (rec[0] == 0) break;
 				if (rec[0] != ET_FILE) continue;
 				secs = rec[1]; attr = rec[4];
 				for (k = 0; k < secs; k++) {
 					uint8_t s[32]; int j;
 					if ((r = dit_next(&it, s)) <= 0) break;
-					if (s[0] == ET_STREAM) { nlen = s[3]; nofat = (s[1] & SF_NOFAT) ? 1 : 0; first = rd32(s + 0x14); dlen = rd32(s + 0x18); slba = it.lba; sent = it.ent; }
+					if (s[0] == ET_STREAM) { nlen = s[3]; nofat = (s[1] & SF_NOFAT) ? 1 : 0; first = rd32(s + 0x14); dlen = rd32(s + 0x18); }
 					else if (s[0] == ET_NAME) for (j = 0; j < 15 && ni < nlen && ni < 255; j++, ni++) nm[ni] = rd16(s + 2 + j * 2);
 				}
 				if (r < 0) break;
 				if ((attr & ATTR_DIR) && fat_u16_is(comp, nm, ni)) {
-					dir_set(v, &cur, first, nofat, dlen); *str_lba = slba; *str_ent = sent; found = 1; break;
+					dir_set(v, &cur, first, nofat, dlen); *up = at; found = 1; break;
 				}
 			}
 		}
@@ -493,31 +496,30 @@ static int dir_resolve(fat_vol *v, const char *dirpath, fat_dir *out, uint32_t *
 }
 
 /* rewrite a directory's stream entry in its parent (start, lengths, NoFatChain flag), and in the
- * file entry in front of it the set's checksum. (The set is read as if its sectors were consecutive:
- * in a parent of many entries it may go on in another cluster, which its types tell: -1 then) */
-static int update_stream(fat_vol *v, uint32_t str_lba, int str_ent, const fat_dir *dir)
+ * file entry in front of it the set's checksum */
+static int update_stream(fat_vol *v, const dit_t *up, const fat_dir *dir)
 {
 	uint8_t b[512], set[19 * 32], *e = set + 32;
-	uint32_t lba = str_ent ? str_lba : str_lba - 1u;
-	int ent = (str_ent + 15) & 15, n = 3, k;
+	dit_t it = *up; uint32_t lba[2]; int ent[2], n = 1, k;
 	for (k = 0; k < n; k++) {
-		if (rsec(v, lba + (uint32_t)(ent + k) / 16u, b) != 0) return -1;
-		ex_memcpy(set + k * 32, b + (ent + k) % 16 * 32, 32);
-		if (k ? (set[k * 32] & 0xC0) != 0xC0 : set[0] != ET_FILE || set[1] < 2 || set[1] > 18) return -1;
+		if (dit_next(&it, set + k * 32) <= 0) return -1;
+		if (k < 2) { lba[k] = it.lba; ent[k] = it.ent; }
 		n = set[1] + 1;
+		if (n < 3 || n > 19) return -1;
 	}
+	if (e[0] != ET_STREAM) return -1;
 	e[1] = (uint8_t)((e[1] & ~SF_NOFAT) | (dir->ex_nofat ? SF_NOFAT : 0));
 	wr32(e + 0x08, dir->ex_len); wr32(e + 0x0C, 0); wr32(e + 0x18, dir->ex_len); wr32(e + 0x1C, 0);
 	wr32(e + 0x14, dir->ex_first);
 	wr16(set + 2, set_checksum(set, n));
-	if (ent == 15) {                                     /* two sectors, else both in one write */
-		if (rsec(v, lba + 1u, b) != 0) return -1;
-		ex_memcpy(b, e, 32);
-		if (wsec(v, lba + 1u, b) != 0) return -1;
+	if (lba[1] != lba[0]) {                              /* two sectors, else both in one write */
+		if (rsec(v, lba[1], b) != 0) return -1;
+		ex_memcpy(b + ent[1] * 32, e, 32);
+		if (wsec(v, lba[1], b) != 0) return -1;
 	}
-	if (rsec(v, lba, b) != 0) return -1;
-	ex_memcpy(b + ent * 32, set, ent == 15 ? 32 : 64);
-	return wsec(v, lba, b);
+	if (rsec(v, lba[0], b) != 0) return -1;
+	ex_memcpy(b + ent[0] * 32, set, lba[1] != lba[0] ? 32 : 64);
+	return wsec(v, lba[0], b);
 }
 
 /* grow a directory by one cluster. A contiguous directory extends in place when the next
@@ -525,7 +527,7 @@ static int update_stream(fat_vol *v, uint32_t str_lba, int str_ent, const fat_di
  * NoFatChain cleared in the parent) and the new cluster linked on. The root is always chained
  * and has no length to maintain. The directory gets the cluster once it is empty and marked as
  * used on the card (a power cut before that leaves the directory as it was). */
-static int dir_grow(fat_vol *v, bm_t *bm, fat_dir *dir, uint32_t str_lba, int str_ent)
+static int dir_grow(fat_vol *v, bm_t *bm, fat_dir *dir, const dit_t *up)
 {
 	uint32_t cb = cbytes(v), nclus = dir->ex_len ? (dir->ex_len + cb - 1u) / cb : 0u, nc, s, link = 0;
 	uint8_t zb[512];
@@ -555,14 +557,15 @@ static int dir_grow(fat_vol *v, bm_t *bm, fat_dir *dir, uint32_t str_lba, int st
 	}
 	for (s = 0; s < v->ex_spc; s++) if (wsec(v, clus_lba(v, nc) + s, zb) != 0) return -1;
 	if (bm_flush(bm) != 0 || (link && fat_set(v, link, nc) != 0)) return -1;
-	if (!str_lba) return 0;
+	if (!up->d.v) return 0;
 	dir->ex_len += cb;
-	return update_stream(v, str_lba, str_ent, dir);
+	return update_stream(v, up, dir);
 }
 
 /* the place (lba, ent of the first) of `need` consecutive free entries (deleted or past the end), the
- * directory made longer if it has none; -1: no place, or the card failed */
-static int find_slots(fat_vol *v, bm_t *bm, fat_dir *dir, uint32_t str_lba, int str_ent, int need, uint32_t *lba, int *ent)
+ * directory made longer if it has none; -1: no place, the card failed, or the directory's first
+ * cluster is none of the card's */
+static int find_slots(fat_vol *v, bm_t *bm, fat_dir *dir, const dit_t *up, int need, uint32_t *lba, int *ent)
 {
 	int tries;
 	for (tries = 0; tries < 4; tries++) {
@@ -573,7 +576,7 @@ static int find_slots(fat_vol *v, bm_t *bm, fat_dir *dir, uint32_t str_lba, int 
 			if (run == 0) { *lba = it.lba; *ent = it.ent; }
 			if (++run >= need) return 0;
 		}
-		if (r < 0 || dir_grow(v, bm, dir, str_lba, str_ent) != 0) return -1;
+		if (r < 0 || (dir->ex_first && !clus_ok(v, dir->ex_first)) || dir_grow(v, bm, dir, up) != 0) return -1;
 	}
 	return -1;
 }
@@ -617,9 +620,9 @@ static int write_entries(fat_vol *v, fat_dir *dir, uint32_t lba, int ent, const 
 static int build_set(fat_vol *v, uint8_t *set, const char *name, int nlen, uint16_t attr,
 		     uint32_t first, uint32_t len, int nofat)
 {
-	int nents = (nlen + 14) / 15, k, i;
+	int nents = (nlen + 14) / 15, k, i, h;
 	uint32_t t = fixed_time();
-	if (nlen < 1 || nlen > 255) return -1;
+	if (nlen < 1 || nlen > 255 || (h = name_hash(v, name, nlen)) < 0) return -1;
 	ex_memset(set, 0, (2 + nents) * 32);
 	set[0] = ET_FILE; set[1] = (uint8_t)(1 + nents);
 	wr16(set + 4, attr);
@@ -627,7 +630,7 @@ static int build_set(fat_vol *v, uint8_t *set, const char *name, int nlen, uint1
 	set[32 + 0] = ET_STREAM;
 	set[32 + 1] = (uint8_t)(SF_ALLOC | (nofat && first ? SF_NOFAT : 0));
 	set[32 + 3] = (uint8_t)nlen;
-	wr16(set + 32 + 4, name_hash(v, name, nlen));
+	wr16(set + 32 + 4, (uint16_t)h);
 	wr32(set + 32 + 8, len); wr32(set + 32 + 12, 0);
 	wr32(set + 32 + 0x14, first);
 	wr32(set + 32 + 0x18, len); wr32(set + 32 + 0x1C, 0);
@@ -682,10 +685,10 @@ static int delete_match(fat_vol *v, bm_t *bm, fat_dir *dir, const char *name, ui
 /* delete the file `name` in `dirpath` that starts at cluster `first_clus`, and only that one */
 int exfat_wr_delete(fat_vol *v, const char *dirpath, const char *name, uint32_t first_clus)
 {
-	fat_dir dir; uint32_t str_lba; int str_ent, r;
+	fat_dir dir; dit_t up; int r;
 	bm_t bm;
 	if (!v->wr) return -1;
-	if (dir_resolve(v, dirpath, &dir, &str_lba, &str_ent) != 0) return -3;
+	if (dir_resolve(v, dirpath, &dir, &up) != 0) return -3;
 	bm.v = v; bm.valid = 0; bm.dirty = 0;
 	r = delete_match(v, &bm, &dir, name, first_clus, 1);
 	return bm_flush(&bm) != 0 || r != 0 ? -9 : 0;
@@ -693,14 +696,14 @@ int exfat_wr_delete(fat_vol *v, const char *dirpath, const char *name, uint32_t 
 
 int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *data, uint32_t len)
 {
-	fat_dir dir; uint32_t str_lba; int str_ent;
+	fat_dir dir; dit_t up;
 	bm_t bm; uint32_t cb, need, first = 0; int nofat = 1, nlen, nents, rc = 0;
 	uint8_t set[19 * 32];
 	const uint8_t *src = data;
 	if (!v->wr) return -1;
 	nlen = fat_u8_units(name);                        /* its length in UTF-16, as the card keeps it */
 	if (nlen < 1 || nlen > 255) return -2;
-	if (dir_resolve(v, dirpath, &dir, &str_lba, &str_ent) != 0) return -3;
+	if (dir_resolve(v, dirpath, &dir, &up) != 0) return -3;
 	bm.v = v; bm.valid = 0; bm.dirty = 0;
 	cb = cbytes(v);
 	need = len ? (len + cb - 1u) / cb : 0u;
@@ -761,7 +764,7 @@ int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *
 	if (nents < 0) { rc = -6; goto fail; }
 	{
 		uint32_t slba; int sent;
-		if (find_slots(v, &bm, &dir, str_lba, str_ent, nents, &slba, &sent) != 0) { rc = -7; goto fail; }
+		if (find_slots(v, &bm, &dir, &up, nents, &slba, &sent) != 0) { rc = -7; goto fail; }
 		/* its clusters are marked as used on the card before an entry has them: a power cut in
 		 * between would give them to the next file too */
 		if (bm_flush(&bm) != 0) { rc = -8; goto fail; }
@@ -786,21 +789,21 @@ int exfat_wr_mkpath(fat_vol *v, const char *path)
 	while (*p == '/') p++;
 	while (*p) {
 		char child[256]; int ci = 0, n = 0, i;
-		fat_dir d; uint32_t str_lba; int str_ent;
+		fat_dir d; dit_t up;
 		for (i = 0; i < curlen; i++) child[ci++] = cur[i];
 		if (curlen > 1) child[ci++] = '/';
 		while (*p && *p != '/' && ci < 255) { child[ci++] = *p++; n++; }
 		child[ci] = 0;
 		while (*p == '/') p++;
 		if (n == 0) break;
-		if ((i = dir_resolve(v, child, &d, &str_lba, &str_ent)) != 0) {
+		if ((i = dir_resolve(v, child, &d, &up)) != 0) {
 			const char *comp = child + ci - n;
 			bm_t bm; uint32_t c, s, cb = cbytes(v); uint8_t zb[512], set[19 * 32]; int nents;
 			uint32_t slba; int sent;
 			int ulen = fat_u8_units(comp);
 			if (ulen < 1 || ulen > 255) return -4;
 			/* (made only if it is not there: with a read that failed, it may be) */
-			if (i != -1 || dir_resolve(v, cur, &d, &str_lba, &str_ent) != 0) return -2;
+			if (i != -1 || dir_resolve(v, cur, &d, &up) != 0) return -2;
 			bm.v = v; bm.valid = 0; bm.dirty = 0;
 			c = bm_find_run(&bm, 1u);
 			if (!c || bm_set(&bm, c, 1) != 0) { bm_flush(&bm); return -3; }
@@ -808,7 +811,7 @@ int exfat_wr_mkpath(fat_vol *v, const char *path)
 			for (s = 0; s < v->ex_spc; s++) if (wsec(v, clus_lba(v, c) + s, zb) != 0) { bm_flush(&bm); return -3; }
 			nents = build_set(v, set, comp, ulen, ATTR_DIR, c, cb, 1);
 			if (nents < 0) { bm_flush(&bm); return -4; }
-			if (find_slots(v, &bm, &d, str_lba, str_ent, nents, &slba, &sent) != 0) { bm_set(&bm, c, 0); bm_flush(&bm); return -5; }
+			if (find_slots(v, &bm, &d, &up, nents, &slba, &sent) != 0) { bm_set(&bm, c, 0); bm_flush(&bm); return -5; }
 			if (bm_flush(&bm) != 0 || write_entries(v, &d, slba, sent, set, nents) != 0) return -6;
 		}
 		for (i = 0; i <= ci; i++) cur[i] = child[i];

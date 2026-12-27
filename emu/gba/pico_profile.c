@@ -72,17 +72,13 @@ void pico_profile_load(fat_vol *v)
 	char *line, *nl;
 	unsigned int active = 0, top = 0, next = 0;
 	fat_file f;
-	uint32_t n = 0;
-	int i, ok = 0;
+	uint32_t n;
+	int i;
 	s_vol = v;
 	s_n = 1; s_id[0] = 0; s_name[0][0] = 0; s_cur = 0; s_next = 1; s_pre[0] = 0;
-	/* twice: a read failing once would start another player's console as Default */
-	for (i = 0; i < 2 && !ok && v; i++) {
-		if (fat_open(v, LIST_DIR "/" LIST_NAME, &f) != 0) continue;
-		n = f.size < sizeof t - 1 ? f.size : (uint32_t)sizeof t - 1;
-		ok = fat_read(&f, 0, t, n) == n;
-	}
-	if (!ok) return;
+	if (!v || fat_open(v, LIST_DIR "/" LIST_NAME, &f) != 0) return;
+	n = f.size < sizeof t - 1 ? f.size : (uint32_t)sizeof t - 1;
+	if (fat_read(&f, 0, t, n) != n) return;
 	t[n] = 0;
 	for (line = t; line && *line; line = nl) {
 		unsigned int id = 0;

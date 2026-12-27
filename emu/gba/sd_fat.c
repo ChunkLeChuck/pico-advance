@@ -105,36 +105,47 @@ static void sc_clear(void)
  * empty from then on) */
 static volatile int s_pc_owns;
 
+/* One transfer, under the storage lock: a read into `in`, or a write of `out` (in 0). Returns count
+ * when it worked. The driver makes its four tries at once; a card busy with itself or a contact that
+ * moved needs a moment, so there is a second round after one: most readers take a read that fails
+ * for "no such file", and their next write would replace the file. Once a transfer has failed in
+ * both, the next ones get one round each until one works: a card pulled out does not hold the
+ * console up. The 10 s watchdog is kicked at each: a game is one long read, a save many writes. */
+#define SD_ROUNDS 2
+static unsigned sd_move(uint32_t lba, uint32_t count, void *in, const void *out)
+{
+	extern void mtk_wdt_restart(void), mdelay(unsigned long msec);
+	static int s_failed;
+	unsigned r = 0;
+	int i;
+	if (s_pc_owns) return 0;
+	for (i = 0; i < (s_failed ? 1 : SD_ROUNDS) && r != count; i++) {
+		if (i) mdelay(50);
+		mtk_wdt_restart();
+		r = (unsigned)(in ? mmc_wrap_bread(SD_DEV_NUM, lba, count, in, SD_PART_USER)
+				  : mmc_wrap_bwrite(SD_DEV_NUM, lba, count, out, SD_PART_USER));
+	}
+	s_failed = r != count;
+	return r;
+}
+
 static unsigned sd_read(void *ctx, uint32_t lba, uint32_t count, void *buf)
 {
+	unsigned r;
+	int i;
 	(void)ctx;
-	if (count == 1) {	/* a sector read lately: from the cache, no card command */
-		int i;
-		ayaneo_storage_lock();
-		i = sc_find(lba);
-		if (i >= 0) {
-			memcpy(buf, s_sc_buf[i], 512);
-			s_sc[i].used = ++s_sc_clock;
-			g_dbg_sc_hit++;
-			ayaneo_storage_unlock();
-			return 1;
-		}
-		ayaneo_storage_unlock();
-	}
-	/* Kick the 10s LK watchdog on every SD sector read so a long transfer (e.g.
-	 * loading a 16MB ROM, which is one big fat_read that blocks well past 10s)
-	 * does not let the watchdog reset the device mid-load. Covers ROM/BIOS/state
-	 * loads and the mount reads uniformly. */
-	{ extern void mtk_wdt_restart(void); mtk_wdt_restart(); }
-	{
-		unsigned r = 0;
-		ayaneo_storage_lock();
-		if (!s_pc_owns) r = (unsigned)mmc_wrap_bread(SD_DEV_NUM, (unsigned long)lba,
-							     (unsigned long)count, buf, SD_PART_USER);
+	ayaneo_storage_lock();
+	if (count == 1 && (i = sc_find(lba)) >= 0) {	/* a sector read lately: from the cache, no card command */
+		memcpy(buf, s_sc_buf[i], 512);
+		s_sc[i].used = ++s_sc_clock;
+		g_dbg_sc_hit++;
+		r = 1;
+	} else {
+		r = sd_move(lba, count, buf, 0);
 		if (count == 1 && r == 1) { sc_keep(lba, buf); g_dbg_sc_miss++; }
-		ayaneo_storage_unlock();
-		return r;
 	}
+	ayaneo_storage_unlock();
+	return r;
 }
 
 /* One mutex serialises every block transfer (SD and the eMMC settings block): the settings
@@ -163,13 +174,8 @@ static unsigned sd_write(void *ctx, uint32_t lba, uint32_t count, const void *bu
 {
 	unsigned r;
 	(void)ctx;
-	/* Kick the 10s LK watchdog on every SD sector write so a long save (state or
-	 * .sav, which fat_wr writes sector-by-sector) does not reset the device mid
-	 * save when the power key is pressed in game. */
-	{ extern void mtk_wdt_restart(void); mtk_wdt_restart(); }
 	ayaneo_storage_lock();
-	r = s_pc_owns ? 0 : (unsigned)mmc_wrap_bwrite(SD_DEV_NUM, (unsigned long)lba,
-						      (unsigned long)count, buf, SD_PART_USER);
+	r = sd_move(lba, count, 0, buf);
 	{	/* the cached copies of these sectors take what was written (dropped if it failed) */
 		uint32_t k;
 		for (k = 0; k < count; k++) {

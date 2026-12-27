@@ -270,18 +270,6 @@ static int next_raw(fat_dir *d, uint8_t out[32])
 	}
 }
 
-/* the 13 UTF-16 units of one LFN record, as they are (the padding after the name's end, 0xFFFF,
- * read as 0) */
-static void lfn_chunk(const uint8_t *rec, uint16_t *dst)
-{
-	static const int off[13] = { 1,3,5,7,9, 14,16,18,20,22,24, 28,30 };
-	int i;
-	for (i = 0; i < 13; i++) {
-		uint16_t u = rd16(rec + off[i]);
-		dst[i] = u == 0xFFFF ? 0 : u;
-	}
-}
-
 int fat_opendir(fat_vol *v, const char *path, fat_dir *d)
 {
 	fat_dir cur;
@@ -321,30 +309,18 @@ int fat_opendir_entry(fat_vol *v, const fat_dirent *e, fat_dir *d)
 int fat_readdir(fat_dir *d, fat_dirent *e)
 {
 	uint8_t rec[32];
-	uint16_t lfn[261];                             /* the long name's UTF-16 units, 0 after its end */
-	int have_lfn = 0, i;
-	uint8_t sum = 0;
+	fat_lfn l;
 	if (d->v && d->v->is_exfat) return exfat_readdir(d, e);
-	lfn[0] = 0;
+	l.n = l.left = 0;
 	while (next_raw(d, rec)) {
 		uint8_t attr = rec[11];
-		if (rec[0] == 0xE5) { have_lfn = 0; lfn[0] = 0; continue; }   /* deleted */
-		if (attr == 0x0F) {                            /* LFN record */
-			int seq = (rec[0] & 0x1F);
-			/* (0x40: a name starts here. Parts before it are of no file: a write was cut off there) */
-			if (rec[0] & 0x40) { have_lfn = 0; lfn[0] = 0; }
-			sum = rec[13];
-			if (seq >= 1 && seq <= 20) {
-				lfn_chunk(rec, lfn + (seq - 1) * 13);
-				if ((seq - 1) * 13 + 13 > have_lfn) have_lfn = (seq - 1) * 13 + 13;
-				lfn[have_lfn] = 0;
-			}
-			continue;
-		}
-		if (attr & 0x08) { have_lfn = 0; lfn[0] = 0; continue; }      /* volume label */
+		int n, i;
+		if (rec[0] != 0xE5 && attr == 0x0F) { fat_lfn_part(&l, rec); continue; }
+		n = fat_lfn_end(&l, rec);
+		if (rec[0] == 0xE5 || (attr & 0x08)) continue;   /* deleted, or the volume's label */
 		/* short entry: build the name */
-		if (have_lfn && lfn[0] && sum == fat_lfn_sum(rec)) {
-			fat_u16_name(lfn, have_lfn, e->name, 256);
+		if (n) {
+			fat_u16_name(l.u, n, e->name, 256);
 		} else {
 			char nm[13]; int k = 0;
 			for (i = 0; i < 8 && rec[i] != ' '; i++) nm[k++] = rec[i];
@@ -359,9 +335,7 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 		e->size = rd32(rec + 28);
 		e->first_clus = ((uint32_t)rd16(rec + 20) << 16) | rd16(rec + 26);
 		/* skip "." and ".." */
-		if (e->name[0] == '.' && (e->name[1] == 0 || (e->name[1] == '.' && e->name[2] == 0))) {
-			have_lfn = 0; lfn[0] = 0; continue;
-		}
+		if (e->name[0] == '.' && (e->name[1] == 0 || (e->name[1] == '.' && e->name[2] == 0))) continue;
 		return 1;
 	}
 	return 0;

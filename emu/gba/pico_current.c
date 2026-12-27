@@ -1636,14 +1636,11 @@ static void fav_load(void)
 {
 	fat_vol *v = gba_sd_menu_vol();
 	fat_file f;
-	int i;
 	if (s_fav_n >= 0 && card_writer_pending()) return;   /* it may be on its way to the card: this one is newer */
 	s_fav_n = -1;
 	if (!s_fav) s_fav = (char *)pico_lib_alloc(FAV_MAX);
 	if (!v || !s_fav) return;
-	/* twice: a read failing once would pass for no file, and the next star would write a new one */
-	for (i = 0; i < 2 && fat_open(v, "/gammaos/favorites.txt", &f) != 0; i++) ;
-	if (i == 2) s_fav_n = 0;
+	if (fat_open(v, "/gammaos/favorites.txt", &f) != 0) s_fav_n = 0;
 	else if (f.size <= FAV_MAX && fat_read(&f, 0, s_fav, f.size) == f.size) s_fav_n = (int)f.size;
 }
 /* where a game's line starts, and the next one; -1 it has none */

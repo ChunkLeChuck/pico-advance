@@ -249,48 +249,35 @@ static int mangle_short(fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_
 static int drop_entries(fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_t root_left,
 			const char *name, uint32_t clus, int only)
 {
-	dir_iter it; uint32_t lba, o; uint8_t *rec, sum = 0;
-	uint32_t g_lba[21], g_off[21]; int gn = 0, r;
-	uint16_t lfnacc[300]; int lfnlen = 0;
-	static const int lo[13] = { 1,3,5,7,9, 14,16,18,20,22,24, 28,30 };
+	dir_iter it; uint32_t lba, o; uint8_t *rec;
+	uint32_t g_lba[21], g_off[21];               /* where the entries of this file are, the parts first */
+	fat_lfn l; int r;
+	l.n = l.left = 0;
 	di_init(&it, v, cluster, root_sec, root_left);
-	while ((r = di_next(&it, &lba, &o, &rec)) > 0) {
-		if (rec[0] == 0x00) break;
-		if (rec[0] == 0xE5) { gn = 0; lfnlen = 0; continue; }
-		if (rec[11] == 0x0F) {                       /* LFN part (as in fat_readdir) */
-			int seq = rec[0] & 0x1F, cb = (seq - 1) * 13, k;
-			if (rec[0] & 0x40) { gn = 0; lfnlen = 0; }
-			sum = rec[13];
-			if (seq < 1 || seq > 20) continue;
-			if (gn < 20) { g_lba[gn] = lba; g_off[gn] = o; gn++; }
-			for (k = 0; k < 13; k++) {
-				unsigned u = rec[lo[k]] | (rec[lo[k] + 1] << 8);
-				if (cb + k < 299) lfnacc[cb + k] = u == 0xFFFF ? 0 : (uint16_t)u;
-			}
-			if (cb + 13 > lfnlen) lfnlen = cb + 13;
+	while ((r = di_next(&it, &lba, &o, &rec)) > 0 && rec[0] != 0x00) {
+		int k, n, match; uint32_t of;
+		if (rec[0] != 0xE5 && rec[11] == 0x0F) {
+			fat_lfn_part(&l, rec);
+			if (l.n) { k = l.n / 13 - l.left - 1; g_lba[k] = lba; g_off[k] = o; }
 			continue;
 		}
-		if (rec[11] & 0x08) { gn = 0; lfnlen = 0; continue; }   /* volume label */
-		{
-			char eff[13]; int k, match;
-			uint32_t of = ((uint32_t)rd16(rec + 20) << 16) | rd16(rec + 26);
-			if (gn > 0 && sum != fat_lfn_sum(rec)) gn = 0;
-			if (gn > 0) match = fat_u16_is(name, lfnacc, lfnlen);
-			else { n11_to_name(rec, eff); match = fat_name_eq(name, eff); }
-			if (match && (only ? of == clus : of != clus && !(rec[11] & 0x10))) {
-				/* a sector at a time, the one with the short entry first: a power cut after it
-				 * leaves parts of a name without a file, which every reader skips */
-				uint8_t b[512];
-				g_lba[gn] = lba; g_off[gn] = o;
-				for (k = gn; k >= 0; ) {
-					lba = g_lba[k];
-					if (rsec(v, lba, b) != 0) return -1;
-					for (; k >= 0 && g_lba[k] == lba; k--) b[g_off[k]] = 0xE5;
-					if (wsec(v, lba, b) != 0) return -1;
-				}
-				if (of >= 2) free_chain(v, of);
+		n = fat_lfn_end(&l, rec);
+		if (rec[0] == 0xE5 || (rec[11] & 0x08)) continue;       /* deleted, or the volume's label */
+		if (n) match = fat_u16_is(name, l.u, n);
+		else { char eff[13]; n11_to_name(rec, eff); match = fat_name_eq(name, eff); }
+		of = ((uint32_t)rd16(rec + 20) << 16) | rd16(rec + 26);
+		if (match && (only ? of == clus : of != clus && !(rec[11] & 0x10))) {
+			/* a sector at a time, the one with the short entry first: a power cut after it
+			 * leaves parts of a name without a file, which every reader skips */
+			uint8_t b[512];
+			k = n / 13; g_lba[k] = lba; g_off[k] = o;
+			while (k >= 0) {
+				lba = g_lba[k];
+				if (rsec(v, lba, b) != 0) return -1;
+				for (; k >= 0 && g_lba[k] == lba; k--) b[g_off[k]] = 0xE5;
+				if (wsec(v, lba, b) != 0) return -1;
 			}
-			gn = 0; lfnlen = 0;
+			if (of >= 2) free_chain(v, of);
 		}
 	}
 	return r < 0 ? -1 : 0;
@@ -405,26 +392,32 @@ static int fat_wr_put_locked(fat_vol *v, const char *dirpath, const char *name,
 	return r;
 }
 /* The places (lba, offset) of `need` free slots in a row, the directory one cluster longer if it has
- * none (the FAT16 fixed root cannot grow). -1: no place, or the card failed. */
+ * none (the FAT16 fixed root cannot grow). Parts of a long name in front of a free slot are of no
+ * file (a write was cut off there) and count as free: a short entry behind them could pass for
+ * theirs, their sum has only 8 bits. -1: no place, the card failed (or does not keep what it is
+ * given: no more than 4 tries), or the directory's first cluster is none of the card's. */
 static int find_slots(fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_t root_left,
 		      int need, uint32_t *sl, uint32_t *so)
 {
-	for (;;) {
+	int tries;
+	for (tries = 0; tries < 4; tries++) {
 		dir_iter it; uint32_t lba, o, last = cluster, nx, nc, k, hops = 0; uint8_t *rec, zb[512];
 		int run = 0, r;
 		di_init(&it, v, cluster, root_sec, root_left);
 		while ((r = di_next(&it, &lba, &o, &rec)) > 0) {
-			if (rec[0] != 0x00 && rec[0] != 0xE5) { run = 0; continue; }
-			sl[run] = lba; so[run] = o;
-			if (++run >= need) return 0;
+			int free = rec[0] == 0x00 || rec[0] == 0xE5;
+			if (!free && rec[11] != 0x0F) { run = 0; continue; }
+			if (run < need) { sl[run] = lba; so[run] = o; }
+			if (++run >= need && free) return 0;
 		}
-		if (r < 0 || cluster == 0) return -1;
+		if (r < 0 || cluster < 2 || cluster >= v->total_clusters + 2u) return -1;
 		while ((nx = get_fat(v, last)) >= 2 && nx < v->total_clusters + 2u && hops++ < v->total_clusters) last = nx;
 		if (nx == FAT_ERR || (nc = alloc_clus(v)) == 0) return -1;
 		for (k = 0; k < 512u; k++) zb[k] = 0;      /* empty before the directory has it */
 		for (k = 0; k < v->sec_per_clus; k++) if (wsec(v, clus_lba(v, nc) + k, zb) != 0) return -1;
 		if (set_fat(v, last, nc) != 0) return -1;
 	}
+	return -1;
 }
 
 static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
@@ -512,7 +505,6 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 	{
 		uint8_t ent[21 * 32], *r = ent, cks = fat_lfn_sum(short11);
 		uint32_t sl[21], so[21]; int k;
-		static const int lo[13] = { 1,3,5,7,9, 14,16,18,20,22,24, 28,30 };
 		for (k = 0; k < need_slots * 32; k++) ent[k] = 0;
 		for (s = nlfn; s >= 1; s--, r += 32) {
 			r[0] = (uint8_t)(s | (s == nlfn ? 0x40 : 0));
@@ -521,7 +513,7 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 				unsigned u; int ci = (s - 1) * 13 + k;
 				if (ci < (int)nlen) u = fat_u8_unit_at(name, ci);
 				else if (ci == (int)nlen) u = 0x0000; else u = 0xFFFF;
-				r[lo[k]] = (uint8_t)(u & 0xff); r[lo[k] + 1] = (uint8_t)(u >> 8);
+				wr16(r + fat_lfn_at(k), (uint16_t)u);
 			}
 		}
 		for (k = 0; k < 11; k++) r[k] = short11[k];
@@ -595,8 +587,8 @@ static int mkdir_in(fat_vol *v, uint32_t pcluster, uint32_t proot_sec,
 	}
 	if (wsec(v, clus_lba(v, c), db) != 0) return -3;
 	/* the parent's entry for this dir, once the FAT with its cluster is on the card */
-	if (find_slots(v, pcluster, proot_sec, proot_left, 1, &lba, &o) != 0 || fatw_flush(v) != 0 ||
-	    rsec(v, lba, db) != 0) return -4;
+	if (find_slots(v, pcluster, proot_sec, proot_left, 1, &lba, &o) != 0) { set_fat(v, c, 0); return -4; }
+	if (fatw_flush(v) != 0 || rsec(v, lba, db) != 0) return -4;
 	r = db + o;
 	for (k = 0; k < 32; k++) r[k] = k < 11 ? s11[k] : 0;
 	r[11] = 0x10;                                  /* directory attribute (dirs carry size 0) */
