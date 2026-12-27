@@ -3,7 +3,7 @@
 The home screen of Pico Advance is a shelf of GBA carts on a wooden table, after slot
 (github.com/slot-cfw/slot). L1 and R1, or the D-pad's left and right, roll the carts; the top button drops the focused cart
 into the slot at the bottom of the screen with slot's click, and the game starts. Leaving a game brings the
-cart back up out of the slot.
+cart back up out of the slot. K puts a star on the focused cart, a favorite, or takes it off.
 
 The code is new. From slot it takes only the art and the two cart sounds (GPL-3.0, shipped as
 separate files in the card's menu pack, see `tools/pico_advance/slot/`), and the numbers that
@@ -22,8 +22,20 @@ multiplied by k = H / 480 (4/3). The art is scaled once, when the pack is built.
 | Cart pitch | one cart width (360) | 480 |
 | Slot bar | 58 tall, top at y 422 | 77 tall, top at y 563 |
 | Seated cart | 240 x 141, top at y 424 | 320 x 188, top at y 565 |
+| A favorite's star (not slot's) | 33 across, its middle at 331, 190 on the cart | 44 across, at 442, 253 |
 
 The shelf wraps round: after the last game comes the first.
+
+## Favorites
+
+The star is a sticker like the ones on slot's table, drawn by `star` in `build_pack.py` into the
+card's menu pack, on the shell beside the label's lower right corner. It is part of the cart: it
+rolls, goes into the slot and leaves with it.
+
+`/gammaos/favorites.txt` names the favorites, `<type> <name>` a line as in `recent.txt`, each
+profile its own. It is read as the menu starts and written off the menu's thread at every press.
+Lines of games that are not on the card stay, also a deleted game's: the star is back when the game
+is. A file over 64 KB, or one that does not read whole, is left as it is, and K does nothing.
 
 ## Motion
 
@@ -52,8 +64,10 @@ The shelf wraps round: after the last game comes the first.
 | Shelf | the blue top button | launch check fails: the note says why, stay. Passes: Inserting |
 | Shelf | A held 3 s (a fallback, not shown) | as the top button |
 | Shelf | the menu key (the in-game menu's) | Settings; the menu key again, or B on its main page: back to the shelf |
+| Shelf | K | the focused cart's star goes on or off, at once; held, nothing more |
+| Shelf, rolling | K | the star of the cart that comes to the middle |
 | Shelf | D-pad up / down, stick, A, B, X, Y, Start, Select | nothing |
-| Shelf | top button or menu key held as the menu starts | counts once let go |
+| Shelf | top button, menu key or K held as the menu starts | counts once let go |
 | Inserting | any key | ignored |
 | Inserting | t reaches 0.268 s | insert sound starts (once), heard from 0.353 s |
 | Inserting | t reaches 0.73 s | game remembered as last played; opening armed; the menu returns it |

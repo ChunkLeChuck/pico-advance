@@ -1,7 +1,7 @@
 /*
  * pico_profile.h - the players' profiles: each has its own saves, auto resume, settings, button
- * maps, RetroAchievements account, play time and recently played list. Shared: the games, their
- * labels, the BIOS, Wi-Fi, Bluetooth and the clock.
+ * maps, RetroAchievements account, play time, recently played list and favorites. Shared: the
+ * games, their labels, the BIOS, Wi-Fi, Bluetooth and the clock.
  *
  * The first profile (Default) keeps the card's own places, so a card from before profiles is
  * Default's as it is. Another profile's files are under /profiles/<id>/ in the same places

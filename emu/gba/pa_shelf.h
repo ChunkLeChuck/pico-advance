@@ -22,6 +22,9 @@
 #define PA_LABEL_Y0   .236f
 #define PA_LABEL_X1   .867f
 #define PA_LABEL_Y1   .877f
+/* the middle of a favorite's star, on the shell at the label's lower right corner */
+#define PA_STAR_X     .920f
+#define PA_STAR_Y     .894f
 
 #define PA_SEATED_AT  .45f      /* s: the cart is in */
 #define PA_INSERT_S   .73f      /* s: then it rests, and the game opens */

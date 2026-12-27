@@ -44,6 +44,7 @@
 #include "pico_clock.h"         /* the date and time */
 #include "pico_profile.h"       /* the players' profiles */
 #include "pico_stats.h"         /* play time and last played */
+#include "card_writer.h"        /* the favorites, written off the menu's thread */
 #include "pico_libmem.h"        /* the library's tables: thousands of games */
 #include "rom_archive.h"        /* why a game did not start */
 #include "pico_version.h"       /* the About row */
@@ -1502,12 +1503,13 @@ static struct {
 	float rep;                    /* s to its next repeat */
 	float a_held;                 /* s A has been held (PA_A_HOLD_S: the hidden insert) */
 } P;
-static cimg s_pa_back, s_pa_front, s_pa_shell;
+static cimg s_pa_back, s_pa_front, s_pa_shell, s_pa_star;
 #define PA_SHELLS 16                  /* the cart shells a label can name (cart_shells.py), 0 s_pa_shell */
 static cimg s_pa_sh[PA_SHELLS];       /* the others, each the size of s_pa_shell (else w = 0: not used) */
 static int s_pa_wood;                 /* the table, the slot's back on it, is in PA_WOOD_PA */
 static int s_pa_top;                  /* the top button's reads down in a row (pa_top_edge) */
 static int s_pa_menu;                 /* the menu key's (pa_menu_edge) */
+static int s_pa_k;                    /* K's (pa_star_edge) */
 static int s_pa_net;                  /* a Wi-Fi or RetroAchievements page (pico_net_ui) is open over Settings */
 static float s_grow;                  /* 0 the main list alone .. 1 the page s_grow_page out beside it */
 static int s_grow_page;
@@ -1557,7 +1559,7 @@ static void pa_art(void)
 {
 	cimg wood = img("sl_wood");
 	int sh;
-	s_pa_back = img("sl_back"); s_pa_front = img("sl_front"); s_pa_shell = img("sl_shell");
+	s_pa_back = img("sl_back"); s_pa_front = img("sl_front"); s_pa_shell = img("sl_shell"); s_pa_star = img("sl_star");
 	for (sh = 1; sh < PA_SHELLS; sh++) {
 		char n[16];
 		snprintf(n, sizeof n, "sl_sh%d", sh);
@@ -1567,6 +1569,7 @@ static void pa_art(void)
 	s_pa_wood = 0;
 	s_pa_top = 99;   /* the top button counts once let go (it may still be down from an eject) */
 	s_pa_menu = 99;  /* the menu key too (held, it closes a game) */
+	s_pa_k = 99;     /* and K (in a game it changes the screen's look) */
 	if (wood.rgb24 && wood.w == g_W && wood.h == g_H) {
 		uint32_t *d = (uint32_t *)PA_WOOD_PA;
 		const uint8_t *s = wood.rgb24;
@@ -1624,16 +1627,62 @@ static void pa_pump(void)
 	}
 }
 
+/* The favorites: /gammaos/favorites.txt, "<type> <name>" a line, a star on the cart of each. The
+ * file is kept as it is, so a game that is not on the card (now) keeps its line. */
+#define FAV_MAX 65536
+static char *s_fav;
+static int s_fav_n = -1;              /* its length; -1 too long or not read: it is left alone */
+static void fav_load(void)
+{
+	fat_vol *v = gba_sd_menu_vol();
+	fat_file f;
+	if (s_fav_n >= 0 && card_writer_pending()) return;   /* it may be on its way to the card: this one is newer */
+	s_fav_n = -1;
+	if (!s_fav) s_fav = (char *)pico_lib_alloc(FAV_MAX);
+	if (!v || !s_fav) return;
+	if (fat_open(v, "/gammaos/favorites.txt", &f) != 0) s_fav_n = 0;
+	else if (f.size <= FAV_MAX && fat_read(&f, 0, s_fav, f.size) == f.size) s_fav_n = (int)f.size;
+}
+/* where a game's line starts, and the next one; -1 it has none */
+static int fav_find(int rom, int *next)
+{
+	char t[136];
+	int n = snprintf(t, sizeof t, "%d %s", s_roms[rom].type, s_roms[rom].name), at, e;
+	for (at = 0; at < s_fav_n; at = *next) {
+		for (e = at; e < s_fav_n && s_fav[e] != '\n'; e++) ;
+		*next = e < s_fav_n ? e + 1 : e;
+		if (e > at && s_fav[e - 1] == '\r') e--;   /* (edited on a PC) */
+		if (e - at == n && !memcmp(s_fav + at, t, (size_t)n)) return at;
+	}
+	return -1;
+}
+/* a game's star put on, or taken off */
+static void fav_toggle(int rom)
+{
+	int next, at = fav_find(rom, &next), i;
+	if (s_fav_n < 0) return;
+	if (at >= 0) {
+		memmove(s_fav + at, s_fav + next, (size_t)(s_fav_n - next));
+		s_fav_n -= next - at;
+	} else {
+		if (s_fav_n + 140 > FAV_MAX) return;
+		if (s_fav_n && s_fav[s_fav_n - 1] != '\n') s_fav[s_fav_n++] = '\n';
+		s_fav_n += snprintf(s_fav + s_fav_n, 136, "%d %s\n", s_roms[rom].type, s_roms[rom].name);
+	}
+	card_writer_put(gba_sd_menu_vol(), "/gammaos", "favorites.txt", s_fav, (uint32_t)s_fav_n, 0, 0, 0, 0);
+	for (i = 0; i < s_spr_n; i++) if (s_spr[i].rom == rom) s_spr[i].rom = -1;   /* its cart is built again */
+}
+
 /* a cart built at full size into dst: slot's shell in the colour its label names, the game's label
- * on it (its .ART box art), or its name on a plain label while it has none. Drawn with the menu's
- * own helpers into dst as the frame (they blend premultiplied, so dst starts clear and keeps the
- * shell's alpha). */
+ * on it (its .ART box art), or its name on a plain label while it has none, and a favorite's star.
+ * Drawn with the menu's own helpers into dst as the frame (they blend premultiplied, so dst starts
+ * clear and keeps the shell's alpha). */
 static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned int sw, unsigned int sh, int shell)
 {
 	uint32_t *fb = g_fb;
 	int W = g_W, H = g_H, track = g_track, cw = s_pa_shell.w, ch = s_pa_shell.h;
 	int lx = (int)(cw * PA_LABEL_X0 + .5f), ly = (int)(ch * PA_LABEL_Y0 + .5f);
-	int lw = (int)(cw * PA_LABEL_X1 + .5f) - lx, lh = (int)(ch * PA_LABEL_Y1 + .5f) - ly;
+	int lw = (int)(cw * PA_LABEL_X1 + .5f) - lx, lh = (int)(ch * PA_LABEL_Y1 + .5f) - ly, next;
 	g_fb = dst; g_W = cw; g_H = ch; g_track = 0;
 	memset(dst, 0, (size_t)cw * ch * 4);
 	draw_img(shell > 0 && shell < PA_SHELLS && s_pa_sh[shell].w ? &s_pa_sh[shell] : &s_pa_shell, 0, 0, 256);
@@ -1647,6 +1696,8 @@ static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned i
 		text(&A.rowf, lx + lw / 2, ly + lh / 2 + A.rowf.px / 3,
 		     fit_str(&A.rowf, s_names[rom], lw - U(16), buf, sizeof buf), 0x26262Au, 256, 1, 0, 0);
 	}
+	if (fav_find(rom, &next) >= 0)
+		draw_img(&s_pa_star, (int)(cw * PA_STAR_X + .5f) - s_pa_star.w / 2, (int)(ch * PA_STAR_Y + .5f) - s_pa_star.h / 2, 256);
 	g_fb = fb; g_W = W; g_H = H; g_track = track;
 }
 /* build i in a box (px) */
@@ -1790,6 +1841,8 @@ static int pa_line_edge(int line, int *run)
 static int pa_top_edge(void) { return pa_line_edge(PB_KPA_TOP, &s_pa_top); }
 /* the menu key, the in-game menu's: Settings on the shelf, and back */
 static int pa_menu_edge(void) { return pa_line_edge(PB_MENU, &s_pa_menu); }
+/* K: the star of the cart in front, on or off */
+static int pa_star_edge(void) { return pa_line_edge(PB_KPA_K, &s_pa_k); }
 
 static int fire(int i, int level, float dt);
 static void keys_hold(void);
@@ -1801,9 +1854,9 @@ static unsigned s_pa_wait;  /* held when Settings closed or the shelf started: n
 static void pa_keys_wait(void) { s_pa_wait = s_pa_raw = pa_raw() & PA_KEYS; }
 /* the keys on the shelf (nothing while a cart moves), and no other key does anything here: L1
  * and R1 or the D-pad's left and right roll it, L2 and R2 jump a letter, the top button puts the
- * cart in, the menu key opens Settings. 1 when the menu layer is to be drawn again (Settings
- * opened, a cart tried: its note). */
-static int pa_keys(const snes_input *in, int etop, int emenu, float dt)
+ * cart in, K puts its star on or takes it off, the menu key opens Settings. 1 when the menu layer
+ * is to be drawn again (Settings opened, a cart tried: its note). */
+static int pa_keys(const snes_input *in, int etop, int emenu, int estar, float dt)
 {
 	unsigned lines = pa_raw() & PA_KEYS, down;
 	int rt, lf, dir, ins = etop, l2, r2;
@@ -1835,6 +1888,7 @@ static int pa_keys(const snes_input *in, int etop, int emenu, float dt)
 		while (P.rep <= 0) { P.goal += dir; P.rep += pa_repeat_gap(P.rep_n); P.rep_n++; }
 	}
 	if (l2 || r2) pa_letter(r2 ? 1 : -1);
+	if (estar) fav_toggle(pa_rom(P.goal));
 	if (ins && launch_check(pa_rom(P.goal)) >= 0) {
 		P.phase = PA_INSERT; P.t = 0; P.sounded = 0; P.rom = pa_rom(P.goal);
 	}
@@ -2434,6 +2488,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 		if (theme_hash(i) == gba_menu_theme()) S.theme_pick = i;
 	CUR_MARK(9);
 	recent_load();
+	fav_load();
 	if (failed) {	/* it did not start: not among the games played, and the note says why */
 		note_show(failed);
 		if (S.nrec && S.rec[0] == start_sel) recent_drop_first();
@@ -2622,10 +2677,10 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				int link_busy = 0;
 #endif
 				(void)link_busy;
-				int etop = pa_top_edge(), emenu = pa_menu_edge();   /* every frame, whatever the tab */
+				int etop = pa_top_edge(), emenu = pa_menu_edge(), estar = pa_star_edge();   /* every frame, whatever the tab */
 				if (S.tab == TAB_GAMES) {
 					if (S.pick && emenu && P.phase == PA_SHELF) { S.pick = 0; s_pa_link = 0; lui_picked(-1); }   /* no game picked: the host is told */
-					if (pa_keys(&in, etop, emenu, dt)) dirty = 1;
+					if (pa_keys(&in, etop, emenu, estar, dt)) dirty = 1;
 				}
 				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && !s_pa_net && !s_pa_link && eb))) {
 					if (s_pa_net) { nui_close(); s_pa_net = 0; }

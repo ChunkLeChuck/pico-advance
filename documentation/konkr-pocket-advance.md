@@ -66,6 +66,7 @@ the root and add games (the release's `README.txt` on the card lists its folders
 /gammaos/names.pack      the glyphs of game names past the menu fonts' own
 /gammaos/recent.txt      the games played most recently (written by the LK)
 /gammaos/playtime.txt    each game's play time and when it was last played (written by the LK)
+/gammaos/favorites.txt   the games with a star on the shelf (written by the LK)
 /gammaos/settings.bin    the settings (written by the LK)
 /gammaos/cart_header.bin the last game's header, so the intro starts at once (written by the LK)
 /gammaos/blackbox.bin    fault and event records moved here from DRAM (oem blackbox)

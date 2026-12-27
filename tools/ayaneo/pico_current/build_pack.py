@@ -22,7 +22,7 @@ Offsets are from the start of the raw pack and 4-byte aligned.
 """
 import argparse, os, struct, sys, zlib
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import fontsrc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -279,6 +279,60 @@ def clear(im):
     return Image.fromarray(a, "RGBA")
 
 
+# a favorite's sticker, in the style of the ones on slot's table: k black, y gold, w its shine
+STAR = """
+.......k.......
+......kyk......
+......kyk......
+.....kyyyk.....
+kkkkkkyyykkkkkk
+kyyywwyyyyyyyyk
+.kyywyyyyyyyyk.
+..kyyyyyyyyyk..
+...kyyyyyyyk...
+...kyyyyyyyk...
+..kyyyyyyyyyk..
+..kyyyykyyyyk..
+.kyyykk.kkyyyk.
+.kykk.....kkyk.
+.kk.........kk.
+""".split()
+STAR_INK = {"k": (10, 9, 9), "y": (228, 172, 22), "w": (244, 232, 196)}
+
+
+def star(size):
+    """STAR as a sticker, size px across: a pale cut edge round it, a little turned, some grain, and
+    a soft shadow in 3 px around it."""
+    px, m, r = 32, 3, 40                 # drawn at 32 px a pixel, 3 pixels free, the edge 40 px wide
+    cut = Image.new("L", ((len(STAR[0]) + 2 * m) * px, (len(STAR) + 2 * m) * px), 0)
+    art = Image.new("RGB", cut.size, (176, 171, 158))
+    dc, da = ImageDraw.Draw(cut), ImageDraw.Draw(art)
+    for j, row in enumerate(STAR):
+        for i, c in enumerate(row):
+            if c != ".":
+                x0, y0 = (i + m) * px, (j + m) * px
+                x1, y1 = x0 + px - 1, y0 + px - 1
+                dc.rounded_rectangle((x0 - r, y0 - r, x1 + r, y1 + r), radius=r, fill=255)
+                da.rectangle((x0, y0, x1, y1), fill=STAR_INK[c])
+    im = art.convert("RGBA")
+    im.putalpha(cut)
+    im = im.rotate(-9, Image.BICUBIC, expand=True)
+    im = im.crop(im.getchannel("A").getbbox())
+    k = size / max(im.size)
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    a = np.asarray(im).astype(np.float64)
+    grain = np.random.RandomState(7).normal(0, 9, a.shape[:2])
+    grain[a[:, :, :3].max(axis=2) < 60] *= .25      # the black stays black
+    a[:, :, :3] = np.clip(a[:, :, :3] + grain[:, :, None], 0, 255)
+    im = Image.fromarray(a.astype(np.uint8), "RGBA")
+    out = Image.new("RGBA", (im.width + 6, im.height + 6), (0, 0, 0, 0))
+    shadow = Image.new("L", out.size, 0)
+    shadow.paste(im.getchannel("A"), (3, 4))
+    out.putalpha(shadow.filter(ImageFilter.GaussianBlur(1.3)).point(lambda v: v * 120 // 255))
+    out.alpha_composite(im, (3, 3))
+    return out
+
+
 def slot_art(pack, sdir, W, H):
     assert W * 480 == H * 720, "slot's art is drawn for a 3:2 screen"
     k = H / 480.0
@@ -293,6 +347,7 @@ def slot_art(pack, sdir, W, H):
                 clear(tint(op("gba_interior.png"), rgb)), op("board.png")), clear(shell))
         shell = shell.resize((round(360 * k), round(212 * k)), Image.LANCZOS)
         pack.image("sl_sh%d" % i if i else "sl_shell", dither565(shell))
+    pack.image("sl_star", dither565(star(round(33 * k))))
     for name in ("insert", "eject"):
         with open(os.path.join(sdir, name + ".pcm"), "rb") as f:
             pack.add("sn_" + name, T_SOUND, 0, 0, f.read())

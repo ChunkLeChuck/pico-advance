@@ -25,7 +25,8 @@ static char s_pre[24];		/* "/profiles/<id>" of the profile in use; empty for Def
  * an older build kept the settings there, read when settings.bin is missing; a new profile must
  * not read them */
 static const char *const k_own[] = { "saves", "states", "gammaos/settings.bin", "gammaos/controls", "gammaos/ra",
-				     "gammaos/playtime.txt", "gammaos/recent.txt", "gba/settings.bin" };
+				     "gammaos/playtime.txt", "gammaos/recent.txt", "gammaos/favorites.txt",
+				     "gba/settings.bin" };
 
 const char *pico_profile_path(const char *path, char *buf, int cap)
 {
