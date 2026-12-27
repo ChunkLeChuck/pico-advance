@@ -1543,8 +1543,8 @@ static int pa_n(void) { return pa_sys() < 0 ? 0 : S.syscount[pa_sys()]; }
 static int pa_wrap(int p, int n) { p %= n; return p < 0 ? p + n : p; }
 static int pa_rom(int p) { int n = pa_n(); return n ? LIB(pa_sys())[pa_wrap(p, n)] : -1; }
 
-/* why the cart in front cannot be deleted (Settings, Shelf), 0 when it can: the shelf, and the USB
- * drive with it, need a game; an archive of several games is one file */
+/* why the cart in front cannot be deleted (Settings, Shelf), 0 when it can: the shelf needs a game;
+ * an archive of several games is one file */
 static const char *pa_del_refused(void)
 {
 	int rom = pa_rom(P.goal), i;
@@ -4526,7 +4526,7 @@ void pico_current_no_games(void)
 	extern int pmic_detect_powerkey(void);
 	static const char *const k_none[] = { "No games on the SD card. Plug", "the console into a computer", "to copy some." };
 	int a, b, key = 0;
-	ayaneo_menu_audio_silence();	/* the start's logo cut short: its sound would loop */
+	ayaneo_menu_audio_silence();	/* as the shelf's start: the logo cut short leaves no sound */
 	drive_label(0, 0, 0, 0);
 	for (;;) {
 		if (key) drive_label(0, 0, 0, 0);

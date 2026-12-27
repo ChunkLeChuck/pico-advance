@@ -14,8 +14,8 @@
  * lk.sha256 off the card). Below 20 % battery, not charging, it waits for a later start.
  * On a failure the boot goes on with the build running, after a message.
  *
- * When USB drive mode ends on the shelf, the note is read the same way: a newer build (the image
- * 2 MB, the battery as above) restarts the console, and that start installs it.
+ * When USB drive mode ends, the note is read the same way: a newer build (the image 2 MB, the
+ * battery as above) restarts the console, and that start installs it.
  *
  * The risk left: power lost while the second slot is written. The order does not make that safe
  * (whether the preloader falls back to the other slot is unknown, and misc is not changed here);

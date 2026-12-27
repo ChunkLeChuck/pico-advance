@@ -3297,26 +3297,32 @@ static int gba_np_progress(void)
  * from the same steps: the game as it stands is kept, the core is loaded afresh from the card (its
  * globals start as after a boot: a core that has been playing keeps some of its own, and two
  * consoles' would part), the cartridge and the machine go back in, then the start (gba_np_begin).
- * The state sits in the game loop's scratch, which the core's reload leaves alone. */
+ * The state and the battery save sit in the game loop's scratch, which the core's reload leaves
+ * alone. */
 static int s_core_lost;	/* gba_np_begin_here: the core did not come back; the close saves nothing of it */
 static void gba_np_begin_here(void)
 {
-	unsigned char *st = GBA_SCRATCH, *rp;
-	unsigned int sz = gba_core_state_size(), rsz;
-	if (!sz || sz > GBA_DRV_RESERVE) { gba_np_begin(&s_roms[s_sel_rom], s_cur_romsz); return; }
+	unsigned char *st = GBA_SCRATCH, *sav = GBA_SCRATCH + GBA_DRV_RESERVE / 2, *rp;
+	const char *nm = s_roms[s_sel_rom].name;
+	unsigned int sz = gba_core_state_size(), nsav = gba_core_backup_size(), rsz;
+	if (!sz || sz > GBA_DRV_RESERVE / 2) { gba_np_begin(&s_roms[s_sel_rom], s_cur_romsz); return; }
 	gba_core_state_save(st);
+	memcpy(sav, gba_core_backup_ptr(), nsav);
 	rp = gba_core_for_launch();		/* armed: the core comes from the card afresh */
 	rsz = rp ? gba_sd_load_rom(&s_sd_vol, &s_roms[s_sel_rom], rp, gba_core_rom_capacity()) : 0;
 	if (!rsz || gba_core_start(rsz, s_have_bios ? s_sd_bios : 0) != 0) {
-		/* the card's core or game could not be read again: nothing to play on, and the core
-		 * is gone or fresh (a card pulled, a read error): it is not run, nor saved over the
-		 * game's state and battery save, on the way back to the shelf */
+		/* the card's core or game could not be read again (a card pulled, a read error): nothing
+		 * to play on, and the core is gone or fresh: it is not run, reset or saved on the way
+		 * back to the shelf. What a close saves is written from the copies here. */
 		{ extern int pico_np_armed(unsigned int *delay); pico_np_armed(0); }	/* (the arming used up) */
+		gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", st, sz);
+		gba_sd_write_sav(&s_sd_vol, nm, sav, nsav);
 		s_core_lost = 1;
+		s_reset_req = 0;
 		s_close_req = 1;
 		return;
 	}
-	gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name, (unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
+	gba_sd_load_sav(&s_sd_vol, nm, (unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
 	g_gba_load_light = 1; gba_core_state_load(st); g_gba_load_light = 0;
 	s_cur_romsz = rsz;
 	gba_np_begin(&s_roms[s_sel_rom], rsz);	/* reads the arming the page set */
@@ -3742,8 +3748,8 @@ static int emu_thread(void *arg)
 				ayaneo_gbc_audio_pause(1);
 				gba_punch_ready = 1;
 			}
-			/* The card thread may still be listing the games: the intro covers it, but a resumed
-			 * game skips the intro. */
+			/* The card thread may still be listing the games: the intro covers it, when there is
+			 * one. */
 			g_dbg_boot_step = 8;
 			sd_bg_wait();
 			g_dbg_boot_step = 9;

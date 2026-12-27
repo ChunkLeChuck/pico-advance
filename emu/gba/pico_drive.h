@@ -1,11 +1,12 @@
 /*
- * pico_drive.h - Pico Advance's USB drive: the SD card as a USB stick on a computer, from the shelf.
+ * pico_drive.h - Pico Advance's USB drive: the SD card as a USB stick on a computer, from the shelf
+ * (or from the label a card without games shows in its place).
  *
  * The console plugged into a computer while on (a host gives it an address; a charger never does)
- * shows "USB drive" on the shelf and gives the computer the card: one USB mass storage drive (Bulk-
- * Only Transport, SCSI). The console makes no card access of its own until the drive ends: Eject on
- * the computer, the cable out, or B on the console. Then the card is mounted again and the games
- * listed again.
+ * shows "USB drive" and gives the computer the card: one USB mass storage drive (Bulk-Only
+ * Transport, SCSI). The console makes no card access of its own until the drive ends: Eject on the
+ * computer, the cable out, or B on the console. Then the card is mounted again and the games listed
+ * again.
  */
 #ifndef PICO_DRIVE_H
 #define PICO_DRIVE_H
