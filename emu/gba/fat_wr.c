@@ -463,7 +463,7 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 		uint32_t ahint = 2u;
 		for (i = 0; i < need_clus; i++) {
 			uint32_t c = alloc_clus_h(v, prev, &ahint);
-			if (!c) { if (first) free_chain(v, first); return ahint ? -4 : -5; }   /* the card is full, or failed */
+			if (!c) { if (first) free_chain(v, first); return ahint ? FAT_FULL : -5; }
 			if (!first) first = c;
 			prev = c;
 		}

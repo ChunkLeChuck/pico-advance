@@ -16,10 +16,11 @@
  * exists, with `len` bytes from `buf`; none (len 0): the file is removed. Allocates a
  * fresh cluster chain, writes the data, then the directory entry, and only then removes
  * the old entry and frees its chain: a power cut or a card pulled out in between leaves
- * the old file or the new one. Returns 0 on success, -4 when the card has no room for the
- * data (nothing else gives -4), another negative number on error (no writer / dir missing /
- * a card command failed / a file of the console's own that could not be read before and can
- * be now: fat_note in fat_ro.h). */
+ * the old file or the new one. Returns 0 on success, FAT_FULL when the card has no room for
+ * the data, another negative number on error (no writer / dir missing / a card command failed /
+ * a file of the console's own that could not be read before and can be now: fat_note in
+ * fat_ro.h). */
+#define FAT_FULL (-4)
 int fat_wr_put(fat_vol *v, const char *dirpath, const char *name,
 	       const void *buf, uint32_t len);
 

@@ -1,5 +1,6 @@
 /* exFAT backend - see fat_exfat.h. */
 #include "fat_exfat.h"
+#include "fat_wr.h"
 
 /* ---- small helpers (no libc in LK) ---- */
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -663,7 +664,7 @@ int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *
 			for (i = 0; i < need; i++) {
 				int a = 1;                   /* (still 1: the card is full; -1: it cannot be read) */
 				while (c < v->total_clusters + 2u && (a = bm_get(&bm, c)) > 0) c++;
-				if (a != 0) { if (first) free_clusters(v, &bm, first, 0, got * cb); bm_flush(&bm); return a > 0 ? -4 : -5; }
+				if (a != 0) { if (first) free_clusters(v, &bm, first, 0, got * cb); bm_flush(&bm); return a > 0 ? FAT_FULL : -5; }
 				if (bm_set(&bm, c, 1) != 0 || fat_set(v, c, 0xFFFFFFFFu) != 0) return -5;
 				if (prev && fat_set(v, prev, c) != 0) return -5;
 				if (!first) first = c;
