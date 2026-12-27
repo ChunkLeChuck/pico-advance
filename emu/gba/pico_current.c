@@ -4050,6 +4050,26 @@ static void pg_panel(const char *title, int n, const char *const *lab, const cha
 	s_pg_cy0 = s_pg_top; s_pg_cy1 = s_pg_bot;
 	pg_note(note, BX, BW, BY + BH + 5, s_pg_side, 0);
 }
+/* the empty battery's label (pico_battery_left): what comes in how many seconds, on its note */
+static void pg_battery(const char *what, int left)
+{
+	static const char *const lab[] = { "Plug in the charger" }, *const val[] = { 0 };
+	static const unsigned char steps[] = { 0 };
+	char note[40];
+	snprintf(note, sizeof note, "%s in %d s", what, left);
+	pg_panel("Battery empty", 1, lab, val, steps, -1, 0, note);
+}
+/* on the shelf and its pages: over the finished frame, which is drawn anew each time (gba_menu_present) */
+void pico_battery_label(void)
+{
+	unsigned int pitch, W, H, *fb;
+	int left = pico_battery_left();
+	if (left < 0 || !(fb = ayaneo_canvas_back(&pitch, &W, &H))) return;
+	g_fb = fb; g_W = (int)pitch; g_H = (int)H; g_track = 0;
+	pg_place((int)W, (int)H);
+	fill(0, 0, (int)W, (int)H, 0, 128);
+	pg_battery("Powers off", left);
+}
 static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *box)
 {
 	static uint32_t s_sig;
@@ -4057,6 +4077,7 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	const char *val[10], *lab[10];
 	unsigned char steps[10];
 	int pause = s_igm_pause;	/* Auto sleep's pause: one line, no focus */
+	int empty = pause ? pico_battery_left() : -1;	/* the empty battery's label in its place: the seconds left */
 	int n = pause ? 1 : igm_lines(G.page, s_igm_ln), sel = pause ? -1 : G.sel[G.page], i, up = G.show >= .5f;
 	int blink = pause ? 0 : pg_blink(), dim;
 	int toast = !pause && G.toast[0] && G.toast_t < 2.2f;
@@ -4080,6 +4101,7 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	}
 	sig = (sig ^ (uint32_t)((sel & 0xFF) | blink << 8 | toast << 9 | up << 10 | pause << 11)) * 16777619u;
 	sig = (sig ^ (uint32_t)dim) * 16777619u;
+	sig = (sig ^ (uint32_t)(empty + 1)) * 16777619u;
 	sig = (sig ^ (uint32_t)(x + 256)) * 16777619u;
 	if (toast) for (i = 0; G.toast[i]; i++) sig = (sig ^ (uint8_t)G.toast[i]) * 16777619u;
 	if (sig == s_sig && !G.dirty) return 0;
@@ -4095,6 +4117,7 @@ static int pa_igm_paint(unsigned int *buf, unsigned int W, unsigned int H, int *
 	for (i = 0; i < (int)(W * H); i++) buf[i] = (uint32_t)dim << 24;	/* (the pause: the game darkened by half) */
 	box[0] = 0; box[1] = 0; box[2] = (int)W; box[3] = (int)H;
 	if (pause && !up) return 1;	/* the pause's label comes and goes at once; the dark fades */
+	if (empty >= 0) { pg_battery("Saves and powers off", empty); return 1; }
 	s_pg_side = !pause; s_pg_x = x;
 	pg_panel(pause ? "Paused" : "PICO ADVANCE", n, lab, val, steps, sel, blink, toast ? G.toast : 0);
 	s_pg_side = 0;
@@ -4273,7 +4296,8 @@ static int pa_link_progress(const struct lui_progress *p)
 	const char *hint = p->hint_en ? p->hint_en : p->hint ? p->hint : "Cancel";
 	memset(&in, 0, sizeof in);
 	gba_menu_read_input(&in);
-	if (in.b && !prev_b) cancel = 1;	/* B pressed now (not still held from before) */
+	/* B pressed now (not still held from before), or the battery empty: its label is what follows */
+	if ((in.b && !prev_b) || pico_battery_left() >= 0) cancel = 1;
 	prev_b = in.b;
 	fb = ayaneo_canvas_back(&pitch, &W, &H);
 	if (!fb) return cancel;
@@ -4503,6 +4527,7 @@ static void drive_screen(void)
 		int stop = 0;
 		if (b) { if (st != PDS_OPEN || sure) stop = 1; else sure = 1; }
 		else if (a) sure = 0;
+		if (pico_battery_left() >= 0) stop = 1;	/* (no cable in and the battery empty: its label waits on the shelf) */
 		st = pico_drive_tick(stop);
 		if (st == PDS_DONE) return;
 		if (st == PDS_WAIT) sure = 0;
@@ -4520,7 +4545,7 @@ static void drive_screen(void)
  * computer has had the card (after a drive: the cable out and in again), then the driver lists the
  * card again. Nothing of the shelf's is needed: it may not have run yet. The power key and Auto sleep
  * as on the shelf (gba_menu_present: the console has the card here); the label drawn again while the
- * power key's bar may be on it. */
+ * power key's bar or the empty battery's label may be on it. */
 void pico_current_no_games(void)
 {
 	extern int pmic_detect_powerkey(void);
@@ -4530,7 +4555,7 @@ void pico_current_no_games(void)
 	drive_label(0, 0, 0, 0);
 	for (;;) {
 		if (key) drive_label(0, 0, 0, 0);
-		key = pmic_detect_powerkey();
+		key = pmic_detect_powerkey() || pico_battery_left() >= 0;
 		drive_label("Pico Advance", 3, k_none, "");
 		gba_menu_present();
 		if (pico_drive_want() && pico_drive_begin() == 0) { drive_screen(); return; }

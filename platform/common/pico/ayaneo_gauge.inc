@@ -69,6 +69,14 @@ static unsigned int s_up_ms, s_up_tick;   /* running uptime: the 13 MHz counter 
 #define GAUGE_RELAX_MS (60u * 60u * 1000u)
 static unsigned int s_relax_from_ms;      /* uptime of the last charge current sample, 0 = none */
 static long long s_cc_num, s_pull_num;    /* the count's and the slow pull's remainders */
+/* Nearly empty, time to save and switch off (pico_battery_left): on battery the voltage under load
+ * below the first, about 2 % (a quarter of an hour) before the end; above the second (a heavy
+ * moment's dip is over) or on a charger no longer. By the voltage, which is what stops the
+ * console: the figure can be some percent off by then, above all with a cold or an old pack. */
+#define GAUGE_EMPTY_MV 3500
+#define GAUGE_EMPTY_END_MV 3600
+static volatile int s_empty;
+int ayaneo_gauge_empty(void) { return s_empty; }
 
 int ayaneo_gauge_sample(void)
 {
@@ -84,8 +92,14 @@ int ayaneo_gauge_sample(void)
 	if (s_samples) s_up_ms += (now - s_up_tick) / 13000u;   /* wrap safe: samples come at least every 10 s */
 	s_up_tick = now;
 
-	for (i = 0; i < 4; i++) sum += get_bat_sense_volt(1);
+	for (i = 0; i < 4; i++) {
+		int v = get_bat_sense_volt(1);
+		if (v < 2500) return ayaneo_gauge_pct();   /* a failed read: no console runs on so little */
+		sum += v;
+	}
 	vbat = (int)(sum / 4);
+	if (chr || vbat > GAUGE_EMPTY_END_MV) s_empty = 0;
+	else if (vbat < GAUGE_EMPTY_MV) s_empty = 1;
 	cur = fg_current_ma(&ok);
 	if (!ok) cur = s_cur_ma;   /* keep the previous reading */
 	/* open circuit voltage: the terminal voltage plus the drop over the internal resistance

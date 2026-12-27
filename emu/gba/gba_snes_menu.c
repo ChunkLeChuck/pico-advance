@@ -843,8 +843,11 @@ void gba_menu_present(void)
 {
 	extern void ayaneo_power_bar_draw(unsigned int *buf, unsigned int pitch, unsigned int W, unsigned int H);
 	extern int ayaneo_power_hold(int menu_open, int use_overlay);
+	extern void pico_battery_label(void);
+	extern int pico_battery_left(void);
 	unsigned int bp, bw, bh;
 	unsigned int *bb = ayaneo_canvas_back(&bp, &bw, &bh);
+	pico_battery_label();                    /* the empty battery's label, under the bar */
 	ayaneo_power_bar_draw(bb, bp, bw, bh);   /* power hold: the bar goes into this frame */
 	ayaneo_canvas_present();
 	{ extern void pico_ra_menu_tick(void); pico_ra_menu_tick(); }   /* RetroAchievements: its server calls, in any theme */
@@ -871,8 +874,8 @@ void gba_menu_present(void)
 	extern int pico_labels_progress(int *done, int *total) __attribute__((weak));
 	int lab_d, lab_t;
 	/* Auto sleep on the shelf: the screen off, then off on battery (busy: a link screen, labels
-	 * being made) */
-	if (ayaneo_power_hold(0, 0) ||
+	 * being made); the empty battery: off whatever is on the screen */
+	if (ayaneo_power_hold(0, 0) || pico_battery_left() == 0 ||
 	    pico_sleep_tick(lui_busy_screen() || (pico_labels_progress && pico_labels_progress(&lab_d, &lab_t))) == 2) {
 		/* Powering off from the menu: the next boot lands on the menu, whatever record a game
 		 * left, and a volume or brightness change still waiting for its deferred write is

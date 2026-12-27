@@ -388,7 +388,7 @@ static void update_buttons(void)
 		static int rc_hold, rc_fired;
 		if ((raw & combo) == combo) {
 			m = 0;
-			if (++rc_hold >= 30 && !rc_fired && !s_gba_np) { s_reset_req = 1; rc_fired = 1; }
+			if (++rc_hold >= 30 && !rc_fired && !s_gba_np && !held) { s_reset_req = 1; rc_fired = 1; }
 		} else {
 			rc_hold = 0; rc_fired = 0;
 		}
@@ -2121,7 +2121,21 @@ static int s_sleep_dark, s_sleep_held, s_sleep_chr = -1;
 static volatile int s_sleep_poke;
 static unsigned int s_sleep_chr_ms, s_sleep_tick_ms;
 void pico_sleep_poke(void) { s_sleep_poke = 1; }   /* a fastboot command: someone is at the console */
-int pico_sleep_swallow(void) { return s_sleep_dark || s_sleep_held; }
+/* The battery nearly empty (ayaneo_gauge_empty) and no charger in: 30 s to plug one in, under a
+ * "Battery empty" label (a game paused), then off, a game saved first as the power key saves it.
+ * The seconds left, 0: off now; -1: not empty. */
+#define BATT_OFF_MS (30u * 1000u)
+int pico_battery_left(void)
+{
+	extern int ayaneo_gauge_empty(void);
+	extern unsigned int pmic_upmu_get_rgs_chrdet(void);
+	static unsigned int t0;
+	unsigned int now = (unsigned int)current_time();
+	if (!ayaneo_gauge_empty() || g_dbg_led_chr || pmic_upmu_get_rgs_chrdet()) { t0 = 0; return -1; }
+	if (!t0) t0 = now ? now : 1u;
+	return now - t0 >= BATT_OFF_MS ? 0 : (int)((BATT_OFF_MS - (now - t0) + 999u) / 1000u);
+}
+int pico_sleep_swallow(void) { return s_sleep_dark || s_sleep_held || pico_battery_left() >= 0; }
 int pico_sleep_tick(int busy)
 {
 	extern int ayaneo_get_auto_sleep(void), ayaneo_get_strobe(void), pmic_detect_powerkey(void);
@@ -2139,6 +2153,7 @@ int pico_sleep_tick(int busy)
 		s_sleep_chr = c; s_sleep_chr_ms = now;
 	}
 	if (!in) s_sleep_held = 0;
+	else if (pico_battery_left() >= 0) s_sleep_held = 1;	/* (still held as the empty battery's label goes: no new press) */
 	if (in || !s_sleep_last || busy || !ayaneo_get_auto_sleep()) {
 		s_sleep_last = now ? now : 1u;
 		if ((in || busy) && s_sleep_dark) {	/* (busy: a link game starting from a dark wait) */
@@ -2157,11 +2172,12 @@ int pico_sleep_tick(int busy)
 	return s_sleep_dark;
 }
 static int s_gba_igm_on;   /* the menu open now is the Current theme's */
-/* the menu opens over the paused game (pause: Auto sleep's "Paused" label): 1; -1 hardcore said
- * not yet (its card says so); 0 the theme's menu is not there */
+/* the menu opens over the paused game (pause: Auto sleep's "Paused" label; 2: the empty battery's,
+ * which does not ask hardcore): 1; -1 hardcore said not yet (its card says so); 0 the theme's menu
+ * is not there */
 static int gba_igm_open(int pause)
 {
-	if (!ra_may_pause()) return -1;	/* hardcore: too soon after the last pause */
+	if (pause < 2 && !ra_may_pause()) return -1;	/* hardcore: too soon after the last pause */
 	s_gba_igm_on = pico_igm_on();
 	if (!s_gba_igm_on) return 0;
 	s_menu_open = 1; s_menu_status[0] = 0; s_menu_page = 0;
@@ -2209,6 +2225,13 @@ static void gba_auto_sleep(unsigned char *scratch)
 	if (r == 2) save_and_poweroff(scratch);		/* no return */
 	if (r != 1) s_try = 0;
 	else if (!s_menu_open && s_try++ % 1800u == 0) gba_igm_open(1);	/* (hardcore's wait between pauses: again in 30 s) */
+}
+/* The empty battery in a game (pico_battery_left): paused under its label, whatever was open; off, saved first */
+static void gba_battery_empty(unsigned char *scratch)
+{
+	int left = pico_battery_left();
+	if (left == 0) save_and_poweroff(scratch);		/* no return */
+	if (left > 0 && !(s_menu_open && s_gba_igm_on && pico_igm_paused())) gba_igm_open(2);
 }
 
 extern int ayaneo_pico_layout(int count, int H, int sel, int *top, int *rowH, int *panelH);
@@ -3388,7 +3411,7 @@ static void gba_np_page(unsigned char *scratch)
 		s_cpu_clean_boundary = 1;		/* the machine may have been made afresh: a clean entry */
 		s_cpu_restart_req = 1;
 	}
-	if (lui_game_leave_wanted() && s_gba_np) {
+	if ((lui_game_leave_wanted() || pico_battery_left() >= 0) && s_gba_np) {	/* (the battery empty: the other console is told now) */
 		gba_np_end();
 		pico_input_netplay(0);
 		gba_cheats_again();
@@ -3901,7 +3924,8 @@ static int emu_thread(void *arg)
 				extern void ayaneo_gba_rw_capture_begin(void);
 				extern unsigned ayaneo_gba_rw_capture_end(const short **buf);
 				static short s_gba_audrev[4096 * 2];   /* reversed+decimated audio scratch */
-				int rw = (!s_menu_open && !s_gba_np) ? ayaneo_joypad_rewind_level() : 0;
+				/* (not while the keys are kept from the game: a rewind switched on could not be switched off) */
+				int rw = (!s_menu_open && !s_gba_np && !pico_sleep_swallow()) ? ayaneo_joypad_rewind_level() : 0;
 				if (rw > 0 && ayaneo_rewind_ready() && ayaneo_rewind_count() > 0) {
 					int spd = 256 + (rw * (GBA_REWIND_MAX_SPD - 256)) / 255;   /* 256(1x)..MAX_SPD(6x) */
 					unsigned sz; const void *st; int k, steps, rendered = 0;
@@ -3974,9 +3998,9 @@ static int emu_thread(void *arg)
 				                preempt_effective_depth() > 0;
 				gba_core_skip_render(s_cskip_frame && cskip_now());
 				lp_mark(1);
-				{	/* Auto sleep's pause holds the game (the in-game menu lets it run on): no
-					 * frame, and the sound silent until B lets it go on */
-					int frozen = s_menu_open && s_gba_igm_on && pico_igm_paused();
+				{	/* Auto sleep's pause and the empty battery's hold the game (the in-game menu lets
+					 * it run on): no frame, and the sound silent until B lets it go on */
+					int frozen = pico_battery_left() >= 0 || (s_menu_open && s_gba_igm_on && pico_igm_paused());
 					if (frozen != frozen_prev) { ayaneo_gbc_audio_pause(frozen || ff_prev); frozen_prev = frozen; }
 					if (!frozen) run_one_frame();
 				}
@@ -4043,7 +4067,11 @@ static int emu_thread(void *arg)
 					unsigned int rend = s_ff_rend_us ? s_ff_rend_us : (s_committed_us ? s_committed_us : 2500u);
 					unsigned int skipc = s_ff_skip_us ? s_ff_skip_us : rend;
 					unsigned int blit = g_dbg_blit_us < 15500u ? g_dbg_blit_us : 0u;
+					static unsigned int s_ff_n;
 					int n = 1;
+					/* the batch leaves no time over: a millisecond of it now and then for the low priority
+					 * threads (the battery's gauge), as the menus give them (gba_menu_present) */
+					if (++s_ff_n % 30u == 0) thread_sleep(1);
 					while (n < ayaneo_ff_cap_frames() - 1 && ayaneo_ff_fits(s_ff_t0, blit, skipc, rend)) {
 						unsigned int t = gpt4_get_current_tick(), us;
 						gba_core_skip_render(1);
@@ -4131,6 +4159,7 @@ static int emu_thread(void *arg)
 			/* the power LED is handled by led_thread (all cores) */
 			check_power(scratch);
 			gba_auto_sleep(scratch);
+			gba_battery_empty(scratch);
 			if (!s_menu_open)
 				battery_poll(BATTERY_GAMEPLAY_FRAMES);	/* ~once/10 min, no pause */
 			frame++;
