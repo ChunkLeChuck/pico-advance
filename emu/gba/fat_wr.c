@@ -541,8 +541,9 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 	 * the new write means a power loss at any point leaves the old file intact
 	 * (before the new dirent lands) or both entries valid (after) - the save is
 	 * never lost to a mid-write crash. The just-written entry is identified by
-	 * its data chain head `first` and skipped so we do not delete ourselves. */
-	drop_entries(v, cluster, root_sec, root_left, name, first, 0);
+	 * its data chain head `first` and skipped so we do not delete ourselves. An
+	 * empty file has none: it goes too, as on exFAT (each one would stay). */
+	drop_entries(v, cluster, root_sec, root_left, name, first ? first : 0xFFFFFFFFu, 0);
 	fsinfo_stale(v);
 	return 0;
 }
