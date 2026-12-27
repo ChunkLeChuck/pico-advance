@@ -4,8 +4,8 @@
 #include "pico_profile.h"
 #include <string.h>
 extern const char *g_gba_state_dir;   /* gba_driver.c: the core's own state folder */
-/* the card writer (card_writer.c), where the LK has one: states and battery saves go to the card
- * off the game's thread, and a read waits for what is still being written */
+/* the card writer (card_writer.c), where the LK has one: the *_bg writes go to the card off the
+ * game's thread, and a read waits for what is still being written */
 extern int  card_writer_put(fat_vol *v, const char *dir, const char *name, const void *buf, uint32_t len,
 			    char *status, int status_cap, const char *ok, const char *fail) __attribute__((weak));
 extern void card_writer_flush(void) __attribute__((weak));

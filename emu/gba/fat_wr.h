@@ -2,21 +2,22 @@
  * Minimal FAT16/FAT32 write support for save/state persistence (GBA-from-SD).
  * Read-only mount via fat_ro.c; attach a writer with fat_set_writer() first.
  *
- * Scope: create-or-replace a whole file with a SHORT (8.3, uppercased) name in an
- * existing directory. That is all the save/state flow needs (fixed set of files,
- * rewritten in full each time). Long file names on write are intentionally not
- * supported - saves/states are named by us, so an 8.3-safe name is fine.
+ * Scope: create-or-replace a whole file in an existing directory, under any name (UTF-8;
+ * a long one gets its long name entries), delete one, and make folders. That is all the
+ * save/state flow needs (every file is rewritten in full each time). exFAT volumes are
+ * handed to fat_exfat.c.
  */
 #ifndef FAT_WR_H
 #define FAT_WR_H
 
 #include "fat_ro.h"
 
-/* Create <name> (8.3, case-insensitive) in directory <dirpath>, replacing it if it
- * already exists, with `len` bytes from `buf`. Allocates a fresh cluster chain,
- * writes the data, and writes/updates the directory entry; the old chain (on
- * replace) is freed. Returns 0 on success, negative on error (no writer / dir
- * missing / disk full / name not 8.3). */
+/* Create <name> (case-insensitive) in directory <dirpath>, replacing it if it already
+ * exists, with `len` bytes from `buf`; none (len 0): the file is removed. Allocates a
+ * fresh cluster chain, writes the data, then the directory entry, and only then removes
+ * the old entry and frees its chain: a power cut or a card pulled out in between leaves
+ * the old file or the new one. Returns 0 on success, negative on error (no writer / dir
+ * missing / disk full). */
 int fat_wr_put(fat_vol *v, const char *dirpath, const char *name,
 	       const void *buf, uint32_t len);
 
