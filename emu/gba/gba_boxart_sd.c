@@ -37,12 +37,11 @@ static int same_ci(const char *a, const char *b)
 }
 
 /* the file in dir that starts at cluster clus, or (name given) of that name, into e: 1 found, 0 not
- * there, -1 the card cannot be read */
+ * there, -1 the folder cannot be read, or is none */
 static int file_find(fat_vol *v, const char *dir, const char *name, uint32_t clus, fat_dirent *e)
 {
 	static fat_dir d;
-	int r = fat_opendir(v, dir, &d);
-	if (r != 0) return r == FAT_EIO ? -1 : 0;
+	if (fat_opendir(v, dir, &d) != 0) return -1;
 	while (fat_readdir(&d, e) == 1)
 		if (!e->is_dir && (name ? fat_name_eq(name, e->name) : e->first_clus == clus)) return 1;
 	return d.end == 2 ? -1 : 0;

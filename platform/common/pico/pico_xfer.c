@@ -13,7 +13,7 @@
  *   'E'                            ->     nothing more to send (the receiver stops waiting)
  *   'Z' (either side, any time): cancelled
  * 'N' reasons: 0 turned down, 1 no room, 2 the card has a file of that name (never overwritten:
- * a friend's save must not replace this console's own).
+ * a friend's save must not replace this console's own), 3 the card does not say whether it has one.
  * The sender keeps at most XFER_WINDOW bytes the receiver has not confirmed, so the receiving
  * queue never overflows. The receiver gathers the file in the rewind arena's largest island
  * (hundreds of MB the menu never uses; the next game start sets rewind up afresh), checks its
@@ -167,7 +167,7 @@ static int xf_sender(void *arg)
 	if (xf_send(m, 9 + plen) != 0) { xf_fail(3); goto out; }
 	n = xf_recv(m, sizeof m, 60000000u);	/* the other side's answer: a person may decide */
 	if (n >= 1 && m[0] == 'N') {		/* turned down: the link goes on (no 'Z') */
-		s_xs.error = n >= 2 && m[1] == 2 ? XFE_THERE : XFE_REFUSED;
+		s_xs.error = n >= 2 && m[1] == 2 ? XFE_THERE : n >= 2 && m[1] == 3 ? XFE_CARD : XFE_REFUSED;
 		s_xs.state = XF_FAILED;
 		goto out;
 	}
@@ -255,11 +255,12 @@ static int xf_receiver(void *arg)
 	}
 	{	/* a file of that name here already: kept as it is, never overwritten */
 		fat_file f;
-		if (gba_sd_mount(&v) == 0 && fat_open(&v, s_xs.path, &f) == 0) {
+		int r = gba_sd_mount(&v) == 0 ? fat_open(&v, s_xs.path, &f) : FAT_EIO;
+		if (r == 0 || r == FAT_EIO) {
 			m[0] = 'N';
-			m[1] = 2;
+			m[1] = r == 0 ? 2 : 3;
 			xf_send(m, 2);
-			s_xs.error = XFE_THERE;
+			s_xs.error = r == 0 ? XFE_THERE : XFE_CARD;
 			s_xs.state = XF_FAILED;
 			goto out;
 		}

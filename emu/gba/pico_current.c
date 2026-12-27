@@ -2493,7 +2493,7 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	fav_load();
 	if (failed) {	/* it did not start: not among the games played, and the note says why */
 		note_show(failed);
-		if (S.nrec && S.rec[0] == start_sel) recent_drop_first();
+		if (P.ready && S.nrec && S.rec[0] == start_sel) recent_drop_first();   /* (picked here: not one resumed at power on) */
 	}
 	/* the shelf: on the last game played the first time; back from a game, its cart comes out of
 	 * the slot (the closing lands on it seated); nothing moving otherwise */

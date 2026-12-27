@@ -1826,6 +1826,7 @@ static void cmd_sd_rm(const char *arg, void *data, unsigned sz)
 		if (fat_opendir_entry(v, &e, &dd) != 0) { fastboot_fail("sd-rm: folder unreadable"); return; }
 		while (fat_readdir(&dd, &ee) == 1)
 			if (strcmp(ee.name, ".") && strcmp(ee.name, "..")) { fastboot_fail("sd-rm: folder not empty"); return; }
+		if (dd.end == 2) { fastboot_fail("sd-rm: folder unreadable"); return; }
 	}
 	k = fat_wr_delete(v, dir, e.name, e.first_clus);
 	snprintf(lbuf, sizeof lbuf, "sd-rm: %s @%u %s (%d)", e.is_dir ? "folder" : "file", e.first_clus, k ? "failed" : "deleted", k);
