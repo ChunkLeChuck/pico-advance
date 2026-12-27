@@ -136,7 +136,8 @@ int gba_sd_resume_is(const char *key, const char *rec)
 	return gba_sd_legacy_own(key, legacy, (int)sizeof legacy) && rec_is(legacy, rec) ? 1 : 0;
 }
 
-static uint32_t read_one(fat_vol *v, const char *dir, const char *nm, unsigned char *dst, uint32_t cap)
+/* (the length read, 0 not there, -1 the card cannot be read: also those below) */
+static int read_one(fat_vol *v, const char *dir, const char *nm, unsigned char *dst, uint32_t cap)
 {
 	char path[300];
 	int k = 0, i;
@@ -146,13 +147,15 @@ static uint32_t read_one(fat_vol *v, const char *dir, const char *nm, unsigned c
 	if (k == 0 || path[k - 1] != '/') path[k++] = '/';
 	for (i = 0; nm[i] && k < (int)sizeof path - 1; i++) path[k++] = nm[i];
 	path[k] = 0;
-	if (fat_open(v, path, &f) != 0) return 0;
-	return fat_read(&f, 0, dst, cap < f.size ? cap : f.size);
+	i = fat_open(v, path, &f);
+	if (i != 0) return i == FAT_EIO ? -1 : 0;
+	if (cap > f.size) cap = f.size;
+	return fat_read(&f, 0, dst, cap) == cap ? (int)cap : -1;
 }
 
 /* the file a game's key and an older form of it would name, unless it is one already tried */
-static uint32_t read_form(fat_vol *v, const char *dir, const char *rom, const char *ext, int cut,
-			  char tried[4][288], int *nt, unsigned char *dst, uint32_t cap)
+static int read_form(fat_vol *v, const char *dir, const char *rom, const char *ext, int cut,
+		     char tried[4][288], int *nt, unsigned char *dst, uint32_t cap)
 {
 	int i;
 	base_ext_mode(rom, ext, tried[*nt], (int)sizeof tried[0], cut);
@@ -169,12 +172,11 @@ static int test_noio(const char *dir)
 	return !strncmp(dir, "/saves", 6) || !strncmp(dir, "/states", 7);
 }
 
-uint32_t gba_sd_read_named(fat_vol *v, const char *dir, const char *romname,
-			   const char *ext, unsigned char *dst, uint32_t cap)
+int gba_sd_load_named(fat_vol *v, const char *dir, const char *romname,
+		      const char *ext, unsigned char *dst, uint32_t cap)
 {
 	char tried[4][288], legacy[128];
-	int nt = 0;
-	uint32_t n;
+	int nt = 0, n;
 	if (test_noio(dir)) return 0;
 	/* the name; then where older versions put the file (the next write puts it under the name):
 	 * cut at its last dot, whatever followed it; and with each character outside ASCII as '_' */
@@ -185,6 +187,12 @@ uint32_t gba_sd_read_named(fat_vol *v, const char *dir, const char *romname,
 	if (!gba_sd_legacy_own(romname, legacy, (int)sizeof legacy)) return 0;
 	if ((n = read_form(v, dir, legacy, ext, 0, tried, &nt, dst, cap)) != 0) return n;
 	return read_form(v, dir, legacy, ext, 1, tried, &nt, dst, cap);
+}
+uint32_t gba_sd_read_named(fat_vol *v, const char *dir, const char *romname,
+			   const char *ext, unsigned char *dst, uint32_t cap)
+{
+	int n = gba_sd_load_named(v, dir, romname, ext, dst, cap);
+	return n > 0 ? (uint32_t)n : 0;
 }
 
 int gba_sd_write_named(fat_vol *v, const char *dir, const char *romname,
@@ -197,8 +205,8 @@ int gba_sd_write_named(fat_vol *v, const char *dir, const char *romname,
 	return fat_wr_put(v, dir, nm, buf, len);
 }
 
-uint32_t gba_sd_load_sav(fat_vol *v, const char *rom, unsigned char *dst, uint32_t cap)
-{ return gba_sd_read_named(v, "/saves/gba", rom, "sav", dst, cap); }
+int gba_sd_load_sav(fat_vol *v, const char *rom, unsigned char *dst, uint32_t cap)
+{ return gba_sd_load_named(v, "/saves/gba", rom, "sav", dst, cap); }
 
 int gba_sd_write_sav(fat_vol *v, const char *rom, const void *buf, uint32_t len)
 { return gba_sd_write_named(v, "/saves/gba", rom, "sav", buf, len); }

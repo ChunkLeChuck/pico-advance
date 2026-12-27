@@ -1,6 +1,7 @@
 /* Minimal read-only FAT16/FAT32 reader - see fat_ro.h. exFAT volumes are handed to fat_exfat.c. */
 #include "fat_ro.h"
 #include "fat_exfat.h"
+#include <string.h>	/* strstr */
 #include "pico_profile.h"	/* a path of a profile's own: its place (pico_profile_path) */
 
 /* ---- tiny mem helpers (no libc dependency in LK) ---- */
@@ -19,22 +20,23 @@ static int read_sec(fat_vol *v, uint32_t lba, uint8_t *buf)
 /* absolute LBA of data cluster N (>=2) */
 static uint32_t clus_lba(fat_vol *v, uint32_t n)
 { return v->data_start + (n - 2) * v->sec_per_clus; }
+static int clus_ok(fat_vol *v, uint32_t n) { return n >= 2u && n < v->total_clusters + 2u; }
 
-/* next cluster in the chain, or 0 on end-of-chain / error */
-static uint32_t next_cluster(fat_vol *v, uint32_t n)
+/* The cluster after n in its chain; 0 at the end, FAT_ERR when the card cannot be read. fatb holds
+ * the FAT sector *fatb_sec (0xFFFFFFFF: none yet), kept by the caller: a walk along a chain mostly
+ * stays in one FAT sector (128 FAT32 entries), so thousands of reads become a handful. */
+static uint32_t nextc_cached(fat_vol *v, uint32_t n, uint8_t *fatb, uint32_t *fatb_sec)
 {
 	uint32_t byteoff = v->is_fat32 ? n * 4u : n * 2u;
 	uint32_t sec = v->fat_start + byteoff / 512u;
 	uint32_t off = byteoff % 512u;
 	uint32_t val;
-	uint8_t fatb[512];
-	if (v->rd(v->ctx, sec, 1, fatb) != 1) return 0;
-	if (v->is_fat32) {
-		val = rd32(fatb + off) & 0x0FFFFFFFu;
-		return (val >= 0x0FFFFFF8u) ? 0 : val;
+	if (sec != *fatb_sec) {
+		if (read_sec(v, sec, fatb) != 0) return FAT_ERR;
+		*fatb_sec = sec;
 	}
-	val = rd16(fatb + off);
-	return (val >= 0xFFF8u) ? 0 : val;
+	val = v->is_fat32 ? rd32(fatb + off) & 0x0FFFFFFFu : rd16(fatb + off);
+	return clus_ok(v, val) ? val : 0;
 }
 
 static int parse_bpb(fat_vol *v, const uint8_t *b, uint32_t part_lba)
@@ -47,7 +49,7 @@ static int parse_bpb(fat_vol *v, const uint8_t *b, uint32_t part_lba)
 	uint32_t tot16 = rd16(b + 0x13), tot32 = rd32(b + 0x20);
 	uint16_t fatsz16 = rd16(b + 0x16);
 	uint32_t fatsz = fatsz16;
-	uint32_t total, root_dir_secs, first_data, dataclus;
+	uint32_t total, root_dir_secs, first_data, dataclus, most;
 	/* FATSz16==0 is the definitive FAT32 marker: the volume was laid out with a
 	 * 32-bit FAT + a cluster-based root dir. This is more reliable than the spec's
 	 * cluster-count threshold, which misreads a small-but-FAT32-formatted volume. */
@@ -60,6 +62,10 @@ static int parse_bpb(fat_vol *v, const uint8_t *b, uint32_t part_lba)
 	first_data = reserved + (uint32_t)nfats * fatsz + root_dir_secs;
 	if (first_data >= total) return -1;
 	dataclus = (total - first_data) / spc;
+	/* no more clusters than the FAT has entries for, nor than its entries have numbers for */
+	most = fat32 ? 0x0FFFFFF4u : 0xFFF4u;
+	if (fatsz <= most / (fat32 ? 128u : 256u)) most = fatsz * (fat32 ? 128u : 256u) - 2u;
+	if (dataclus > most) dataclus = most;
 	v->bytes_per_sec = bps;
 	v->sec_per_clus = spc;
 	v->num_fats = nfats;
@@ -221,7 +227,7 @@ int fat_mount(fat_vol *v, fat_read_fn rd, void *ctx)
 /* ---- directory iteration ---- */
 static void dir_init(fat_vol *v, fat_dir *d, uint32_t first_clus)
 {
-	d->v = v; d->end = 0; d->hops = 0;
+	d->v = v; d->end = 0; d->hops = d->mark = 0;
 	d->ent_in_sec = 0; d->sec_in_clus = 0;
 	if (first_clus == 0 && !v->is_fat32) {            /* FAT16 fixed root */
 		d->cluster = 0;
@@ -232,52 +238,38 @@ static void dir_init(fat_vol *v, fat_dir *d, uint32_t first_clus)
 	}
 }
 
-/* fetch the next raw 32-byte directory record into out[]; 0 at end */
+/* fetch the next raw 32-byte directory record into out[]; 0 at end (d->end) */
 static int next_raw(fat_dir *d, uint8_t out[32])
 {
 	fat_vol *v = d->v;
 	uint8_t sb[512];
-	for (;;) {
-		uint32_t lba;
-		if (d->end) return 0;
-		if (d->cluster == 0) {                    /* FAT16 root */
-			if (d->root_left == 0) { d->end = 1; return 0; }
-			lba = d->root_sec;
-		} else {
-			if (d->cluster < 2 || d->cluster >= v->total_clusters + 2) { d->end = 1; return 0; }
-			lba = clus_lba(v, d->cluster) + d->sec_in_clus;
-		}
-		if (read_sec(v, lba, sb) != 0) { d->end = 1; return 0; }
-		{
-			uint8_t *rec = sb + d->ent_in_sec * 32;
-			d->ent_in_sec++;
-			if (d->ent_in_sec >= 16) {        /* advance to next sector */
-				d->ent_in_sec = 0;
-				if (d->cluster == 0) { d->root_sec++; d->root_left--; }
-				else {
-					d->sec_in_clus++;
-					if (d->sec_in_clus >= v->sec_per_clus) {
-						d->sec_in_clus = 0;
-						d->cluster = next_cluster(v, d->cluster);
-						if (d->cluster == 0 || ++d->hops > v->total_clusters) d->end = 1;
-					}
-				}
-			}
-			if (rec[0] == 0x00) { d->end = 1; return 0; }   /* end of dir */
-			fr_memcpy(out, rec, 32);
-			return 1;
+	uint32_t fatb_sec = 0xFFFFFFFFu;
+	if (d->end) return 0;
+	if (d->cluster ? !clus_ok(v, d->cluster) : !d->root_left) { d->end = 1; return 0; }   /* (0: the FAT16 root) */
+	if (read_sec(v, d->cluster ? clus_lba(v, d->cluster) + d->sec_in_clus : d->root_sec, sb) != 0) { d->end = 2; return 0; }
+	fr_memcpy(out, sb + d->ent_in_sec * 32, 32);
+	if (out[0] == 0x00) { d->end = 1; return 0; }   /* end of dir */
+	if (++d->ent_in_sec >= 16) {                    /* advance to next sector */
+		d->ent_in_sec = 0;
+		if (d->cluster == 0) { d->root_sec++; d->root_left--; }
+		else if (++d->sec_in_clus >= v->sec_per_clus) {
+			d->sec_in_clus = 0;
+			d->cluster = nextc_cached(v, d->cluster, sb, &fatb_sec);
+			if (d->cluster == FAT_ERR) d->end = 2;
+			else if (d->cluster == 0 || fat_round(d->cluster, &d->hops, &d->mark)) d->end = 1;
 		}
 	}
+	return 1;
 }
 
 int fat_opendir(fat_vol *v, const char *path, fat_dir *d)
 {
 	fat_dir cur;
 	char mb[256];
-	const char *p = path = pico_profile_path(path, mb, sizeof mb);
-	if (!v->mounted) return -1;
-	if (v->is_exfat) return exfat_opendir(v, path, d);
-	dir_init(v, &cur, v->is_fat32 ? v->root_cluster : 0);
+	const char *p = pico_profile_path(path, mb, sizeof mb);
+	if (!v->mounted) return FAT_EIO;
+	if (v->is_exfat) exfat_dir_at(v, &cur, 0);
+	else dir_init(v, &cur, 0);
 	while (*p == '/') p++;
 	while (*p) {                                      /* walk each component */
 		char comp[256]; int n = 0;
@@ -286,12 +278,9 @@ int fat_opendir(fat_vol *v, const char *path, fat_dir *d)
 		comp[n] = 0;
 		while (*p == '/') p++;
 		if (n == 0) break;
-		while (fat_readdir(&cur, &e)) {
-			if (e.is_dir && fat_name_eq(comp, e.name)) {
-				dir_init(v, &cur, e.first_clus); found = 1; break;
-			}
-		}
-		if (!found) return -2;
+		while (!found && fat_readdir(&cur, &e)) found = e.is_dir && fat_name_eq(comp, e.name);
+		if (!found) return cur.end == 2 ? FAT_EIO : -2;
+		fat_opendir_entry(v, &e, &cur);
 	}
 	*d = cur;
 	return 0;
@@ -334,6 +323,7 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 		e->is_dir = (attr & 0x10) ? 1 : 0;
 		e->size = rd32(rec + 28);
 		e->first_clus = ((uint32_t)rd16(rec + 20) << 16) | rd16(rec + 26);
+		e->ex_nofat = 0; e->ex_dir_len = 0;
 		/* skip "." and ".." */
 		if (e->name[0] == '.' && (e->name[1] == 0 || (e->name[1] == '.' && e->name[2] == 0))) continue;
 		return 1;
@@ -343,64 +333,38 @@ int fat_readdir(fat_dir *d, fat_dirent *e)
 
 int fat_open(fat_vol *v, const char *path, fat_file *f)
 {
-	const char *slash = 0, *p;
-	char dirpath[256], mb[320]; int dn;	/* (mb: the longest name Default opens, and a profile's folder) */
+	const char *name;
+	char dir[256], mb[320]; int i, n = 0, r;	/* (mb: the longest name Default opens, and a profile's folder) */
 	fat_dir d; fat_dirent e;
-	p = path = pico_profile_path(path, mb, sizeof mb);
-	if (!v->mounted) return -1;
-	if (v->is_exfat) return exfat_open(v, path, f);
-	for (; *p; p++) if (*p == '/') slash = p;         /* last slash */
-	dn = slash ? (int)(slash - path) : 0;
-	if (dn >= 256) return -1;
-	for (p = path; p < path + dn; p++) dirpath[p - path] = *p;
-	dirpath[dn] = 0;
-	if (fat_opendir(v, dn ? dirpath : "/", &d) != 0) return -2;
-	{
-		const char *fname = slash ? slash + 1 : path;
-		while (fat_readdir(&d, &e)) {
-			if (!e.is_dir && fat_name_eq(fname, e.name)) {
-				f->v = v; f->first_clus = e.first_clus; f->size = e.size; f->ex_nofat = 0; return 0;
-			}
-		}
+	name = path = pico_profile_path(path, mb, sizeof mb);
+	for (i = 0; path[i]; i++) if (path[i] == '/') { n = i; name = path + i + 1; }   /* the last slash */
+	if (n >= 256) return -1;
+	for (i = 0; i < n; i++) dir[i] = path[i];
+	dir[n] = 0;
+	r = fat_opendir(v, dir, &d);
+	if (r == 0) {
+		r = -3;
+		while (r && fat_readdir(&d, &e)) if (!e.is_dir && fat_name_eq(name, e.name)) r = 0;
+		if (r && d.end == 2) r = FAT_EIO;
 	}
-	return -3;
+	if (r) fat_note(fat_own(path), r == FAT_EIO);
+	else { fat_file_at(f, v, e.first_clus, e.size, e.ex_nofat); f->own = fat_own(path); }
+	return r;
 }
 
-/* next_cluster with a caller-held one-sector FAT cache: a sequential chain walk
- * mostly hits the same FAT sector (128 FAT32 entries per sector), so this turns
- * thousands of FAT-sector reads into a handful. fatb/fatb_sec persist across
- * calls; *fatb_sec == 0xFFFFFFFF means empty. */
-static uint32_t nextc_cached(fat_vol *v, uint32_t n, uint8_t *fatb, uint32_t *fatb_sec)
-{
-	uint32_t byteoff = v->is_fat32 ? n * 4u : n * 2u;
-	uint32_t sec = v->fat_start + byteoff / 512u;
-	uint32_t off = byteoff % 512u;
-	uint32_t val;
-	if (sec != *fatb_sec) {
-		if (v->rd(v->ctx, sec, 1, fatb) != 1) return 0;
-		*fatb_sec = sec;
-	}
-	if (v->is_fat32) { val = rd32(fatb + off) & 0x0FFFFFFFu; return (val >= 0x0FFFFFF8u) ? 0 : val; }
-	val = rd16(fatb + off);
-	return (val >= 0xFFF8u) ? 0 : val;
-}
-
-uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
+/* (fat_read of a FAT16 or FAT32 card, off and len inside the file) */
+static uint32_t fat_read_i(fat_file *f, uint32_t off, void *buf, uint32_t len)
 {
 	fat_vol *v = f->v;
-	if (v->is_exfat) return exfat_read(f, off, buf, len);
 	uint32_t cbytes = (uint32_t)v->sec_per_clus * 512u;
 	uint32_t got = 0, clus = f->first_clus, skip, i;
 	uint8_t *out = buf;
 	uint8_t fatb[512]; uint32_t fatb_sec = 0xFFFFFFFFu;   /* local FAT-sector cache */
 	uint32_t inclus;
-	if (off >= f->size) return 0;
-	if (off + len > f->size) len = f->size - off;
 	skip = off / cbytes;                              /* clusters to skip */
-	for (i = 0; i < skip && clus; i++) clus = nextc_cached(v, clus, fatb, &fatb_sec);
-	if (!clus) return 0;
+	for (i = 0; i < skip && clus_ok(v, clus); i++) clus = nextc_cached(v, clus, fatb, &fatb_sec);
 	inclus = off % cbytes;                            /* byte offset within cluster */
-	while (len && clus >= 2) {
+	while (len && clus_ok(v, clus)) {
 		/* Coalesce a run of physically CONTIGUOUS clusters (clus, clus+1, ...)
 		 * into ONE big block transfer straight into the caller buffer. A ROM is
 		 * usually contiguous, so a 16MB load becomes a couple of transfers
@@ -448,4 +412,40 @@ uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
 		}
 	}
 	return got;
+}
+
+uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len)
+{
+	uint32_t got;
+	if (off >= f->size) len = 0;
+	else if (len > f->size - off) len = f->size - off;
+	got = !len ? 0 : f->v->is_exfat ? exfat_read(f, off, buf, len) : fat_read_i(f, off, buf, len);
+	if (got < len || !off) fat_note(f->own, got < len);   /* (in pieces: read, until one fails) */
+	return got;
+}
+
+/* ---- the console's own files that the card did not give (fat_ro.h) ---- */
+#define UNREAD_MAX 64
+static uint32_t s_unread[UNREAD_MAX];   /* 0 a free place */
+uint32_t fat_own(const char *path)
+{
+	uint32_t h = 2166136261u;
+	if (!strstr(path, "/gammaos/") && strcmp(path, "/gba/armgba-pico.cfg")) return 0;
+	while (*path) h = (h ^ (uint8_t)*path++) * 16777619u;
+	return h;
+}
+void fat_note(uint32_t own, int unread)
+{
+	int i, at = -1;
+	for (i = 0; own && i < UNREAD_MAX; i++) {
+		if (s_unread[i] == own) { if (unread) return; s_unread[i] = 0; }
+		else if (!s_unread[i]) at = i;
+	}
+	if (unread && at >= 0) s_unread[at] = own;
+}
+int fat_noted(uint32_t own)
+{
+	int i;
+	for (i = 0; own && i < UNREAD_MAX; i++) if (s_unread[i] == own) return 1;
+	return 0;
 }

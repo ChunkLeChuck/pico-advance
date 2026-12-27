@@ -115,12 +115,14 @@ int pico_profile_add(const char *name)
 {
 	char d[24];
 	fat_dir dir;
-	int k;
+	int k, r;
 	if (!s_vol || s_n >= PROF_MAX || !name_clean(name, s_name[s_n])) return -1;
 	/* an id whose folder is on the card (a deleted profile's, or a list lost) is not used again */
 	for (k = 0; k < 100; k++, s_next++) {
 		snprintf(d, sizeof d, "/profiles/%u", s_next);
-		if (fat_opendir(s_vol, d, &dir) != 0) break;
+		r = fat_opendir(s_vol, d, &dir);
+		if (r == FAT_EIO) return -1;
+		if (r != 0) break;
 	}
 	s_id[s_n++] = s_next++;
 	if (list_write() == 0) return 0;

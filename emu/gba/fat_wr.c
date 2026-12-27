@@ -20,7 +20,6 @@ static uint32_t eoc(fat_vol *v) { return v->is_fat32 ? 0x0FFFFFFFu : 0xFFFFu; }
 
 /* A read or write that fails ends the operation with an error. Space whose entry may be on the card,
  * or still there, stays taken then: the next file must never get it. */
-#define FAT_ERR 0xFFFFFFFFu     /* get_fat: the FAT cannot be read (no cluster has this number) */
 
 /* --- write-back cache of one FAT#0 sector (see fat_vol.fatw_*) ------------- */
 /* Flush the cached FAT sector to ALL FAT copies (they are mirrors). */
@@ -45,7 +44,7 @@ static int fatw_load(fat_vol *v, uint32_t abssec)
 	v->fatw_sec = abssec; v->fatw_valid = 1;
 	return 0;
 }
-/* raw FAT entry (masked); EOC returned as-is (>= eoc threshold) */
+/* raw FAT entry (masked); EOC returned as-is (>= eoc threshold); FAT_ERR when the card cannot be read */
 static uint32_t get_fat(fat_vol *v, uint32_t n)
 {
 	uint32_t bo = v->is_fat32 ? n * 4u : n * 2u;
@@ -91,17 +90,14 @@ static uint32_t alloc_clus_h(fat_vol *v, uint32_t prev, uint32_t *hint)
 }
 static uint32_t alloc_clus(fat_vol *v) { return alloc_clus_h(v, 0, 0); }
 
+/* (a chain that goes round ends at its first entry freed, or, on a card that does not keep what it
+ * is given, where fat_round finds it) */
 static void free_chain(fat_vol *v, uint32_t c)
 {
-	uint32_t hops = 0;
-	while (c >= 2 && c < v->total_clusters + 2u) {
+	uint32_t hops = 0, mark = 0;
+	while (c >= 2 && c < v->total_clusters + 2u && !fat_round(c, &hops, &mark)) {
 		uint32_t nx = get_fat(v, c);
 		set_fat(v, c, 0);
-		if (nx < 2 || nx >= v->total_clusters + 2u) break;
-		/* guard against a corrupt/cyclic FAT chain: at most total_clusters hops,
-		 * else this would spin forever (kicking the watchdog on every FAT I/O, so
-		 * no reset either) and hang the save. */
-		if (++hops > v->total_clusters) break;
 		c = nx;
 	}
 }
@@ -149,14 +145,14 @@ typedef struct {
 	int e;                    /* 0..15 within the current sector */
 	int have;                 /* sbuf holds cur_lba */
 	uint32_t cur_lba;
-	uint32_t hops;            /* cluster hops taken (loop guard vs a corrupt chain) */
+	uint32_t hops, mark;      /* fat_round's */
 	uint8_t sbuf[512];
 } dir_iter;
 
 static void di_init(dir_iter *it, fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_t root_left)
 {
 	it->v = v; it->cluster = cluster; it->root_sec = root_sec; it->root_left = root_left;
-	it->sec_in_clus = 0; it->e = 16; it->have = 0; it->cur_lba = 0; it->hops = 0;
+	it->sec_in_clus = 0; it->e = 16; it->have = 0; it->cur_lba = 0; it->hops = it->mark = 0;
 }
 
 /* fetch the next physical slot; returns 1 with (lba,off,rec), 0 at end of dir, -1 if the card cannot
@@ -176,7 +172,7 @@ static int di_next(dir_iter *it, uint32_t *lba, uint32_t *off, uint8_t **rec)
 			if (it->sec_in_clus >= v->sec_per_clus) {
 				it->sec_in_clus = 0;
 				it->cluster = get_fat(v, it->cluster);
-				if (++it->hops > v->total_clusters) return 0;
+				if (fat_round(it->cluster, &it->hops, &it->mark)) it->cluster = eoc(v);
 			}
 		}
 		if (rsec(v, nl, it->sbuf) != 0) return -1;
@@ -283,30 +279,31 @@ static int drop_entries(fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_
 	return r < 0 ? -1 : 0;
 }
 
-/* FAT32: the FSINFO free-cluster count is stale after clusters were freed or taken */
+/* FAT32: the FSINFO free-cluster count is stale after clusters were freed or taken: marked "unknown"
+ * (0xFFFFFFFF), so the OS recomputes it rather than trusting a wrong value. It stays so until the OS
+ * has: one write, not one with every file. */
 static void fsinfo_stale(fat_vol *v)
 {
-	/* mark it "unknown" (0xFFFFFFFF) so the OS recomputes it rather than trusting a wrong value */
-	if (v->is_fat32) {
-		uint8_t bs[512];
-		if (rsec(v, v->part_lba, bs) == 0) {
-			uint16_t fsi = rd16(bs + 0x30);
-			if (fsi != 0 && fsi != 0xFFFF && rsec(v, v->part_lba + fsi, bs) == 0) {
-				wr32(bs + 488, 0xFFFFFFFFu);   /* free count unknown */
-				wr32(bs + 492, 0xFFFFFFFFu);   /* next-free hint unknown */
-				wsec(v, v->part_lba + fsi, bs);
-			}
-		}
-	}
+	uint8_t b[512];
+	uint16_t at;
+	if (!v->is_fat32 || rsec(v, v->part_lba, b) != 0) return;
+	at = rd16(b + 0x30);
+	if (at == 0 || at == 0xFFFF || rsec(v, v->part_lba + at, b) != 0) return;
+	/* (only where its signatures are: the boot sector may name a sector that is something else) */
+	if (rd32(b) != 0x41615252u || rd32(b + 484) != 0x61417272u || rd32(b + 488) == 0xFFFFFFFFu) return;
+	wr32(b + 488, 0xFFFFFFFFu);   /* free count unknown */
+	wr32(b + 492, 0xFFFFFFFFu);   /* next-free hint unknown */
+	wsec(v, v->part_lba + at, b);
 }
 
 static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 			const void *buf, uint32_t len);
 
 /* public entry: run the op, then flush the write-back FAT cache so the FAT is
- * fully persisted before returning (the caller may power off right after). */
+ * fully persisted before returning (the caller may power off right after).
+ * (Not inlined, nor is gives_now: each has its room on the stack only while it runs.) */
 static int fat_wr_put_locked(fat_vol *v, const char *dirpath, const char *name,
-			     const void *data, uint32_t len);
+			     const void *data, uint32_t len) __attribute__((noinline));
 #ifdef __arm__
 #include <kernel/mutex.h>
 #include <kernel/thread.h>
@@ -350,16 +347,34 @@ static const char *own_dir(const char *dirpath, const char *name, char *buf, int
 	*strrchr(buf, '/') = 0;
 	return buf;
 }
+/* One of the console's own files that the card did not give when it was read (fat_note): 1 when it
+ * gives it now. (Read under no number, so its note stays.) */
+static __attribute__((noinline)) int gives_now(fat_vol *v, const char *path)
+{
+	uint8_t b[512];
+	fat_file f;
+	uint32_t off = 0, n;
+	if (fat_open(v, path, &f) != 0) return 0;
+	for (f.own = 0; off < f.size; off += n) {
+		n = f.size - off < sizeof b ? f.size - off : (uint32_t)sizeof b;
+		if (fat_read(&f, off, b, n) != n) return 0;
+	}
+	return 1;
+}
 int fat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *data, uint32_t len)
 {
-	char mb[256];
+	char mb[256], path[320];
 	const char *d = own_dir(dirpath, name, mb, sizeof mb);
+	uint32_t own;
 	int r;
 	if (d != dirpath) fat_wr_mkpath(v, d);	/* a profile's folders: made at its first file */
-	dirpath = d;
+	snprintf(path, sizeof path, "%s/%s", d, name);
+	own = fat_own(path);
+	if (fat_noted(own) && gives_now(v, path)) return -10;
 	wr_lock(v);
-	r = fat_wr_put_locked(v, dirpath, name, data, len);
+	r = fat_wr_put_locked(v, d, name, data, len);
 	wr_unlock();
+	if (r == 0) fat_note(own, 0);
 	return r;
 }
 /* delete the file `name` in `dirpath` that starts at cluster `first_clus` (as fat_readdir gave
@@ -395,13 +410,13 @@ static int fat_wr_put_locked(fat_vol *v, const char *dirpath, const char *name,
  * none (the FAT16 fixed root cannot grow). Parts of a long name in front of a free slot are of no
  * file (a write was cut off there) and count as free: a short entry behind them could pass for
  * theirs, their sum has only 8 bits. -1: no place, the card failed (or does not keep what it is
- * given: no more than 4 tries), or the directory's first cluster is none of the card's. */
+ * given: no more than 4 tries), or the directory's chain is damaged. */
 static int find_slots(fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_t root_left,
 		      int need, uint32_t *sl, uint32_t *so)
 {
 	int tries;
 	for (tries = 0; tries < 4; tries++) {
-		dir_iter it; uint32_t lba, o, last = cluster, nx, nc, k, hops = 0; uint8_t *rec, zb[512];
+		dir_iter it; uint32_t lba, o, last = cluster, nx, nc, k, hops = 0, mark = 0; uint8_t *rec, zb[512];
 		int run = 0, r;
 		di_init(&it, v, cluster, root_sec, root_left);
 		while ((r = di_next(&it, &lba, &o, &rec)) > 0) {
@@ -411,7 +426,10 @@ static int find_slots(fat_vol *v, uint32_t cluster, uint32_t root_sec, uint32_t 
 			if (++run >= need && free) return 0;
 		}
 		if (r < 0 || cluster < 2 || cluster >= v->total_clusters + 2u) return -1;
-		while ((nx = get_fat(v, last)) >= 2 && nx < v->total_clusters + 2u && hops++ < v->total_clusters) last = nx;
+		while ((nx = get_fat(v, last)) >= 2 && nx < v->total_clusters + 2u) {
+			if (fat_round(nx, &hops, &mark)) return -1;   /* (it has no last one to link to) */
+			last = nx;
+		}
 		if (nx == FAT_ERR || (nc = alloc_clus(v)) == 0) return -1;
 		for (k = 0; k < 512u; k++) zb[k] = 0;      /* empty before the directory has it */
 		for (k = 0; k < v->sec_per_clus; k++) if (wsec(v, clus_lba(v, nc) + k, zb) != 0) return -1;
@@ -552,7 +570,7 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 
 /* ---- directory creation (mkdir -p) - 8.3 names only (saves/states/gba) ---- */
 
-/* Create directory <name> (8.3) in an already-resolved parent, if it is not there. parent_first is
+/* Create directory <name> (8.3) in an already-resolved parent that does not have it. parent_first is
  * the parent dir's first cluster, used for the child's ".." (0 if parent = root). */
 static int mkdir_in(fat_vol *v, uint32_t pcluster, uint32_t proot_sec,
 		    uint32_t proot_left, uint32_t parent_first, const char *name)
@@ -560,15 +578,6 @@ static int mkdir_in(fat_vol *v, uint32_t pcluster, uint32_t proot_sec,
 	uint8_t s11[11], db[512], *r;
 	uint32_t c, lba, o; unsigned zi; int k;
 	if (make_8_3(name, s11) != 0) return -1;      /* our dir names are all 8.3 */
-	{	/* (looked for here again: the caller does not find it when a read fails) */
-		dir_iter it; int i;
-		di_init(&it, v, pcluster, proot_sec, proot_left);
-		while ((k = di_next(&it, &lba, &o, &r)) > 0 && r[0] != 0x00) {
-			for (i = 0; i < 11 && r[i] == s11[i]; i++) ;
-			if (i == 11 && (r[11] & 0x18) == 0x10) return 0;
-		}
-		if (k < 0) return -1;
-	}
 	c = alloc_clus(v);                             /* content cluster (EOC, unlinked) */
 	if (!c) return -2;
 	for (k = 0; k < 512; k++) db[k] = 0;           /* zero the whole cluster first */
@@ -606,6 +615,7 @@ int fat_wr_mkpath(fat_vol *v, const char *path)
 	char mb[256];
 	int r;
 	path = pico_profile_path(path, mb, sizeof mb);
+	if (strlen(path) > 254) return -1;	/* (put together again part by part, in 256 bytes) */
 	wr_lock(v);
 	if (v->is_exfat) r = exfat_wr_mkpath(v, path);
 	else {
@@ -630,14 +640,16 @@ static int fat_wr_mkpath_i(fat_vol *v, const char *path)
 		int i;
 		for (i = 0; i < curlen; i++) child[ci++] = cur[i];
 		if (!parent_is_root) child[ci++] = '/';
-		while (*p && *p != '/' && ci < 255) { child[ci++] = *p++; n++; }
+		while (*p && *p != '/') { child[ci++] = *p++; n++; }
 		child[ci] = 0;
 		while (*p == '/') p++;
 		if (n == 0) break;
-		if (fat_opendir(v, child, &d) != 0) {         /* missing -> create it */
+		i = fat_opendir(v, child, &d);
+		if (i != 0) {                                 /* missing -> create it */
 			uint32_t pcl, prs, prl;
 			int rc;
-			if (dir_head(v, cur, &pcl, &prs, &prl) != 0) return -2;
+			/* (only then: with a read that failed, it may be there) */
+			if (i == FAT_EIO || dir_head(v, cur, &pcl, &prs, &prl) != 0) return -2;
 			rc = mkdir_in(v, pcl, prs, prl, parent_is_root ? 0u : pcl, child + ci - n);
 			if (rc != 0) return rc;
 		}

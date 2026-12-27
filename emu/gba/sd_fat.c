@@ -105,14 +105,13 @@ static void sc_clear(void)
  * empty from then on) */
 static volatile int s_pc_owns;
 
-/* One transfer, under the storage lock: a read into `in`, or a write of `out` (in 0). Returns count
- * when it worked. The driver makes its four tries at once; a card busy with itself or a contact that
- * moved needs a moment, so there is a second round after one: most readers take a read that fails
- * for "no such file", and their next write would replace the file. Once a transfer has failed in
- * both, the next ones get one round each until one works: a card pulled out does not hold the
- * console up. The 10 s watchdog is kicked at each: a game is one long read, a save many writes. */
+/* One transfer, under the storage lock: a write of what is in buf (wr), or a read into it. Returns
+ * count when it worked. The driver makes its four tries at once; a card busy with itself or a contact
+ * that moved needs a moment, so there is a second round after one. Once a transfer has failed in both,
+ * the next ones get one round each until one works: a card pulled out does not hold the console up.
+ * The 10 s watchdog is kicked at each: a game is one long read, a save many writes. */
 #define SD_ROUNDS 2
-static unsigned sd_move(uint32_t lba, uint32_t count, void *in, const void *out)
+static unsigned sd_move(int wr, uint32_t lba, uint32_t count, void *buf)
 {
 	extern void mtk_wdt_restart(void), mdelay(unsigned long msec);
 	static int s_failed;
@@ -122,8 +121,8 @@ static unsigned sd_move(uint32_t lba, uint32_t count, void *in, const void *out)
 	for (i = 0; i < (s_failed ? 1 : SD_ROUNDS) && r != count; i++) {
 		if (i) mdelay(50);
 		mtk_wdt_restart();
-		r = (unsigned)(in ? mmc_wrap_bread(SD_DEV_NUM, lba, count, in, SD_PART_USER)
-				  : mmc_wrap_bwrite(SD_DEV_NUM, lba, count, out, SD_PART_USER));
+		r = (unsigned)(wr ? mmc_wrap_bwrite(SD_DEV_NUM, lba, count, buf, SD_PART_USER)
+				  : mmc_wrap_bread(SD_DEV_NUM, lba, count, buf, SD_PART_USER));
 	}
 	s_failed = r != count;
 	return r;
@@ -141,7 +140,7 @@ static unsigned sd_read(void *ctx, uint32_t lba, uint32_t count, void *buf)
 		g_dbg_sc_hit++;
 		r = 1;
 	} else {
-		r = sd_move(lba, count, buf, 0);
+		r = sd_move(0, lba, count, buf);
 		if (count == 1 && r == 1) { sc_keep(lba, buf); g_dbg_sc_miss++; }
 	}
 	ayaneo_storage_unlock();
@@ -175,7 +174,7 @@ static unsigned sd_write(void *ctx, uint32_t lba, uint32_t count, const void *bu
 	unsigned r;
 	(void)ctx;
 	ayaneo_storage_lock();
-	r = sd_move(lba, count, 0, buf);
+	r = sd_move(1, lba, count, (void *)buf);
 	{	/* the cached copies of these sectors take what was written (dropped if it failed) */
 		uint32_t k;
 		for (k = 0; k < count; k++) {
@@ -547,7 +546,7 @@ static const uint8_t *aix_archive(fat_vol *v, const char *dir, const fat_dirent 
 	if (r) { aix_put(r, aix_rec_len(r, s_aix_old + s_aix_old_n)); g_dbg_aix[0]++; return r; }
 	if (!s_aix_ok) return 0;
 	b.rec = s_aix_names; b.len = 14; b.n = 0;
-	f.v = v; f.first_clus = e->first_clus; f.size = e->size; f.ex_nofat = e->ex_nofat;
+	fat_file_at(&f, v, e->first_clus, e->size, e->ex_nofat);
 	n = rom_archive_list(arc, &f, exts, aix_each, &b);
 	wr32le(b.rec, key); wr32le(b.rec + 4, e->size); wr32le(b.rec + 8, e->first_clus);
 	if (n < 0) { b.len = 14; b.n = AIX_BAD; }
@@ -904,7 +903,7 @@ static void rom_file(fat_vol *v, const gba_rom_entry *r, fat_file *f)
 	/* reuse the cached chain head. The exFAT contiguous flag must come with it: left unset the
 	 * reader follows the FAT, which holds nothing for a contiguous file, and stops after the
 	 * first cluster (a GB/GBC game then ran 32 KB of ROM and the rest of the buffer's old data) */
-	f->v = v; f->first_clus = r->first_clus; f->size = r->size; f->ex_nofat = r->ex_nofat;
+	fat_file_at(f, v, r->first_clus, r->size, r->ex_nofat);
 }
 
 /* a game's identity: its ROM's size and CRC-32. An archive's own directory keeps both (nothing is

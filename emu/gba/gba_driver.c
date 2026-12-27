@@ -118,7 +118,6 @@ extern void ayaneo_settings_save(void);
 extern int  ayaneo_brightness_step(int dir);
 extern int  ayaneo_brightness_pct(void);
 extern void ayaneo_gbc_osd_show(int kind, int pct);
-extern int  ayaneo_get_load_on_boot(void);
 extern int  ayaneo_get_skip_boot(void);
 extern int  ayaneo_get_skip_gba_intro(void);
 extern int  ayaneo_get_intro_black(void);
@@ -437,10 +436,7 @@ static void poll_volume(void)
 }
 
 /* ---- save state (boot_b) ---- */
-#define GBA_STATE_OFF	0x01C00000u	/* 28 MB */
 volatile unsigned int g_dbg_legacy_refused;   /* oem mode: partition state / save writes refused in the SD build */
-#define GBA_STATE_MAGIC	0x53414247u	/* "GBAS" */
-#define GBA_STATE_MAX	(1u * 1024 * 1024)	/* 512 KB gpSP state + hdr, block-aligned */
 
 /* RetroAchievements' hardcore limits how often the menu may pause the game (pico_ra.c) */
 static int ra_may_pause(void)
@@ -450,7 +446,6 @@ static int ra_may_pause(void)
 }
 static int  sd_mode_on(void);            /* defined after the SD globals below */
 static int  sd_state_write(unsigned char *scratch);
-static int  sd_state_read(unsigned char *scratch, const char *ext);
 static void sd_sav_write(void);
 
 static int state_write(unsigned char *scratch)
@@ -467,29 +462,7 @@ static int state_write(unsigned char *scratch)
 	return 0;
 }
 
-static int state_read(unsigned char *scratch)
-{
-	unsigned char hdr[8];
-	unsigned magic, sz;
-
-	/* states live on the card only: the SD build reads and writes nothing on the eMMC */
-	(void)hdr; (void)magic; (void)sz;
-	return sd_mode_on() ? sd_state_read(scratch, "sus") : 0;
-}
-
-/* the state a launch opens (gba_launch_state): "sus" the suspend point */
-static int state_read_open(unsigned char *scratch, const char *ext)
-{
-	if (sd_mode_on()) return sd_state_read(scratch, ext);
-	(void)ext;
-	return state_read(scratch);
-}
-
 /* ---- cartridge battery save (.sav = gpSP gamepak_backup) ---- */
-#define GBA_SAV_OFF	0x01D00000u	/* 29 MB */
-#define GBA_SAV_MAGIC	0x56415347u	/* "GSAV" */
-#define GBA_SAV_MAX	(256u * 1024u)	/* 128 KB backup + hdr, block-aligned */
-
 static void sav_save(unsigned char *scratch)
 {
 	/* the SD build keeps battery saves on the card only */
@@ -498,30 +471,7 @@ static void sav_save(unsigned char *scratch)
 	else g_dbg_legacy_refused++;
 }
 
-static void sav_load(unsigned char *scratch)
-{
-	unsigned char hdr[8];
-	unsigned sz, live = gba_core_backup_size();
-
-	(void)hdr; (void)sz; (void)live; (void)scratch;   /* battery saves live on the card (gba_sd_load_sav) */
-}
-
-static void try_load_state(unsigned char *scratch)
-{
-	if (PRESSED(GPIO_START)) {
-		GBA_ATRACE("GBA: Start held - skipping save state\n");
-		return;
-	}
-	if (!ayaneo_get_load_on_boot()) {
-		GBA_ATRACE("GBA: load-on-boot disabled - fresh start\n");
-		return;
-	}
-	if (state_read(scratch))
-		GBA_ATRACE("GBA: resumed save state\n");
-}
-
 static const char *gba_sd_current_name(void);   /* the ROM running from the card, or NULL */
-extern int gba_launch_state(char *ext);          /* the game opening carries on from a state, and which (gba_snes_menu.c) */
 /* The suspend save of the power key, timed per step (oem suspendtest: [0] state, [1] battery save,
  * [2] settings, ms; [4] state write result; [3] is left 0) */
 volatile unsigned int g_dbg_suspend_ms[5];
@@ -2684,6 +2634,7 @@ static int gba_sd_rom_select(void)
 		gba_smp_game_end();       /* and its big core, when it had one */
 		pico_cheats_game_end();   /* the game played before this menu: its codes go with its core */
 		pico_input_game_end();
+		{ extern int pico_np_armed(unsigned int *delay); pico_np_armed(0); }	/* (armed for a game that did not start) */
 		r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
 		if (pico_labels_leave) pico_labels_leave();	/* the shelf left: labels wait, Wi-Fi as it was */
 		/* -3: a theme was picked on the Display page: the menu again, in that theme; -4: games
@@ -2723,7 +2674,7 @@ static int gba_sd_rom_select(void)
 		unsigned int *buf = ayaneo_canvas_back(&pitch, &W, &H);
 		if (k & MK_UP)   sel = rs_move(sel, s_nrom, 1, 0);
 		if (k & MK_DOWN) sel = rs_move(sel, s_nrom, 0, 1);
-		if (k & MK_A) return sel;
+		if ((k & MK_A) && s_nrom > 0) return sel;   /* (none: the card failed as it was listed again) */
 		rows = ((int)H - 120) / rowh; if (rows < 1) rows = 1;
 		top = rs_scroll(top, sel, rows, s_nrom);
 		x = 40; y0 = 80;
@@ -2781,17 +2732,6 @@ static int sd_state_write(unsigned char *scratch)
 	gba_core_state_save(scratch);   /* raw gpSP state (no boot_b header needed) */
 	if (gba_sd_write_named(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", scratch, sz) != 0) return 0;
 	pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", 0);
-	return 1;
-}
-
-static int sd_state_read(unsigned char *scratch, const char *ext)
-{
-	unsigned sz = gba_core_state_size();
-	uint32_t n;
-	if (g_gba_test_noio) return 0;
-	n = gba_sd_read_named(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, ext, scratch, GBA_STATE_MAX);
-	if (!sz || n != sz) return 0;   /* absent or size mismatch (version guard) */
-	gba_core_state_load(scratch);
 	return 1;
 }
 
@@ -3223,14 +3163,14 @@ static void gba_sav_backup(void)
 {
 	const char *nm = s_roms[s_sel_rom].name;
 	unsigned char *cur = GBA_SCRATCH, *kept = GBA_SCRATCH + GBA_DRV_RESERVE / 2;
-	uint32_t n, m;
+	int n, m;
 	if (g_gba_test_noio) return;
 	n = gba_sd_load_sav(&s_sd_vol, nm, cur, GBA_DRV_RESERVE / 2);
-	if (!n) return;
-	m = gba_sd_read_named(&s_sd_vol, "/saves/gba/backup", nm, "sav", kept, GBA_DRV_RESERVE / 2);
-	if (m == n && !memcmp(cur, kept, n)) return;
-	if (m) gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup/older", nm, "sav", kept, m);
-	gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup", nm, "sav", cur, n);	/* (copied: queued) */
+	if (n <= 0) return;
+	m = gba_sd_load_named(&s_sd_vol, "/saves/gba/backup", nm, "sav", kept, GBA_DRV_RESERVE / 2);
+	if (m == n && !memcmp(cur, kept, (size_t)n)) return;
+	if (m > 0) gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup/older", nm, "sav", kept, (uint32_t)m);
+	gba_sd_write_named_bg(&s_sd_vol, "/saves/gba/backup", nm, "sav", cur, (uint32_t)n);	/* (copied: queued) */
 }
 static void gba_dpad_load(void)
 {
@@ -3512,6 +3452,52 @@ static void gba_np_frame(void)
 	}
 }
 
+/* The game picked on the shelf (or brought back at power on), started: 1, or 0 and the shelf says
+ * why. All of it is read before the core starts. A suspend point or a save that the card does not
+ * give keeps the game closed once, as its next Close would write over it; tried again, it opens
+ * with what there is (a bad spot of a card stays bad). */
+static int game_open(void)
+{
+	extern int gba_launch_resumes(const gba_rom_entry *rom);
+	static uint32_t s_shut;		/* the game kept closed for that last: its ROM's first cluster */
+	unsigned char *st = GBA_SCRATCH, *sav = GBA_SCRATCH + GBA_DRV_RESERVE / 2, *rp;
+	const gba_rom_entry *rom;
+	int nst = 0, nsav, sz, cap;
+	unsigned romsz;
+
+	s_sel_rom = gba_sd_rom_select();
+	rom = &s_roms[s_sel_rom];
+	if (rom->type != GBA_CONSOLE_GBA) { gba_rom_set_error(RA_ERR_START); return 0; }
+	rp = gba_core_for_launch();	/* armGBA from the card; rebuilds the arena */
+	if (!rp) { gba_rom_set_error(RA_ERR_NOCORE); return 0; }
+	romsz = gba_sd_load_rom(&s_sd_vol, rom, rp, gba_core_rom_capacity());
+	if (!romsz) return 0;
+	sz = (int)gba_core_state_size();
+	if (gba_launch_resumes(rom) && !PRESSED(GPIO_B))	/* (B held: from the battery save) */
+		nst = gba_sd_load_named(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
+	nsav = gba_sd_load_sav(&s_sd_vol, rom->name, sav, GBA_DRV_RESERVE / 2);
+	if ((nst < 0 || (nsav < 0 && nst != sz)) && s_shut != rom->first_clus) {	/* (a suspend point holds the save too) */
+		s_shut = rom->first_clus;
+		gba_rom_set_error(RA_ERR_READ);
+		return 0;
+	}
+	s_shut = 0;
+	if (nsav < 0) nsav = gba_sd_load_named(&s_sd_vol, "/saves/gba/backup", rom->name, "sav", sav, GBA_DRV_RESERVE / 2);
+	if (gba_core_start(romsz, s_have_bios ? s_sd_bios : 0) != 0) { gba_rom_set_error(RA_ERR_START); return 0; }
+	s_game_live = 1;
+	gov_game_start();
+	cap = (int)gba_core_backup_size();
+	if (nsav > 0) memcpy(gba_core_backup_ptr(), sav, (size_t)(nsav < cap ? nsav : cap));
+	if (nst > 0 && nst == sz) gba_core_state_load(st);	/* (another size: another version's) */
+	gba_np_begin(rom, romsz);	/* an armed launch: netplay */
+	gba_ra_core_ready(romsz);	/* RetroAchievements: the game's set */
+	/* The screen is not blanked: the shelf's last frame stays on it until the opening. The CPU
+	 * thread enters the core afresh: its start flushed the code that thread was in. */
+	dynarec_enable = 1;
+	s_cpu_restart_req = 1;
+	return 1;
+}
+
 static int emu_thread(void *arg)
 {
 	unsigned char *scratch = GBA_SCRATCH;
@@ -3609,11 +3595,6 @@ static int emu_thread(void *arg)
 	if (!s_sd_mode)   /* SD mode already inited input before the ROM-select */
 	input_init();
 	ayaneo_settings_load();
-	if (!s_sd_mode)
-	{
-		sav_load(scratch);		/* inject cartridge battery save (boot_b) */
-		try_load_state(scratch);	/* resume unless Start held */
-	}
 	s_ready = 1;
 
 	/* Non-SD: disable the watchdog as before. SD flow: KEEP it armed through the
@@ -3782,53 +3763,10 @@ static int emu_thread(void *arg)
 			g_dbg_boot_step = 8;
 			sd_bg_wait();
 			g_dbg_boot_step = 9;
-			if (s_nrom > 0) {
-				unsigned char *rp;
-				for (;;) {
-					int sel = gba_sd_rom_select();
-					s_sel_rom = sel;
-					if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only (a GammaOS Pico resume) */
-						char e[4];
-						(void)gba_launch_state(e);   /* the resume is used up: the next game opens as set */
-						gba_rom_set_error(RA_ERR_START);
-						continue;
-					}
-					rp = gba_core_for_launch();   /* armGBA from the card; rebuilds the arena */
-					if (!rp) { gba_dbg("GBA ERR: no GBA core loads from the card"); gba_rom_set_error(RA_ERR_NOCORE); continue; }
-					romsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp, gba_core_rom_capacity());
-					if (romsz) break;
-					gba_dbg("GBA ERR: SD ROM load failed, back to selector");
-				}
-				/* reset the running core into the selected game (SD BIOS + cart).
-				 * reset_gba flushes the dynarec, so we must NOT let execute_arm
-				 * resume in place; request a clean restart (see gba_yield_to_main)
-				 * which the first main-loop frame below triggers. */
-				if (gba_core_start(romsz, s_have_bios ? s_sd_bios : 0) != 0) {
-					gba_dbg("GBA ERR: SD game core_start failed");
-					gba_rom_set_error(RA_ERR_START);
-					return 0;
-				}
-				s_game_live = 1;
-				gov_game_start();
-				if (!g_gba_test_noio)
-					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-							(unsigned char *)gba_core_backup_ptr(), gba_core_backup_size());
-				{	char ext[4];   /* the state picked in the Suspend Point List, or the suspend point */
-					if (!PRESSED(GPIO_B) && gba_launch_state(ext))
-						state_read_open(scratch, ext);
-				}
-				gba_np_begin(&s_roms[s_sel_rom], romsz);	/* an armed launch: netplay */
-				gba_ra_core_ready(romsz);	/* RetroAchievements: the game's set */
-				/* Do NOT blank here: it blacks the live frozen-menu snapshot = a black
-				 * flash before the opening punch. The punch composites the full frame
-				 * (menu snapshot + game) then clears the letterbox, so the frozen menu
-				 * stays on screen right up to the seamless growing-circle opening. */
-				dynarec_enable = 1;	/* full-speed dynarec for the actual game */
-				s_cpu_restart_req = 1;	/* CPU thread re-enters gba_core_cpu_loop cleanly */
-			}
-			/* no ROMs on the card: keep showing the BIOS (romsz stays 0); with no GBA core either
+			if (s_nrom > 0) while (!game_open()) ;
+			/* no ROMs on the card: keep showing the BIOS; with no GBA core either
 			 * there is nothing to run, so wait here with the watchdog fed */
-			if (s_nrom <= 0 && !g_core) {
+			else if (!g_core) {
 				GBA_LOG("gba-sd: no games and no GBA core on the card\n");
 				for (;;) { mtk_wdt_restart(); thread_sleep(500); }
 			}
@@ -4223,8 +4161,6 @@ static int emu_thread(void *arg)
 				}
 				if (s_sd_mode && s_nrom > 0) {
 					extern void gba_menu_arm_reverse(const unsigned short *game_frame);
-					unsigned char *rp = s_core_lost ? 0 : gba_core_rom_ptr();
-					long rsz;
 					/* Wipe the shared AFE ring FIRST, BEFORE the slow card saves:
 					 * the CPU thread is parked here so nothing refeeds the ring, and
 					 * state_write/sav_save stall the loop for ~1s during which the DMA
@@ -4244,45 +4180,9 @@ static int emu_thread(void *arg)
 						sav_save(scratch);
 					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
 					gba_menu_arm_reverse(s_core_lost ? 0 : gba_core_screen());  /* freeze frame for reverse */
-					if (s_core_lost) s_game_live = 0;	/* (a power off on the shelf saves nothing of it either) */
-					s_core_lost = 0;
-					for (;;) {
-						int sel = gba_sd_rom_select();
-						s_sel_rom = sel;
-						if (s_roms[sel].type != GBA_CONSOLE_GBA) {   /* GBA only */
-							char e[4];
-							(void)gba_launch_state(e);   /* the resume is used up: the next game opens as set */
-							gba_rom_set_error(RA_ERR_START);
-							continue;
-						}
-						rp = gba_core_for_launch();
-						if (!rp) {	/* no GBA core loads from the card */
-							gba_rom_set_error(RA_ERR_NOCORE);
-							continue;
-						}
-						rsz = gba_sd_load_rom(&s_sd_vol, &s_roms[sel], rp,
-								      gba_core_rom_capacity());
-						if (rsz) break;
-					}
-					if (gba_core_start(rsz, s_have_bios ? s_sd_bios : 0) != 0)
-						return 0;
-					s_game_live = 1;
-					gov_game_start();
-					if (!g_gba_test_noio)
-					gba_sd_load_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-							(unsigned char *)gba_core_backup_ptr(),
-							gba_core_backup_size());
-					{	char ext[4];   /* the state picked in the Suspend Point List, or the suspend point */
-						if (!PRESSED(GPIO_B) && gba_launch_state(ext))
-							state_read_open(scratch, ext);
-					}
-					gba_np_begin(&s_roms[s_sel_rom], (unsigned) rsz);	/* an armed launch: netplay */
-					gba_ra_core_ready((unsigned) rsz);	/* RetroAchievements: the game's set */
+					s_game_live = s_core_lost = 0;	/* (a power off on the shelf saves nothing of it) */
+					while (!game_open()) ;
 					gba_rewind_arm();	/* fresh game -> fresh rewind timeline */
-					/* no blank: keep the frozen menu on screen for the seamless
-					 * growing-circle opening (the punch composites the full frame). */
-					dynarec_enable = 1;
-					s_cpu_restart_req = 1;
 					punch_start = 0;	/* re-arm the forward punch */
 				}
 				continue;

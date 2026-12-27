@@ -334,8 +334,10 @@ static unsigned short *s_vmap;
 static unsigned short *s_vorder;    /* the menu's order array */
 /* Box art of every game: where its .ART is on the card (found once a power on by art_index, so
  * reading one is a run of clusters, no folder walk), and the slot holding it, if any. */
-struct art_loc { uint32_t clus, size; uint8_t nofat, state; uint16_t slot; };
-enum { ART_UNKNOWN, ART_NONE, ART_CARD };   /* not indexed (read through the folder), none, on the card */
+struct art_loc { uint32_t clus, size; uint8_t nofat : 1, unread : 1, state; uint16_t slot; };
+/* not indexed (read through the folder), none (unread: the card could not be read, so it may have one:
+ * no label is made for the game), on the card */
+enum { ART_UNKNOWN, ART_NONE, ART_CARD };
 #define ART_NO_SLOT 0xFFFFu
 static struct art_loc *s_art;
 static snes_img_entry *s_boxart_full;       /* per game: its art in a slot, w=0 when not in memory */
@@ -353,7 +355,7 @@ int gba_menu_art_missing(void)
 {
 	int i, n = 0;
 	if (!s_art_sig) return -1;
-	for (i = 0; i < s_art_n; i++) if (s_art[i].state == ART_NONE) n++;
+	for (i = 0; i < s_art_n; i++) if (s_art[i].state == ART_NONE && !s_art[i].unread) n++;
 	return n;
 }
 static int            s_art_budget = 1;     /* art reads allowed in this frame (gba_menu_boxart_budget) */
@@ -366,28 +368,15 @@ static int            s_have_boxart;
  * (language01, language05, language02, ...); the others leave the classic theme in English, as its
  * fonts have no glyphs for their scripts. */
 static const char *const k_lang_locale[8] = { "usa_en", "eur_fr", "eur_de", "eur_es", "eur_it", "eur_nl", "eur_pt", "eur_ru" };
-/* Whether the game being opened carries on from a state, and which (each core asks once as it loads
- * it): the card picked in the Suspend Point List, else its suspend point when Resume on Power On
- * brought it back or as Resume on Game Open says. Holding B at the launch still starts it fresh (the
- * cores check that themselves). A netplay launch never does. ext (4 bytes) gets the state's file
- * extension: "sus" the suspend point, "st0".."st2" a save slot. 1 carry on, 0 start fresh. */
-static int s_launch_resumes;
-static char s_launch_ext[4];   /* the card picked in the Suspend Point List, "" none */
-int gba_launch_state(char *ext)
+/* Whether a game being opened carries on from its suspend point (1) or starts from its battery save
+ * (0): as Resume on Game Open says, and always the game Resume on Power On brought back, until a game
+ * was played (its first start may fail). A game played together starts from the game itself, not
+ * from where either player last left it. */
+static uint32_t s_launch_resumes;   /* the game brought back: its ROM's first cluster */
+int gba_launch_resumes(const gba_rom_entry *rom)
 {
-	extern int ayaneo_get_resume_on_open(void);
-	int r = s_launch_ext[0] || s_launch_resumes || ayaneo_get_resume_on_open();
-	memcpy(ext, s_launch_ext[0] ? s_launch_ext : "sus", 4);
-	s_launch_resumes = 0;
-	s_launch_ext[0] = 0;
-#if PICO_LINK
-	{	/* a game played together starts from the game itself (its battery save), not from where
-		 * either player last left it */
-		extern int pico_np_is_armed(void);
-		if (pico_np_is_armed()) r = 0;
-	}
-#endif
-	return r;
+	extern int ayaneo_get_resume_on_open(void), pico_np_is_armed(void);
+	return (rom->first_clus == s_launch_resumes || ayaneo_get_resume_on_open()) && !pico_np_is_armed();
 }
 /* The menu theme in use: the hash of its name, as saved. Nothing saved yet (0) is the Current
  * theme, the default; Classic is saved by its own name once picked. */
@@ -587,6 +576,7 @@ static void art_index(fat_vol *v, const gba_rom_entry *roms, int nrom)
 	struct art_ent *t = (struct art_ent *)ayaneo_import_arena(&sz);
 	uint32_t mask = 1u << 18;
 	char dirs[80][112];
+	uint8_t bad[80];	/* the folder could not be read to its end */
 	int nd = 0, i, j, rd_id[64], home_id[9];
 	if (!t) return;
 	while (mask * sizeof *t > sz) mask >>= 1;
@@ -614,7 +604,9 @@ static void art_index(fat_vol *v, const gba_rom_entry *roms, int nrom)
 	for (j = 0; j < nd; j++) {
 		fat_dir d;
 		fat_dirent e;
-		if (fat_opendir(v, dirs[j], &d) != 0) continue;
+		int r = fat_opendir(v, dirs[j], &d);
+		bad[j] = r == FAT_EIO;
+		if (r != 0) continue;
 		while (fat_readdir(&d, &e)) {
 			uint32_t h1, h2;
 			struct art_ent *x;
@@ -626,6 +618,7 @@ static void art_index(fat_vol *v, const gba_rom_entry *roms, int nrom)
 			x->h1 = h1; x->h2 = h2; x->clus = e.first_clus; x->size = e.size; x->nofat = e.ex_nofat; x->used = 1;
 			files++;
 		}
+		if (d.end == 2) bad[j] = 1;
 	}
 	for (i = 0; i < nrom; i++) {
 		int d = roms[i].dir < 64 ? roms[i].dir : 0, ty = roms[i].type < 9 ? roms[i].type : 0, k, f;
@@ -649,6 +642,7 @@ static void art_index(fat_vol *v, const gba_rom_entry *roms, int nrom)
 		s_art[i].clus = f ? x->clus : 0;
 		s_art[i].size = f ? x->size : 0;
 		s_art[i].nofat = f ? x->nofat : 0;
+		s_art[i].unread = !f && (bad[rd_id[d]] || (home_id[ty] >= 0 && bad[home_id[ty]]));
 	}
 	g_dbg_artidx_ms = (gpt4_get_current_tick() - t0) / 13000u;
 	g_dbg_artidx_files = files;
@@ -675,9 +669,9 @@ static int art_read(fat_vol *v, const gba_rom_entry *roms, int g)
 		fat_file f;
 		uint32_t n = a->size < SNES_BOXART_STAGE_MAX ? a->size : SNES_BOXART_STAGE_MAX;
 		unsigned short w = 0, h = 0;
-		f.v = v; f.first_clus = a->clus; f.size = a->size; f.ex_nofat = a->nofat;
-		if (fat_read(&f, 0, scratch, n) == n &&
-		    gba_boxart_decode(scratch, n, region + off, SNES_BOXART_SLOT, &w, &h) == 0) {
+		fat_file_at(&f, v, a->clus, a->size, a->nofat);
+		a->unread = fat_read(&f, 0, scratch, n) != n;
+		if (!a->unread && gba_boxart_decode(scratch, n, region + off, SNES_BOXART_SLOT, &w, &h) == 0) {
 			s_boxart_full[g].w = w; s_boxart_full[g].h = h;
 			s_boxart_full[g].flags = SNES_IMG_RGB565;
 			s_boxart_full[g].pad = (uint16_t)gba_boxart_shell(scratch, n);	/* the cart's shell */
@@ -685,8 +679,10 @@ static int art_read(fat_vol *v, const gba_rom_entry *roms, int g)
 			ok = 1;
 		}
 	} else {	/* not indexed: through the folders, as before */
-		ok = gba_boxart_load_sd(v, &roms[g], scratch, SNES_BOXART_STAGE_MAX, region + off, SNES_BOXART_SLOT,
-					off, &s_boxart_full[g]) == 0;
+		int r = gba_boxart_load_sd(v, &roms[g], scratch, SNES_BOXART_STAGE_MAX, region + off, SNES_BOXART_SLOT,
+					   off, &s_boxart_full[g]);
+		ok = r == 0;
+		a->unread = r == FAT_EIO;
 	}
 	if (!ok) { a->state = ART_NONE; s_boxart_full[g].w = 0; return -1; }
 	a->slot = (uint16_t)s;
@@ -834,10 +830,10 @@ int gba_menu_boxart_probe(int i, int *state, int *slot, int *w, int *h)
 	*w = s_boxart_full[i].w; *h = s_boxart_full[i].h;
 	return 0;
 }
-/* does game i have art on the card (read or not) */
+/* does game i have art on the card (read or not; also when the card could not be read for it) */
 int gba_menu_boxart_has(int i)
 {
-	return s_art && i >= 0 && i < s_art_n && s_art[i].state != ART_NONE;
+	return s_art && i >= 0 && i < s_art_n && (s_art[i].state != ART_NONE || s_art[i].unread);
 }
 
 /* Present the frame the menu drew into the canvas: the power-hold bar on top, then the present
@@ -1016,6 +1012,7 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 	int do_reverse = g_reverse_punch;	/* consume now so a failed re-entry (pack missing)
 						 * cannot leave a stale reverse armed for next time */
 	g_reverse_punch = 0;
+	if (do_reverse) s_launch_resumes = 0;
 	/* Calibrate the analog joypad once here at the carousel (sticks centred / triggers released,
 	 * before any game): powers the rail, inits the SGM58031, and samples the rest baseline. */
 	{ extern void ayaneo_joypad_calibrate(int force); ayaneo_joypad_calibrate(0); }
@@ -1036,7 +1033,7 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 			/* the game whose name it is; then one whose name it is in the form before 1.1 */
 			for (want = 2; want >= 1; want--)
 				for (k = 0; k < nrom; k++)
-					if (gba_sd_resume_is(roms[k].name, rn) == want) { g_dbg_resume[2] = k + 1; s_launch_resumes = 1; return k; }
+					if (gba_sd_resume_is(roms[k].name, rn) == want) { g_dbg_resume[2] = k + 1; s_launch_resumes = roms[k].first_clus; return k; }
 		}
 	}
 	/* the Current theme is a menu of its own: it runs instead of this one, and hands back here

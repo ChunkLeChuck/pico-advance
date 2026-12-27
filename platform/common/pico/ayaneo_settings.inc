@@ -423,7 +423,6 @@ int ayaneo_brightness_step(int dir)
 int ayaneo_brightness_pct(void) { return s_brightness * 100 / AYANEO_BL_MAX; }
 
 /* ---- boot behaviour + video settings (all persisted) ---- */
-int ayaneo_get_load_on_boot(void)   { return s_load_on_boot; }
 int ayaneo_get_skip_boot(void)      { return s_skip_boot; }
 int ayaneo_get_skip_gba_intro(void)   { return s_skip_gba_intro; }
 void ayaneo_set_skip_gba_intro(int v) { s_skip_gba_intro = v ? 1 : 0; }

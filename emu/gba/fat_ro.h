@@ -290,6 +290,20 @@ typedef struct {
 	uint32_t ex_dir_len;      /* exFAT: a directory's data length (its allocation) */
 } fat_dirent;
 
+#define FAT_ERR 0xFFFFFFFFu     /* in place of a cluster: the FAT cannot be read (no cluster has this number) */
+#define FAT_EIO (-5)            /* fat_open, fat_opendir: the card cannot be read, what was asked for may be there */
+
+/* A damaged directory's chain may go round. Called with each cluster the walk comes to: 1 when it was
+ * there before. (The cluster after a power of two hops is kept in *mark: a walk that goes round meets
+ * it. Both are 0 at the start.) */
+static inline int fat_round(uint32_t c, uint32_t *hops, uint32_t *mark)
+{
+	if (c == *mark) return 1;
+	++*hops;
+	if (!(*hops & (*hops - 1u))) *mark = c;
+	return 0;
+}
+
 typedef struct {
 	fat_vol *v;
 	uint32_t cluster;         /* current cluster (0 = FAT16 fixed root) */
@@ -297,8 +311,8 @@ typedef struct {
 	uint32_t ent_in_sec;      /* dir-entry index within the sector (0..15) */
 	uint32_t root_sec;        /* FAT16 root: absolute sector cursor */
 	uint32_t root_left;       /* FAT16 root: sectors remaining */
-	uint32_t hops;            /* cluster hops taken (loop guard vs a corrupt chain) */
-	uint8_t  end;
+	uint32_t hops, mark;      /* fat_round's */
+	uint8_t  end;             /* 1 the end; 2 the card cannot be read: there may be more */
 	uint8_t  ex_nofat;        /* exFAT: contiguous directory */
 	uint32_t ex_first;        /* exFAT: first cluster of the directory */
 	uint32_t ex_len;          /* exFAT: directory data length (0 = unknown: the root) */
@@ -309,8 +323,14 @@ typedef struct {
 	fat_vol *v;
 	uint32_t first_clus;
 	uint32_t size;
+	uint32_t own;             /* fat_own's number of it */
 	uint8_t  ex_nofat;        /* exFAT: contiguous file */
 } fat_file;
+/* a file at the place a listing gave, with no look-up of its name */
+static inline void fat_file_at(fat_file *f, fat_vol *v, uint32_t first_clus, uint32_t size, uint8_t ex_nofat)
+{
+	f->v = v; f->first_clus = first_clus; f->size = size; f->own = 0; f->ex_nofat = ex_nofat;
+}
 
 /* Probe the block device (MBR or bare VBR), locate the first FAT16/32 volume,
  * parse its BPB. Returns 0 on success, negative on failure (no card / not FAT). */
@@ -322,15 +342,23 @@ int fat_opendir_entry(fat_vol *v, const fat_dirent *e, fat_dir *d);
 /* Attach a sector-write callback so the volume can be modified via fat_wr.c. */
 void fat_set_writer(fat_vol *v, fat_write_fn wr);
 
-/* Open the directory at `path` ("/", "/roms/gba", case-insensitive). 0 on ok. */
+/* Open the directory at `path` ("/", "/roms/gba", case-insensitive). 0 on ok, FAT_EIO, or another
+ * negative number when it is not there. */
 int fat_opendir(fat_vol *v, const char *path, fat_dir *d);
 /* Fetch the next real entry (skips volume-label/deleted/. and ..). Returns 1 if
- * `e` was filled, 0 at end. */
+ * `e` was filled, 0 at end (d->end says which). */
 int fat_readdir(fat_dir *d, fat_dirent *e);
 
-/* Open a file by full path. 0 on ok, negative if not found / is a dir. */
+/* Open a file by full path. 0 on ok, FAT_EIO, or another negative number if not found / is a dir. */
 int fat_open(fat_vol *v, const char *path, fat_file *f);
 /* Read `len` bytes at byte offset `off`. Returns bytes read (may be < len at EOF). */
 uint32_t fat_read(fat_file *f, uint32_t off, void *buf, uint32_t len);
+
+/* The console's own files (/gammaos, the core's options) are read once and later written whole from
+ * memory. One that the card did not give then is noted here, by its number: fat_wr_put does not
+ * write over it what was made without it, if the card can give it after all. */
+uint32_t fat_own(const char *path);     /* the number of such a file; 0 for any other */
+void fat_note(uint32_t own, int unread);
+int fat_noted(uint32_t own);
 
 #endif

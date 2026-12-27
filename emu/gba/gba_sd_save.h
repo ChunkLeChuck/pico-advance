@@ -9,7 +9,11 @@
 
 #include "fat_ro.h"
 
-/* Read <dir>/<rombase>.<ext> into dst (<= cap). Returns bytes read, 0 if absent. */
+/* Read <dir>/<rombase>.<ext> into dst (<= cap). Returns bytes read, 0 if absent, -1 if the card
+ * cannot be read: it may be there. */
+int gba_sd_load_named(fat_vol *v, const char *dir, const char *romname,
+		      const char *ext, unsigned char *dst, uint32_t cap);
+/* The same, 0 for both: for what the console can do without. */
 uint32_t gba_sd_read_named(fat_vol *v, const char *dir, const char *romname,
 			   const char *ext, unsigned char *dst, uint32_t cap);
 
@@ -46,7 +50,7 @@ int  gba_sd_legacy_own(const char *key, char *out, int cap);
 int gba_sd_resume_is(const char *key, const char *rec);
 
 /* Convenience wrappers for the fixed layout. slot 0..9 -> ".st0".."st9". */
-uint32_t gba_sd_load_sav(fat_vol *v, const char *rom, unsigned char *dst, uint32_t cap);
+int      gba_sd_load_sav(fat_vol *v, const char *rom, unsigned char *dst, uint32_t cap);
 int      gba_sd_write_sav(fat_vol *v, const char *rom, const void *buf, uint32_t len);
 uint32_t gba_sd_load_state(fat_vol *v, const char *rom, int slot, unsigned char *dst, uint32_t cap);
 int      gba_sd_write_state(fat_vol *v, const char *rom, int slot, const void *buf, uint32_t len);

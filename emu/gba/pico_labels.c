@@ -746,7 +746,7 @@ int pico_labels_tick(fat_vol *v, const gba_rom_entry *roms, int nrom, int may_ru
 	case L_CRC: {
 		fat_file f;
 		uint32_t n = r->size - L.off < CRC_STEP ? r->size - L.off : CRC_STEP;
-		f.v = v; f.first_clus = r->first_clus; f.size = r->size; f.ex_nofat = r->ex_nofat;
+		fat_file_at(&f, v, r->first_clus, r->size, r->ex_nofat);
 		if (n && fat_read(&f, L.off, mem(M_CRC), n) != n) { L.at++; L.done++; L.st = L_NEXT; return 1; }
 		L.crc = (uint32_t)crc32(L.crc, mem(M_CRC), n);
 		L.off += n;

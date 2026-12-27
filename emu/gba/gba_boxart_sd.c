@@ -37,14 +37,15 @@ static int same_ci(const char *a, const char *b)
 }
 
 /* the file in dir that starts at cluster clus, or (name given) of that name, into e: 1 found, 0 not
- * there, -1 no such folder */
+ * there, -1 the card cannot be read */
 static int file_find(fat_vol *v, const char *dir, const char *name, uint32_t clus, fat_dirent *e)
 {
 	static fat_dir d;
-	if (fat_opendir(v, dir, &d) != 0) return -1;
+	int r = fat_opendir(v, dir, &d);
+	if (r != 0) return r == FAT_EIO ? -1 : 0;
 	while (fat_readdir(&d, e) == 1)
 		if (!e->is_dir && (name ? fat_name_eq(name, e->name) : e->first_clus == clus)) return 1;
-	return 0;
+	return d.end == 2 ? -1 : 0;
 }
 int gba_sd_delete_game(fat_vol *v, const gba_rom_entry *rom)
 {
@@ -52,12 +53,18 @@ int gba_sd_delete_game(fat_vol *v, const gba_rom_entry *rom)
 	static fat_dirent e;
 	const char *dir = gba_sd_rom_dir(rom), *home = gba_boxart_home_dir((int)rom->type);
 	char art[112], nm[288];
+	int k, r = -1;
+	if (rom->first_clus < 2) return -1;
 	if (card_writer_flush) card_writer_flush();
-	/* the game first (a card that takes no write keeps both), looked for again after: a name the
-	 * delete does not match is left alone without an error */
-	if (rom->first_clus < 2 || file_find(v, dir, 0, rom->first_clus, &e) != 1 ||
-	    fat_wr_delete(v, dir, e.name, e.first_clus) != 0 || file_find(v, dir, 0, rom->first_clus, &e) != 0)
-		return -1;
+	/* The game first (a card that takes no write keeps both). Whether it is gone, its folder says: a
+	 * name the delete does not match is left alone without an error, and an error may come after the
+	 * game went. The delete's own word counts only when the folder cannot be read. */
+	k = file_find(v, dir, 0, rom->first_clus, &e);
+	if (k == 1) {
+		r = fat_wr_delete(v, dir, e.name, e.first_clus);
+		k = file_find(v, dir, 0, rom->first_clus, &e);
+	}
+	if (k == 1 || (k < 0 && r != 0)) return -1;
 	/* its label, where gba_boxart_load_sd reads it (not the older cut names: they may be another
 	 * game's) */
 	gba_boxart_dir(rom, art, sizeof art);
@@ -74,7 +81,7 @@ int gba_boxart_load_sd(fat_vol *v, const gba_rom_entry *rom,
 {
 	char dir[112];
 	const char *home;
-	unsigned int n;
+	int n;
 	unsigned short w = 0, h = 0;
 
 	if (!v || !rom || !scratch || !dst || !out)
@@ -85,21 +92,21 @@ int gba_boxart_load_sd(fat_vol *v, const gba_rom_entry *rom,
 
 	/* The compact .ART for this ROM: <its folder>/boxart/<rombase>.ART, then GammaOS's own
 	 * /roms/<system>/boxart (the art a release ships) for a game kept elsewhere.
-	 * gba_sd_read_named strips the ROM's extension and appends "ART". */
+	 * gba_sd_load_named strips the ROM's extension and appends "ART". */
 	gba_boxart_dir(rom, dir, sizeof dir);
-	n = gba_sd_read_named(v, dir, rom->name, "ART", scratch, scratch_cap);
-	if (n < 12 && !same_ci(dir, home))
-		n = gba_sd_read_named(v, home, rom->name, "ART", scratch, scratch_cap);
+	n = gba_sd_load_named(v, dir, rom->name, "ART", scratch, scratch_cap);
+	if (n >= 0 && n < 12 && !same_ci(dir, home))
+		n = gba_sd_load_named(v, home, rom->name, "ART", scratch, scratch_cap);
 	if (n < 12)			/* missing / empty / too small for a header */
-		return -2;
+		return n < 0 ? FAT_EIO : -2;
 
-	if (gba_boxart_decode(scratch, n, dst, dst_cap, &w, &h) != 0)
+	if (gba_boxart_decode(scratch, (unsigned)n, dst, dst_cap, &w, &h) != 0)
 		return -3;
 
 	out->w = w;
 	out->h = h;
 	out->flags = SNES_IMG_RGB565;
-	out->pad = (unsigned short)gba_boxart_shell(scratch, n);	/* the cart's shell */
+	out->pad = (unsigned short)gba_boxart_shell(scratch, (unsigned)n);	/* the cart's shell */
 	out->pixels = pixels_off;	/* caller: dst == pack_base + pixels_off */
 	return 0;
 }

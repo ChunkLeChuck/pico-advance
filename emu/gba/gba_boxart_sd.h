@@ -18,7 +18,7 @@
  * `dst`/`dst_cap`, which the caller guarantees equals (pack_base + pixels_off) so
  * `out->pixels` can be resolved by snes_img_pixels. On success fills `out` (w, h,
  * flags, pixels_off) and returns 0; returns negative if the tile is absent or
- * invalid (the caller then draws the placeholder cart).
+ * invalid (the caller then draws the placeholder cart), FAT_EIO if the card cannot be read.
  */
 int gba_boxart_load_sd(fat_vol *v, const gba_rom_entry *rom,
 		       unsigned char *scratch, unsigned scratch_cap,
