@@ -4,6 +4,7 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]   # a tag v<VERSION> makes a draft release (the build job's last step)
+    paths-ignore: [ 'README.md', 'documentation/**' ]   # these alone build nothing (a tag always builds)
   workflow_dispatch:
     inputs:
       rec:
