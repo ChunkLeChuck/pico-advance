@@ -656,16 +656,16 @@ int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *
 		first = bm_find_run(&bm, need);
 		if (first) {
 			uint32_t i;
-			for (i = 0; i < need; i++) if (bm_set(&bm, first + i, 1) != 0) return -4;
+			for (i = 0; i < need; i++) if (bm_set(&bm, first + i, 1) != 0) return -5;
 		} else {
 			uint32_t prev = 0, i, c = 2u, got = 0;
 			nofat = 0;
 			for (i = 0; i < need; i++) {
 				int a = 1;                   /* (still 1: the card is full; -1: it cannot be read) */
 				while (c < v->total_clusters + 2u && (a = bm_get(&bm, c)) > 0) c++;
-				if (a != 0) { if (first) free_clusters(v, &bm, first, 0, got * cb); bm_flush(&bm); return -4; }
-				if (bm_set(&bm, c, 1) != 0 || fat_set(v, c, 0xFFFFFFFFu) != 0) return -4;
-				if (prev && fat_set(v, prev, c) != 0) return -4;
+				if (a != 0) { if (first) free_clusters(v, &bm, first, 0, got * cb); bm_flush(&bm); return a > 0 ? -4 : -5; }
+				if (bm_set(&bm, c, 1) != 0 || fat_set(v, c, 0xFFFFFFFFu) != 0) return -5;
+				if (prev && fat_set(v, prev, c) != 0) return -5;
 				if (!first) first = c;
 				prev = c; got++; c++;
 			}

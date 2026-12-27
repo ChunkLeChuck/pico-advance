@@ -67,8 +67,8 @@ static int set_fat(fat_vol *v, uint32_t n, uint32_t val)
 	return 0;
 }
 
-/* Claim a free cluster (FAT==0), mark EOC, optionally link prev->new. 0 = full, or an error.
- * hint (optional): scan starts there and is advanced past the claimed cluster so
+/* Claim a free cluster (FAT==0), mark EOC, optionally link prev->new. 0 = full, or an error
+ * (hint 0 then). hint (optional): scan starts there and is advanced past the claimed cluster so
  * a run of allocations is linear instead of rescanning from cluster 2 each time
  * (that was O(n^2) FAT-sector reads, the main cost of a multi-cluster save). The
  * hint is only valid within a single monotonic allocation run (no frees), where
@@ -78,13 +78,12 @@ static uint32_t alloc_clus_h(fat_vol *v, uint32_t prev, uint32_t *hint)
 	uint32_t n = (hint && *hint >= 2u) ? *hint : 2u;
 	for (; n < v->total_clusters + 2u; n++) {
 		uint32_t e = get_fat(v, n);
-		if (e == FAT_ERR) return 0;	/* (with the card out, not every cluster of it is tried) */
-		if (e == 0) {
-			if (set_fat(v, n, eoc(v)) != 0) return 0;
-			if (prev >= 2 && set_fat(v, prev, n) != 0) return 0;
-			if (hint) *hint = n + 1u;
-			return n;
-		}
+		int ok;
+		if (e != 0 && e != FAT_ERR) continue;
+		/* (an error ends it: with the card out, not every cluster of it is tried) */
+		ok = e == 0 && set_fat(v, n, eoc(v)) == 0 && (prev < 2 || set_fat(v, prev, n) == 0);
+		if (hint) *hint = ok ? n + 1u : 0;
+		return ok ? n : 0;
 	}
 	return 0;
 }
@@ -464,7 +463,7 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 		uint32_t ahint = 2u;
 		for (i = 0; i < need_clus; i++) {
 			uint32_t c = alloc_clus_h(v, prev, &ahint);
-			if (!c) { if (first) free_chain(v, first); return -4; }   /* disk full */
+			if (!c) { if (first) free_chain(v, first); return ahint ? -4 : -5; }   /* the card is full, or failed */
 			if (!first) first = c;
 			prev = c;
 		}

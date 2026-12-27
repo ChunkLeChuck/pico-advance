@@ -2679,19 +2679,27 @@ volatile int g_gba_test_noio;
 
 /* What a game leaves on the card, on every way out of it: its machine (the sz bytes at st; 0: none to
  * keep) as its suspend point, <game>.sus, apart from the player's own save states, and its battery
- * save. A suspend point holds the save of its moment too, and a start from it brings that one back.
- * So when no new one was written and the save is another than the card's, the older one goes once the
- * save is there (one byte in its place: no start takes a state of another size), and the new one is
- * tried again in its room (a full card). 1: the suspend point was written. */
+ * save, when that is another than the card's. A suspend point holds the save of its moment too, and a
+ * start from it brings that one back, so an older one does not stay beside a newer save: on a full
+ * card it goes first, for its room, else when the new one fails a second time. One byte takes its
+ * place then (no start takes a state of another size, or looks for one under an older form of the
+ * name). 1: the suspend point was written. */
+static int sus_put(const void *st, unsigned n)
+{
+	return gba_sd_write_named(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", st, n);
+}
 static int game_keep(const void *st, unsigned sz, const void *sav, unsigned nsav)
 {
 	const char *nm = s_roms[s_sel_rom].name;
 	unsigned char *was = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;
-	int ok = sz && gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", st, sz) == 0;
-	int older = !ok && (gba_sd_load_sav(&s_sd_vol, nm, was, GBA_DRV_RESERVE / 4) != (int)nsav || memcmp(was, sav, nsav));
-	if (gba_sd_write_sav(&s_sd_vol, nm, sav, nsav) != 0 || !older) return ok;
-	gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", "", 1);
-	return sz && gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", st, sz) == 0;
+	int newer = gba_sd_load_sav(&s_sd_vol, nm, was, GBA_DRV_RESERVE / 4) != (int)nsav || memcmp(was, sav, nsav);
+	int r = sz ? sus_put(st, sz) : -1;
+	int gone = r == -4 && sus_put("", 0) == 0;	/* (a full card) */
+	int s = newer ? gba_sd_write_sav(&s_sd_vol, nm, sav, nsav) : 0;
+	if (r == 0) return 1;
+	if (sz && (gone || s == 0) && sus_put(st, sz) == 0) return 1;
+	if (gone || (newer && s == 0)) sus_put("", 1);
+	return 0;
 }
 /* the running game; state 0: without its machine (it was cut in the middle of a frame) */
 static int game_save(unsigned char *scratch, int state)
