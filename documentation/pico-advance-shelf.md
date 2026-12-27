@@ -89,7 +89,8 @@ is. A file over 64 KB, or one that does not read whole, is left as it is, and K 
 | Shelf, all games one letter | L2 / R2 | nothing |
 | Any | volume / brightness keys | the menu's own bar, as before |
 | First menu of a power on | | focus on the last game played, else the first game |
-| Empty card | | the empty slot and "No games on the card" |
+| No games on the card | power on, or the USB drive ends | no shelf: a label says so until a computer has had the card |
+| Delete game | the card then gives no list | the empty slot and "No games on the card" |
 
 Box art for a cart is its label: `roms/gba/boxart/<rom name>.ART`, 352 x 181, made on the PC by
 `tools/pico_advance/make_labels.py` (or Add games in `setup_app.py`, built by CI into

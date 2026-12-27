@@ -98,8 +98,8 @@ On the shelf, a computer sees the card as USB mass storage (`emu/gba/pico_drive.
 - The card: `gba_sd_give_pc` shuts the console's own access (sd_fat.c), after the card writer and
   the settings writer are idle; `gba_sd_take_back` mounts it again under the FAT write hold.
 - End: Eject (START STOP with LoEj), a SUSPEND (cable out, Safely Remove, the host asleep), 3 s
-  offline, or B twice. Then the list is read again; an empty card shows "No games" and waits for
-  the next computer.
+  offline, or B twice. Then the list is read again. A card without games, then or at power on, has
+  no shelf: the console says "No games" and waits for the next computer.
 - `oem diag` prints `drive: cmds <n> last op <op> len <n> where <1 wait, 2 command, 3 ended>
   readfails <n>`.
 

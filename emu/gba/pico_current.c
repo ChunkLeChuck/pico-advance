@@ -4516,15 +4516,17 @@ static void drive_screen(void)
 		drive_frame(&a, &b);
 	}
 }
-/* No games after the USB drive (gba_driver.c): the label says so until the next computer has had
- * the card (the cable out and in again), then the driver lists the card again. The power key and
- * Auto sleep as on the shelf (gba_menu_present: the console has the card here); the label drawn
- * again while the power key's bar may be on it. */
+/* No games on the card, at power on or after the USB drive (gba_driver.c): the label says so until a
+ * computer has had the card (after a drive: the cable out and in again), then the driver lists the
+ * card again. Nothing of the shelf's is needed: it may not have run yet. The power key and Auto sleep
+ * as on the shelf (gba_menu_present: the console has the card here); the label drawn again while the
+ * power key's bar may be on it. */
 void pico_current_no_games(void)
 {
 	extern int pmic_detect_powerkey(void);
 	static const char *const k_none[] = { "No games on the SD card. Plug", "the console into a computer", "to copy some." };
 	int a, b, key = 0;
+	ayaneo_menu_audio_silence();	/* the start's logo cut short: its sound would loop */
 	drive_label(0, 0, 0, 0);
 	for (;;) {
 		if (key) drive_label(0, 0, 0, 0);

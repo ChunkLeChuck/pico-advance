@@ -930,7 +930,7 @@ static struct {
 	int sel;			/* GS_FINDING: the host picked among s_peer */
 	char note[160];			/* the page's last word, in English (why a start failed, a session ended) */
 	char value[96];
-} G = { -1 };
+} G = { .system = -1, .start_req = -1 };
 
 /* the systems whose games link with the running one's (the two Game Boys share one core) */
 static int gm_links_with(int system)

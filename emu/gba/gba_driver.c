@@ -476,7 +476,6 @@ static const char *gba_sd_current_name(void);   /* the ROM running from the card
  * [2] settings, ms; [4] state write result; [3] is left 0) */
 volatile unsigned int g_dbg_suspend_ms[5];
 volatile int g_dbg_suspend_test;
-static int s_game_live;   /* a game (not the bare BIOS) runs: only then is there anything to save */
 
 /* Netplay with the link cable (pico_netplay.c, armGBA-pico's pico_pair.c): both consoles run both
  * players' machines in lockstep, joined by a cable inside the core, and only the buttons travel.
@@ -500,20 +499,11 @@ unsigned gba_np_stat(unsigned what)
 static void save_for_suspend(unsigned char *scratch)
 {
 	unsigned t0 = gpt4_get_current_tick(), t1, t2, t3;
-	if (s_game_live) {
-		g_dbg_suspend_ms[4] = (unsigned)state_write(scratch);
-		t1 = gpt4_get_current_tick();
-		sav_save(scratch);
-		t2 = gpt4_get_current_tick();
-		{ extern void ayaneo_resume_mark(const char *name); const char *nm = gba_sd_current_name(); if (nm) ayaneo_resume_mark(nm); }
-	} else {
-		/* the bare BIOS (no game on the card, or the list not read): saving here would write
-		 * the BIOS's state and an empty battery save over the selected game's files */
-		extern void ayaneo_resume_clear(void);
-		ayaneo_resume_clear();
-		g_dbg_suspend_ms[4] = 2u;
-		t1 = t2 = gpt4_get_current_tick();
-	}
+	g_dbg_suspend_ms[4] = (unsigned)state_write(scratch);
+	t1 = gpt4_get_current_tick();
+	sav_save(scratch);
+	t2 = gpt4_get_current_tick();
+	{ extern void ayaneo_resume_mark(const char *name); const char *nm = gba_sd_current_name(); if (nm) ayaneo_resume_mark(nm); }
 	ayaneo_settings_save();   /* to the card in the SD build */
 	t3 = gpt4_get_current_tick();
 	g_dbg_suspend_ms[0] = (t1 - t0) / 13000u;
@@ -2610,13 +2600,24 @@ int gba_sd_relist(void)
 	if (s_sel_rom >= s_nrom) s_sel_rom = 0;
 	return s_nrom;
 }
+/* games or box art came: over the link or the network, or from a computer (the USB drive: the card
+ * back first, the new games' labels noted for the shelf, and a newer Pico Advance on the card
+ * installed by a restart) */
+static void sd_games_came(void)
+{
+	extern int pico_drive_finish(fat_vol *v);
+	extern void pico_labels_drive_end(fat_vol *v);
+	int drive = pico_drive_finish(&s_sd_vol);
+	if (drive) pico_labels_drive_end(&s_sd_vol);
+	gba_sd_relist();
+	if (drive) pico_lk_update_after_drive(&s_sd_vol);
+}
 static int gba_sd_rom_select(void)
 {
 	unsigned pitch, W, H;
 	int sel = 0, top = 0, rows, i;
 	int x, y0, rowh = 30;
 	int fade = 15;   /* quick fade in from a full white canvas (~0.25s), GBA-style */
-	if (s_nrom <= 0) return -1;
 
 	/* Preferred: the real SNES-Classic-mini menu (assets from boot_b). Returns -2 if
 	 * the SNES asset pack is not present -> fall through to the plain list so a
@@ -2624,8 +2625,7 @@ static int gba_sd_rom_select(void)
 	{
 		int r;
 		extern void pico_stats_begin(int type, const char *name), pico_stats_end(void);
-		extern void pico_labels_leave(void) __attribute__((weak));	/* pico_labels.c (Pico Advance) */
-		extern void pico_labels_drive_end(fat_vol *v) __attribute__((weak));
+		extern void pico_labels_leave(void), pico_current_no_games(void);
 		sd_bg_wait();   /* fast path: the card listing may still be running */
 		/* the game played before this menu: its time added, or, when it did not start, its start
 		 * taken back */
@@ -2635,30 +2635,15 @@ static int gba_sd_rom_select(void)
 		pico_cheats_game_end();   /* the game played before this menu: its codes go with its core */
 		pico_input_game_end();
 		{ extern int pico_np_armed(unsigned int *delay); pico_np_armed(0); }	/* (armed for a game that did not start) */
-		r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
-		if (pico_labels_leave) pico_labels_leave();	/* the shelf left: labels wait, Wi-Fi as it was */
-		/* -3: a theme was picked on the Display page: the menu again, in that theme; -4: games
-		 * arrived over the link (Receive): the card listed again first */
-		while (r == -3 || r == -4) {
-			if (r == -4) {
-				extern int pico_drive_finish(fat_vol *v) __attribute__((weak));
-				extern void pico_current_no_games(void) __attribute__((weak));
-				int drive = pico_drive_finish && pico_drive_finish(&s_sd_vol);	/* the USB drive ended: the card back */
-				if (drive && pico_labels_drive_end) pico_labels_drive_end(&s_sd_vol);	/* new games' labels, on the shelf */
-				gba_sd_relist();
-				/* the computer left no game the console can read: it says so, and waits for the next
-				 * computer (the menus need a game) */
-				while (drive && s_nrom <= 0 && pico_current_no_games) {
-					pico_current_no_games();
-					pico_drive_finish(&s_sd_vol);
-					gba_sd_relist();
-				}
-				/* a newer Pico Advance on the card: a restart installs it (after the labels' note is
-				 * written; with games only: a start without them has no shelf, so no USB drive) */
-				if (drive && s_nrom > 0) pico_lk_update_after_drive(&s_sd_vol);
+		for (;;) {
+			while (s_nrom <= 0) {	/* the shelf needs a game: the console says so until a computer had the card */
+				pico_current_no_games();
+				sd_games_came();
 			}
 			r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
-			if (pico_labels_leave) pico_labels_leave();
+			pico_labels_leave();	/* the shelf left: labels wait, Wi-Fi as it was */
+			if (r == -4) sd_games_came();
+			else if (r != -3) break;	/* (-3: a theme was picked on the Display page: the menu again, in that theme) */
 		}
 		if (r >= 0) {
 			extern void pico_ra_game_begin(int type) __attribute__((weak));
@@ -2672,9 +2657,10 @@ static int gba_sd_rom_select(void)
 		{ extern void ayaneo_joypad_poll(void); ayaneo_joypad_poll(); }   /* so the stick works in this fallback list too */
 		unsigned k = menu_keys();
 		unsigned int *buf = ayaneo_canvas_back(&pitch, &W, &H);
+		if (pico_sleep_swallow()) k = 0;	/* (Auto sleep: the press that woke the screen) */
 		if (k & MK_UP)   sel = rs_move(sel, s_nrom, 1, 0);
 		if (k & MK_DOWN) sel = rs_move(sel, s_nrom, 0, 1);
-		if ((k & MK_A) && s_nrom > 0) return sel;   /* (none: the card failed as it was listed again) */
+		if (k & MK_A) return sel;
 		rows = ((int)H - 120) / rowh; if (rows < 1) rows = 1;
 		top = rs_scroll(top, sel, rows, s_nrom);
 		x = 40; y0 = 80;
@@ -2698,7 +2684,7 @@ static int gba_sd_rom_select(void)
 			ayaneo_fill_blend(buf, pitch, 0, 0, (int)W, (int)H, 0xFFFFFFFFu, (255 * fade) / 15);
 			fade--;
 		}
-		ayaneo_canvas_present();
+		{ extern void gba_menu_present(void); gba_menu_present(); }	/* (with the power key, as on the shelf) */
 		thread_sleep(16);
 	}
 }
@@ -3484,7 +3470,6 @@ static int game_open(void)
 	s_shut = 0;
 	if (nsav < 0) nsav = gba_sd_load_named(&s_sd_vol, "/saves/gba/backup", rom->name, "sav", sav, GBA_DRV_RESERVE / 2);
 	if (gba_core_start(romsz, s_have_bios ? s_sd_bios : 0) != 0) { gba_rom_set_error(RA_ERR_START); return 0; }
-	s_game_live = 1;
 	gov_game_start();
 	cap = (int)gba_core_backup_size();
 	if (nsav > 0) memcpy(gba_core_backup_ptr(), sav, (size_t)(nsav < cap ? nsav : cap));
@@ -3757,19 +3742,12 @@ static int emu_thread(void *arg)
 				ayaneo_gbc_audio_pause(1);
 				gba_punch_ready = 1;
 			}
-			/* The card thread may still be listing the games: the intro used to cover it, but
-			 * a resumed game skips the intro, and with the list still empty this went to the
-			 * no ROMs branch and ran the bare BIOS for ever (the resume bug). */
+			/* The card thread may still be listing the games: the intro covers it, but a resumed
+			 * game skips the intro. */
 			g_dbg_boot_step = 8;
 			sd_bg_wait();
 			g_dbg_boot_step = 9;
-			if (s_nrom > 0) while (!game_open()) ;
-			/* no ROMs on the card: keep showing the BIOS; with no GBA core either
-			 * there is nothing to run, so wait here with the watchdog fed */
-			else if (!g_core) {
-				GBA_LOG("gba-sd: no games and no GBA core on the card\n");
-				for (;;) { mtk_wdt_restart(); thread_sleep(500); }
-			}
+			while (!game_open()) ;	/* (from here on a game runs, always) */
 		}
 
 		unsigned punch_start = 0;	/* 13 MHz tick the punch-hole began (0 = not yet) */
@@ -4180,7 +4158,7 @@ static int emu_thread(void *arg)
 						sav_save(scratch);
 					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
 					gba_menu_arm_reverse(s_core_lost ? 0 : gba_core_screen());  /* freeze frame for reverse */
-					s_game_live = s_core_lost = 0;	/* (a power off on the shelf saves nothing of it) */
+					s_core_lost = 0;
 					while (!game_open()) ;
 					gba_rewind_arm();	/* fresh game -> fresh rewind timeline */
 					punch_start = 0;	/* re-arm the forward punch */
