@@ -3447,11 +3447,14 @@ static void gba_np_frame(void)
 /* The game picked on the shelf (or brought back at power on), started: 1, or 0 and the shelf says
  * why. All of it is read before the core starts. A suspend point or a save that the card does not
  * give keeps the game closed once, as its next Close would write over it; tried again, it opens
- * with what there is (a bad spot of a card stays bad). */
+ * with what there is (a bad spot of a card stays bad). A game played together starts from the game
+ * itself (its save), not from where either player last left it. When the other console does not
+ * come, the start is as any other: its Close would else put the machine just started over the
+ * suspend point. */
 static int game_open(void)
 {
-	extern int gba_launch_resumes(const gba_rom_entry *rom);
-	static uint32_t s_shut;		/* the game kept closed for that last: its ROM's first cluster */
+	extern int gba_launch_resumes(const gba_rom_entry *rom), pico_np_is_armed(void);
+	static char s_shut[128];	/* the game kept closed for that last: its name */
 	unsigned char *st = GBA_SCRATCH, *sav = GBA_SCRATCH + GBA_DRV_RESERVE / 2, *rp;
 	const gba_rom_entry *rom;
 	int nst = 0, nsav, sz, cap;
@@ -3468,19 +3471,20 @@ static int game_open(void)
 	if (gba_launch_resumes(rom) && !PRESSED(GPIO_B))	/* (B held: from the battery save) */
 		nst = gba_sd_load_named(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
 	nsav = gba_sd_load_sav(&s_sd_vol, rom->name, sav, GBA_DRV_RESERVE / 2);
-	if ((nst < 0 || (nsav < 0 && nst != sz)) && s_shut != rom->first_clus) {	/* (a suspend point holds the save too) */
-		s_shut = rom->first_clus;
+	/* (a suspend point holds the save too, but a start together is from the save) */
+	if ((nst < 0 || (nsav < 0 && (nst != sz || pico_np_is_armed()))) && strcmp(s_shut, rom->name)) {
+		strcpy(s_shut, rom->name);
 		gba_rom_set_error(RA_ERR_READ);
 		return 0;
 	}
-	s_shut = 0;
+	s_shut[0] = 0;
 	if (nsav < 0) nsav = gba_sd_load_named(&s_sd_vol, "/saves/gba/backup", rom->name, "sav", sav, GBA_DRV_RESERVE / 2);
 	if (gba_core_start(romsz, s_have_bios ? s_sd_bios : 0) != 0) { gba_rom_set_error(RA_ERR_START); return 0; }
 	gov_game_start();
 	cap = (int)gba_core_backup_size();
 	if (nsav > 0) memcpy(gba_core_backup_ptr(), sav, (size_t)(nsav < cap ? nsav : cap));
-	if (nst > 0 && nst == sz) gba_core_state_load(st);	/* (another size: another version's) */
 	gba_np_begin(rom, romsz);	/* an armed launch: netplay */
+	if (!s_gba_np && nst > 0 && nst == sz) gba_core_state_load(st);	/* (another size: another version's) */
 	gba_ra_core_ready(romsz);	/* RetroAchievements: the game's set */
 	/* The screen is not blanked: the shelf's last frame stays on it until the opening. The CPU
 	 * thread enters the core afresh: its start flushed the code that thread was in. */

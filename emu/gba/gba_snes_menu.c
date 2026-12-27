@@ -370,13 +370,12 @@ static int            s_have_boxart;
 static const char *const k_lang_locale[8] = { "usa_en", "eur_fr", "eur_de", "eur_es", "eur_it", "eur_nl", "eur_pt", "eur_ru" };
 /* Whether a game being opened carries on from its suspend point (1) or starts from its battery save
  * (0): as Resume on Game Open says, and always the game Resume on Power On brought back, until a game
- * was played (its first start may fail). A game played together starts from the game itself, not
- * from where either player last left it. */
-static uint32_t s_launch_resumes;   /* the game brought back: its ROM's first cluster */
+ * was played (its first start may fail). */
+static char s_launch_resumes[128];   /* the game brought back: its name */
 int gba_launch_resumes(const gba_rom_entry *rom)
 {
-	extern int ayaneo_get_resume_on_open(void), pico_np_is_armed(void);
-	return (rom->first_clus == s_launch_resumes || ayaneo_get_resume_on_open()) && !pico_np_is_armed();
+	extern int ayaneo_get_resume_on_open(void);
+	return !strcmp(rom->name, s_launch_resumes) || ayaneo_get_resume_on_open();
 }
 /* The menu theme in use: the hash of its name, as saved. Nothing saved yet (0) is the Current
  * theme, the default; Classic is saved by its own name once picked. */
@@ -1012,7 +1011,7 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 	int do_reverse = g_reverse_punch;	/* consume now so a failed re-entry (pack missing)
 						 * cannot leave a stale reverse armed for next time */
 	g_reverse_punch = 0;
-	if (do_reverse) s_launch_resumes = 0;
+	if (do_reverse) s_launch_resumes[0] = 0;
 	/* Calibrate the analog joypad once here at the carousel (sticks centred / triggers released,
 	 * before any game): powers the rail, inits the SGM58031, and samples the rest baseline. */
 	{ extern void ayaneo_joypad_calibrate(int force); ayaneo_joypad_calibrate(0); }
@@ -1033,7 +1032,7 @@ int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel)
 			/* the game whose name it is; then one whose name it is in the form before 1.1 */
 			for (want = 2; want >= 1; want--)
 				for (k = 0; k < nrom; k++)
-					if (gba_sd_resume_is(roms[k].name, rn) == want) { g_dbg_resume[2] = k + 1; s_launch_resumes = roms[k].first_clus; return k; }
+					if (gba_sd_resume_is(roms[k].name, rn) == want) { g_dbg_resume[2] = k + 1; strcpy(s_launch_resumes, roms[k].name); return k; }
 		}
 	}
 	/* the Current theme is a menu of its own: it runs instead of this one, and hands back here
