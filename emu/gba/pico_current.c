@@ -100,7 +100,6 @@ extern const unsigned char *gba_menu_boxart(int i, unsigned int *w, unsigned int
 extern int  gba_menu_boxart_shell(int i);
 extern void gba_menu_boxart_budget(int n);
 extern int  gba_menu_boxart_pending(void);
-extern void gba_menu_art_forget(void);
 extern void gba_menu_reverse_into(void (*render)(uint32_t *snap, unsigned int pitch));
 extern void gba_menu_present(void);
 extern int  ayaneo_get_strobe(void);
@@ -1491,13 +1490,14 @@ static void library(void)
 				       * Games page, which the shelf replaces */
 #define PA_SOUND_LEAD (4096.f / 48000.f)   /* s: a sound started is heard this late (the ring's lead,
 				       * a quarter of its 16384 frames: ayaneo_gbc_audio_pause) */
-enum { PA_SHELF, PA_INSERT, PA_EJECT };
+enum { PA_SHELF, PA_INSERT, PA_EJECT, PA_LEAVE };
 static struct {
 	int ready;                    /* the focus survives from one menu run to the next */
 	int phase, rom, sounded;      /* a cart going in or coming out: which game, its sound started */
+	int spr, open;                /* a deleted cart leaving: its build (s_spr), its place left open */
 	int goal;                     /* the focused cart, a place on the shelf (any whole number: it wraps) */
 	float pos, vel;               /* where the shelf is, rolling to goal on its spring */
-	float t;                      /* s into the insert or the eject */
+	float t;                      /* s into the insert, the eject or the leaving */
 	int rep_dir, rep_n;           /* a held roll key (L1, R1, D-pad left or right), and its repeats so far */
 	float rep;                    /* s to its next repeat */
 	float a_held;                 /* s A has been held (PA_A_HOLD_S: the hidden insert) */
@@ -1649,6 +1649,12 @@ static void pa_build(uint32_t *dst, int rom, const unsigned char *px, unsigned i
 	}
 	g_fb = fb; g_W = W; g_H = H; g_track = track;
 }
+/* build i in a box (px) */
+static void pa_spr_draw(int i, float x, float y, float w, float h)
+{
+	s_spr[i].use = ++s_spr_clock;
+	pa_blit(g_fb, g_W, g_H, pa_spr_at(i), s_pa_shell.w, s_pa_shell.h, (int)(x + .5f), (int)(y + .5f), (int)(w + .5f), (int)(h + .5f));
+}
 /* a cart in a box (px): its build from the cache, made again once its label art has come */
 static void pa_cart(int rom, float x, float y, float w, float h)
 {
@@ -1669,8 +1675,7 @@ static void pa_cart(int rom, float x, float y, float w, float h)
 		pa_build(pa_spr_at(k), rom, px, sw, sh, px ? gba_menu_boxart_shell(rom) : 0);
 		s_spr[k].rom = rom; s_spr[k].art = px != 0;
 	}
-	s_spr[k].use = ++s_spr_clock;
-	pa_blit(g_fb, g_W, g_H, pa_spr_at(k), s_pa_shell.w, s_pa_shell.h, (int)(x + .5f), (int)(y + .5f), (int)(w + .5f), (int)(h + .5f));
+	pa_spr_draw(k, x, y, w, h);
 }
 
 /* the seat of the cart going in or coming out, 0 on the shelf .. 1 in the slot */
@@ -1684,7 +1689,9 @@ static float pa_seat(void)
 static void shelf_draw(void)
 {
 	float k = (float)g_H / PA_DH, mid = (float)g_W / 2 / k;
-	int n = pa_n(), band = (int)(PA_BAND_Y * k + .5f), moving = P.phase != PA_SHELF;
+	int n = pa_n(), band = (int)(PA_BAND_Y * k + .5f), moving = P.phase == PA_INSERT || P.phase == PA_EJECT;
+	int open = P.phase == PA_LEAVE && P.open;
+	float gap = open ? pa_gap(P.t) : 0;
 	if (s_pa_wood) memcpy(g_fb, (const void *)PA_WOOD_PA, (size_t)g_W * g_H * 4);   /* the slot's back on it */
 	else { fill(0, 0, g_W, g_H, 0x2B1E17u, 256); draw_img(&s_pa_back, 0, band, 256); }
 	if (!n) text(&A.empty, g_W / 2, (int)(PA_FOOT * k) - U(60), tr("No games on the card"), C_INK, 256, 1, 0, 0);
@@ -1692,10 +1699,13 @@ static void shelf_draw(void)
 		int base = (int)P.pos - (P.pos < (float)(int)P.pos), d;
 		for (d = -2; d <= 3; d++) {
 			int p = base + d;
-			float off = (float)p - P.pos, s = pa_scale(off), w = PA_CART_W * s, h = PA_CART_H * s;
-			float cx = mid + off * PA_CART_W;
+			float off = (float)p - P.pos, s, w, h, cx;
 			if (moving && pa_wrap(p - P.goal, n) == 0) continue;   /* drawn below, on its way (no copy left) */
-			if (n == 1 && p != P.goal) continue;   /* one game: the one cart */
+			if (n == 1 && p != P.goal && !(open && p == P.goal - 1)) continue;   /* one game: the one cart */
+			if (p >= P.goal) off += gap;   /* a deleted cart's place: the ones after it close it */
+			else if (n == 1) off -= 1 - gap;   /* (one game now: its copy at the left goes) */
+			s = pa_scale(off); w = PA_CART_W * s; h = PA_CART_H * s;
+			cx = mid + off * PA_CART_W;
 			if ((cx + w / 2) * k <= 0 || (cx - w / 2) * k >= (float)g_W) continue;
 			pa_cart(pa_rom(p), (cx - w / 2) * k, (PA_FOOT - h) * k, w * k, h * k);
 		}
@@ -1704,6 +1714,8 @@ static void shelf_draw(void)
 			pa_cart_box(pa_seat(), mid + ((float)P.goal - P.pos) * PA_CART_W, mid, &x, &y, &w, &h);
 			pa_cart(P.rom, x * k, y * k, w * k, h * k);
 		}
+		if (P.phase == PA_LEAVE && P.spr >= 0)   /* a deleted cart, up and out over the shelf */
+			pa_spr_draw(P.spr, (mid - PA_CART_W / 2) * k, (PA_FOOT - PA_CART_H - pa_lift(P.t)) * k, PA_CART_W * k, PA_CART_H * k);
 	}
 	draw_img(&s_pa_front, 0, band, 256);
 	{	/* the time at the right of the bar, the battery left of it (Settings, Shelf: the time and the
@@ -1730,7 +1742,7 @@ static void shelf_draw(void)
 				fill(x - w, y + (int)(6 * k), w * done / total, h, C_INK, 220);
 			}
 		}
-		if (n && !moving) {	/* at the left: how long the cart in front has been played */
+		if (n && P.phase == PA_SHELF) {	/* at the left: how long the cart in front has been played */
 			unsigned int secs;
 			long long last;
 			char p[96];
@@ -1851,8 +1863,31 @@ static int pa_tick(float dt)
 		P.t += dt;
 		if (P.t >= PA_EJECT_S) P.phase = PA_SHELF;
 	}
+	if (P.phase == PA_LEAVE && (P.t += dt) >= PA_LEAVE_S) P.phase = PA_SHELF;
 	pa_pump();
 	return -1;
+}
+/* Delete game took game d off the card: the card listed again, the shelf on the next cart, and d's
+ * cart, as it is built, leaves */
+static void pa_deleted(int d)
+{
+	extern int gba_sd_relist(void);
+	extern void gba_menu_boxart_drop(const gba_rom_entry *roms, int i);
+	int was = s_nrom, i;
+	gba_menu_boxart_drop(s_roms, d);
+	s_nrom = gba_sd_relist();
+	roster_build();
+	recent_load();
+	gba_menu_boxart_load(s_roms, s_nrom);
+	lui_set_roms(s_roms, s_nrom);
+	nui_set_roms(gba_sd_menu_vol(), s_roms, s_nrom);
+	P.phase = PA_LEAVE; P.t = 0; P.spr = -1;
+	P.open = s_nrom < was;   /* (else the same game in another file took its place in the list) */
+	P.pos = (float)P.goal; P.vel = 0;
+	for (i = 0; i < s_spr_n; i++) {   /* the other builds: made again, the games' numbers changed */
+		if (s_spr[i].rom == d) { P.spr = i; s_spr[i].use = ++s_spr_clock; }
+		s_spr[i].rom = -1;
+	}
 }
 
 /* ---- search -------------------------------------------------------------------------------------
@@ -2489,8 +2524,8 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				return -4;
 			}
 		}
-		/* new games' labels after the USB drive (held under a Link screen) */
-		if (pico_labels_tick(gba_sd_menu_vol(), roms, nrom, !s_pa_link)) dirty = 1;
+		/* new games' labels after the USB drive (held under a Link screen, and while a deleted cart leaves) */
+		if (pico_labels_tick(gba_sd_menu_vol(), s_roms, s_nrom, !s_pa_link && P.phase != PA_LEAVE)) dirty = 1;
 		{	/* the clock in the header turns over: the menu is drawn again */
 			static long long shown_min = -1;
 			long long m = pico_clock_local() / 60;
@@ -2611,12 +2646,13 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 					if (s_pa_del.rom >= 0 && s_pa_del.held >= PA_DEL_HOLD_S) {
 						pico_labels_leave();	/* (it may be reading this game) */
 						if (gba_sd_delete_game(gba_sd_menu_vol(), &s_roms[s_pa_del.rom]) == 0) {
-							gba_menu_art_forget();	/* (a copy in another file may take its place in the list: the same list) */
-							S.tab = TAB_GAMES; S.set_page = SPAGE_MAIN; S.set_sel = 0;
-							ayaneo_set_cpu_mhz(saved_mhz);
-							return -4;	/* the card listed again; the shelf opens where it was: on the next cart */
-						}
-						s_pa_del.held = -1; s_pa_del.failed = 1;
+							pa_deleted(s_pa_del.rom);
+							s_pa_del.rom = -1;
+							launch_gate = 1;	/* (A still held: it puts no cart in) */
+							S.tab = TAB_GAMES; S.dip = .45f;
+							keys_hold(); pa_keys_wait();
+							prev = gpt4_get_current_tick();	/* (the card's time is none of the leaving's) */
+						} else { s_pa_del.held = -1; s_pa_del.failed = 1; }
 					}
 					dirty = 1;
 				} else if (S.tab == TAB_SETTINGS && s_pa_net) {	/* Wi-Fi or RetroAchievements: its flow */

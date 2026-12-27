@@ -30,6 +30,9 @@
 #define PA_CATCH_IN   .42f      /* of the seat: the cart's foot meets the lip */
 #define PA_CATCH_OUT  .62f      /* and has caught */
 #define PA_CREEP      .03f      /* of the way, while it catches */
+#define PA_LIFT_S     .70f      /* s: a deleted cart is out of the top of the screen */
+#define PA_CLOSE_AT   .42f      /* s: the carts after it start to close its place */
+#define PA_LEAVE_S    .90f      /* s: they have */
 #define PA_OMEGA      16.f      /* the shelf's spring, per second */
 #define PA_REPEAT_S   .40f      /* a held Left or Right: the first repeat */
 
@@ -78,6 +81,18 @@ static inline void pa_cart_box(float seat, float cx, float mid, float *x, float 
 	float cw = PA_CART_W + (PA_SEAT_W - PA_CART_W) * k, ch = PA_CART_H + (PA_SEAT_H - PA_CART_H) * k;
 	float c = cx + (mid - cx) * k, foot = foot0 + (foot1 - foot0) * t;
 	*w = cw; *h = ch; *x = c - cw / 2; *y = foot - ch;
+}
+
+/* A deleted cart at t s: how far it has risen (design pixels), slowly at first, then faster */
+static inline float pa_lift(float t)
+{
+	float u = t / PA_LIFT_S;
+	return PA_FOOT * u * u * u;
+}
+/* and how much of its place is still open, 1..0 */
+static inline float pa_gap(float t)
+{
+	return 1 - pa_smooth((t - PA_CLOSE_AT) / (PA_LEAVE_S - PA_CLOSE_AT));
 }
 
 /* One step of the shelf's spring: pos and vel move towards goal over dt s, critically damped. */

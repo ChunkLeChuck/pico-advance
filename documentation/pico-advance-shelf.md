@@ -36,6 +36,10 @@ The shelf wraps round: after the last game comes the first.
 - Then the menu's own opening (a crossfade from the seated scene to the game).
 - Eject: after the menu's closing crossfade from the game to the seated scene, the seat goes
   1 to 0 over 0.45 s, and the eject sound is heard as it starts.
+- A deleted cart (Settings, Shelf, Delete game), 0.90 s: it rises from its place, slowly at first,
+  and is out of the top of the screen at 0.70 s (time cubed), at the insert's mean speed. From
+  0.42 s the carts after it close its place, on the quintic smoothstep. The card is listed again
+  before it starts, and the other carts keep their labels.
 - A sound is heard 85 ms after it starts: the sound ring keeps 4096 frames of lead at 48 kHz. So
   each sound starts 85 ms before it must be heard; the eject holds the cart 85 ms first.
 
@@ -58,6 +62,12 @@ The shelf wraps round: after the last game comes the first.
 | Ejecting | any key | ignored |
 | Ejecting | first frame | eject sound starts; the cart holds 85 ms, then rises |
 | Ejecting | t reaches 0.45 s (after the hold) | Shelf |
+| Delete game | A held 2 s, the card took it | the shelf on the next game (after the last game: the first); the deleted cart Leaving |
+| Delete game | A held 2 s, the card did not take it | its label says so, stay |
+| Leaving | any key | ignored; A, still held from the delete, does nothing until it is let go |
+| Leaving | t reaches 0.90 s | Shelf |
+| Leaving, 1 game left | | its copy at the left rolls out to the left |
+| Leaving, the same game in another file | the new list has it in the same place | it is there under the leaving cart; no place closes |
 | Shelf, 1 game | L1 / R1, D-pad left / right | nothing; the one cart only, no copies at the sides |
 | Settings opens or closes, or the shelf starts | a key still held | does nothing more until it is let go |
 | Shelf, 2 games | | the other game at both sides (the wrap) |

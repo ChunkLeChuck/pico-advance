@@ -103,6 +103,17 @@ int main(void)
 		}
 		prev_t = t; prev_y = y;
 	}
+	/* a deleted cart: from its place out of the top, only upwards; its place, open at first, closes
+	 * behind it, all of it by the end */
+	NEAR("the deleted cart starts in its place", pa_lift(0), 0, 1e-6);
+	NEAR("its foot at the top of the screen", pa_lift(PA_LIFT_S), PA_FOOT, 1e-3);
+	NEAR("its place open", pa_gap(0), 1, 1e-6); NEAR("its place closed", pa_gap(PA_LEAVE_S), 0, 1e-6);
+	check(PA_CLOSE_AT < PA_LIFT_S && PA_LIFT_S < PA_LEAVE_S, "the order of the leaving", PA_LIFT_S, PA_LEAVE_S);
+	for (i = 1; i <= 1000; i++) {
+		float t0 = PA_LEAVE_S * (i - 1) / 1000, t1 = PA_LEAVE_S * i / 1000;
+		check(pa_lift(t1) > pa_lift(t0) && pa_lift(t1) - pa_lift(t0) < 4, "the deleted cart jumps", pa_lift(t1) - pa_lift(t0), 0);
+		check(pa_gap(t1) <= pa_gap(t0) + 1e-6f && pa_gap(t0) - pa_gap(t1) < .01f, "its place jumps", pa_gap(t0) - pa_gap(t1), 0);
+	}
 	for (i = 0; i <= 30; i++) NEAR("e^-x", pa_exp_neg(i / 10.f), exp(-i / 10.0), 1e-4);
 
 	{	/* the spring: a place to the right, settled within 0.5 s at 60 Hz, never past */

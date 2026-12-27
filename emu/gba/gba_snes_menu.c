@@ -533,12 +533,14 @@ static void art_lock(void)
 }
 static void art_unlock(void) { mutex_release(&s_boxart_mtx); }
 
-static unsigned int list_sig(const gba_rom_entry *roms, int nrom)
+/* the list's hash; without game skip, unless that is -1 */
+static unsigned int list_sig(const gba_rom_entry *roms, int nrom, int skip)
 {
-	unsigned int h = 2166136261u ^ (unsigned)nrom;
+	unsigned int h = 2166136261u ^ (unsigned)(nrom - (skip >= 0));
 	int i;
 	for (i = 0; i < nrom; i++) {
 		const char *c;
+		if (i == skip) continue;
 		h = (h ^ roms[i].type ^ (roms[i].dir << 8)) * 16777619u;
 		for (c = roms[i].name; *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
 	}
@@ -715,7 +717,7 @@ int gba_menu_boxart_load(const gba_rom_entry *roms, int nrom)
 					       MMU_MEMORY_TYPE_NORMAL_WRITE_BACK | MMU_MEMORY_AP_P_RW_U_NA,
 					       SNES_BOXART_MAP) == 0;
 	s_boxart_full_pk.base = (unsigned char *)SNES_BOXART_PA;
-	sig = list_sig(roms, nrom);
+	sig = list_sig(roms, nrom, -1);
 	s_art_roms = roms;
 	if ((sig != s_art_sig || s_art_stale) && vol && s_boxart_mapped) {	/* a new list (or new art): index it, fill the slots */
 		int ty, got;
@@ -753,6 +755,22 @@ int gba_menu_boxart_load(const gba_rom_entry *roms, int nrom)
 	g_dbg_boxart_tot = (unsigned)s_art_n;
 	art_unlock();
 	return any;
+}
+
+/* Game i of the list was deleted, and the card is about to be listed again: the others keep their
+ * art, when that list is this one without i (gba_menu_boxart_load's hash; else it indexes afresh). */
+void gba_menu_boxart_drop(const gba_rom_entry *roms, int i)
+{
+	int k;
+	if (!s_art || i < 0 || i >= s_art_n) return;
+	art_lock();
+	s_art_sig = list_sig(roms, s_art_n, i);
+	if (s_art[i].slot != ART_NO_SLOT) s_slot_game[s_art[i].slot] = -1;
+	for (k = 0; k < SNES_BOXART_CAP; k++) if (s_slot_game[k] > i) s_slot_game[k]--;
+	s_art_n--;
+	memmove(s_art + i, s_art + i + 1, (size_t)(s_art_n - i) * sizeof *s_art);
+	memmove(s_boxart_full + i, s_boxart_full + i + 1, (size_t)(s_art_n - i) * sizeof *s_boxart_full);
+	art_unlock();
 }
 
 /* A menu's art reads in this frame: 1 normally, 0 while a list scrolls fast (the art comes once it

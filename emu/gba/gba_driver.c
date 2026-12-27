@@ -2652,6 +2652,14 @@ static int s_sel_rom = -1;          /* chosen ROM index (for save/state paths) *
 extern int gba_snes_menu_run(const gba_rom_entry *roms, int nrom, int start_sel);
 
 static void cart_header_refresh(void);   /* after a listing (defined below) */
+/* the card listed again, into the menu's list; how many games it has now */
+int gba_sd_relist(void)
+{
+	s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, 0);
+	cart_header_refresh();
+	if (s_sel_rom >= s_nrom) s_sel_rom = 0;
+	return s_nrom;
+}
 static int gba_sd_rom_select(void)
 {
 	unsigned pitch, W, H;
@@ -2682,25 +2690,21 @@ static int gba_sd_rom_select(void)
 		 * arrived over the link (Receive): the card listed again first */
 		while (r == -3 || r == -4) {
 			if (r == -4) {
-				int total = 0;
 				extern int pico_drive_finish(fat_vol *v) __attribute__((weak));
 				extern void pico_current_no_games(void) __attribute__((weak));
 				int drive = pico_drive_finish && pico_drive_finish(&s_sd_vol);	/* the USB drive ended: the card back */
 				if (drive && pico_labels_drive_end) pico_labels_drive_end(&s_sd_vol);	/* new games' labels, on the shelf */
-				s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
-				cart_header_refresh();
+				gba_sd_relist();
 				/* the computer left no game the console can read: it says so, and waits for the next
 				 * computer (the menus need a game) */
 				while (drive && s_nrom <= 0 && pico_current_no_games) {
 					pico_current_no_games();
 					pico_drive_finish(&s_sd_vol);
-					s_nrom = gba_sd_list_roms(&s_sd_vol, s_roms, s_roms_cap, &total);
-					cart_header_refresh();
+					gba_sd_relist();
 				}
 				/* a newer Pico Advance on the card: a restart installs it (after the labels' note is
 				 * written; with games only: a start without them has no shelf, so no USB drive) */
 				if (drive && s_nrom > 0) pico_lk_update_after_drive(&s_sd_vol);
-				if (s_sel_rom >= s_nrom) s_sel_rom = 0;
 			}
 			r = gba_snes_menu_run(s_roms, s_nrom, s_sel_rom >= 0 ? s_sel_rom : 0);
 			if (pico_labels_leave) pico_labels_leave();
