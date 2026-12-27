@@ -431,13 +431,6 @@ static int dit_next(dit_t *it, uint8_t rec[32])
 	}
 	return 1;
 }
-static int write_entry(fat_vol *v, uint32_t lba, int ent, const uint8_t rec[32])
-{
-	uint8_t b[512];
-	if (rsec(v, lba, b) != 0) return -1;
-	ex_memcpy(b + ent * 32, rec, 32);
-	return wsec(v, lba, b);
-}
 
 /* free the clusters of a file: bitmap bits (+ nothing in the FAT for a contiguous run; the
  * chain entries of a chained file are left, exFAT ignores FAT contents of free clusters) */
@@ -524,10 +517,11 @@ static int update_stream(fat_vol *v, uint32_t str_lba, int str_ent, uint32_t new
 /* grow a directory by one cluster. A contiguous directory extends in place when the next
  * cluster is free; otherwise it is converted to a FAT chain (its clusters linked in the FAT,
  * NoFatChain cleared in the parent) and the new cluster linked on. The root is always chained
- * and has no length to maintain. */
+ * and has no length to maintain. The directory gets the cluster once it is empty and marked as
+ * used on the card (a power cut before that leaves the directory as it was). */
 static int dir_grow(fat_vol *v, bm_t *bm, fat_dir *dir, uint32_t str_lba, int str_ent)
 {
-	uint32_t cb = cbytes(v), nclus = dir->ex_len ? (dir->ex_len + cb - 1u) / cb : 0u, nc, s;
+	uint32_t cb = cbytes(v), nclus = dir->ex_len ? (dir->ex_len + cb - 1u) / cb : 0u, nc, s, link = 0;
 	uint8_t zb[512];
 	ex_memset(zb, 0, 512);
 	if (dir->ex_nofat && dir->ex_len) {
@@ -548,9 +542,11 @@ static int dir_grow(fat_vol *v, bm_t *bm, fat_dir *dir, uint32_t str_lba, int st
 		while ((nx = fat_next(v, last, fatb, &fatb_sec)) != 0 && hops++ < v->total_clusters) last = nx;
 		nc = bm_find_run(bm, 1u);
 		if (!nc) return -1;
-		if (bm_set(bm, nc, 1) != 0 || fat_set(v, nc, 0xFFFFFFFFu) != 0 || fat_set(v, last, nc) != 0) return -1;
+		if (bm_set(bm, nc, 1) != 0 || fat_set(v, nc, 0xFFFFFFFFu) != 0) return -1;
+		link = last;
 	}
 	for (s = 0; s < v->ex_spc; s++) if (wsec(v, clus_lba(v, nc) + s, zb) != 0) return -1;
+	if (bm_flush(bm) != 0 || (link && fat_set(v, link, nc) != 0)) return -1;
 	if (str_lba) {
 		if (update_stream(v, str_lba, str_ent, dir->ex_len + cb, dir->ex_nofat) != 0) return -1;
 		dir->ex_len += cb;
@@ -572,32 +568,38 @@ static int find_slots(fat_vol *v, fat_dir *dir, int need, uint32_t *lba, int *en
 	}
 	return 0;
 }
-/* write `n` entries starting at (lba, ent), crossing sectors (the directory's sectors are
- * consecutive inside a cluster; the slot search guarantees the run stays inside the
- * directory's allocation) */
+/* write a set of `n` entries (19 at most) starting at (lba, ent), crossing sectors (the directory's
+ * sectors are consecutive inside a cluster; the slot search guarantees the run stays inside the
+ * directory's allocation). Each sector in one write, the one with the set's first entry last: a
+ * power cut in between leaves entries without a file, which every reader skips. (A file entry alone
+ * would take the entries of the next file written behind it for its own, and hide that file.) So
+ * the sectors before the last are written as deleted entries first: they may be the end of the
+ * directory, and nothing behind the end is read. */
 static int write_entries(fat_vol *v, fat_dir *dir, uint32_t lba, int ent, const uint8_t *ents, int n)
 {
-	int i;
-	uint8_t fatb[512]; uint32_t fatb_sec = 0xFFFFFFFFu;
-	for (i = 0; i < n; i++) {
-		if (write_entry(v, lba, ent, ents + i * 32) != 0) return -1;
-		/* on to the next entry's place only when there is one: a set that ends on the last
-		 * entry of the directory's last sector must not look past its allocation (that failed
-		 * the write after the set was on the card, which then pointed at freed clusters) */
-		if (i + 1 == n) break;
-		if (++ent >= 16) {
-			ent = 0;
-			/* next sector: within the cluster, or the next cluster of the directory */
-			{
-				uint32_t rel = lba - v->ex_heap_lba, c = (rel >> v->ex_spc_shift) + 2u, s = rel & (v->ex_spc - 1u);
-				if (s + 1u < v->ex_spc) lba++;
-				else {
-					uint32_t nc = dir->ex_nofat ? c + 1u : fat_next(v, c, fatb, &fatb_sec);
-					if (!clus_ok(v, nc)) return -1;
-					lba = clus_lba(v, nc);
-				}
-			}
+	uint8_t b[512]; uint32_t fatb_sec = 0xFFFFFFFFu, at[3];
+	int s = 0, i, k;
+	at[0] = lba;
+	/* the next sector only when there are entries for it: a set may end on the directory's last */
+	for (i = 16 - ent; i < n; i += 16) {
+		uint32_t rel = lba - v->ex_heap_lba, c = (rel >> v->ex_spc_shift) + 2u;
+		if ((rel & (v->ex_spc - 1u)) + 1u < v->ex_spc) lba++;
+		else {                                       /* the next cluster of the directory */
+			c = dir->ex_nofat ? c + 1u : fat_next(v, c, b, &fatb_sec);
+			if (!clus_ok(v, c)) return -1;
+			lba = clus_lba(v, c);
 		}
+		at[++s] = lba;
+	}
+	for (k = -s; k <= s; k++) {                          /* sectors 0 to s - 1 deleted, then s to 0 in use */
+		int q = k < 0 ? s + k : s - k;
+		if (rsec(v, at[q], b) != 0) return -1;
+		for (i = q ? q * 16 - ent : 0; i < n && i < (q + 1) * 16 - ent; i++) {
+			uint8_t *e = b + (ent + i - q * 16) * 32;
+			ex_memcpy(e, ents + i * 32, 32);
+			if (k < 0) e[0] &= 0x7F;
+		}
+		if (wsec(v, at[q], b) != 0) return -1;
 	}
 	return 0;
 }
@@ -750,7 +752,9 @@ int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *
 		while (!find_slots(v, &dir, nents, &slba, &sent)) {
 			if (tries++ > 2 || dir_grow(v, &bm, &dir, str_lba, str_ent) != 0) { rc = -7; goto fail; }
 		}
-		if (write_entries(v, &dir, slba, sent, set, nents) != 0) { rc = -8; goto fail; }
+		/* its clusters are marked as used on the card before an entry has them: a power cut in
+		 * between would give them to the next file too */
+		if (bm_flush(&bm) != 0 || write_entries(v, &dir, slba, sent, set, nents) != 0) { rc = -8; goto fail; }
 	}
 	/* the old file, if any, goes last: a power cut before this point leaves it intact */
 	delete_named(v, &bm, &dir, name, first ? first : 0xFFFFFFFFu);
@@ -800,8 +804,7 @@ int exfat_wr_mkpath(fat_vol *v, const char *path)
 			while (!find_slots(v, &parent, nents, &slba, &sent)) {
 				if (tries++ > 2 || dir_grow(v, &bm, &parent, str_lba, str_ent) != 0) { bm_set(&bm, c, 0); bm_flush(&bm); return -5; }
 			}
-			if (write_entries(v, &parent, slba, sent, set, nents) != 0) { bm_set(&bm, c, 0); bm_flush(&bm); return -6; }
-			if (bm_flush(&bm) != 0) return -7;
+			if (bm_flush(&bm) != 0 || write_entries(v, &parent, slba, sent, set, nents) != 0) { bm_set(&bm, c, 0); bm_flush(&bm); return -6; }
 		}
 		for (i = 0; i <= ci; i++) cur[i] = child[i];
 		curlen = ci;

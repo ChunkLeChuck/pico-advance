@@ -506,6 +506,9 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 			}
 		}
 
+		/* the FAT with the new chain is on the card before an entry has it: a power cut in between
+		 * would leave a file of one cluster, and the old one deleted */
+		if (fatw_flush(v) != 0) { free_chain(v, first); return -8; }
 		for (s = nlfn; s >= 1; s--) {                 /* LFN entries, highest seq first */
 			uint8_t db[512], *r; int cb = (s - 1) * 13;
 			if (rsec(v, rl[idx], db) != 0) { free_chain(v, first); return -8; }
@@ -562,7 +565,8 @@ static int put_dir_slot(fat_vol *v, uint32_t pcluster, uint32_t proot_sec,
 		while (di_next(&it, &lba, &o, &r)) {
 			if (r[0] == 0x00 || r[0] == 0xE5) {
 				uint8_t db[512]; int k;
-				if (rsec(v, lba, db) != 0) return -1;
+				/* (its cluster's FAT entry first, as in fat_wr_put_i) */
+				if (fatw_flush(v) != 0 || rsec(v, lba, db) != 0) return -1;
 				for (k = 0; k < 32; k++) db[o + k] = rec[k];
 				return wsec(v, lba, db);
 			}
