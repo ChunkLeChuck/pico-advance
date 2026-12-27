@@ -27,7 +27,8 @@ enum {
 	RA_ERR_START = -9,       /* the core would not start the game */
 	RA_ERR_NOBIOS = -10,     /* a Famicom Disk System game, and no disksys.rom on the card */
 	RA_ERR_LINKGAME = -11,   /* linked play: the other's cartridge is too large to take for the session */
-	RA_ERR_NOCORE = -12      /* Pico Advance: no /cores/armgba-pico.blob that loads */
+	RA_ERR_NOCORE = -12,     /* Pico Advance: no /cores/armgba-pico.blob that loads */
+	RA_ERR_LINKVER = -13     /* linked play: one of the two consoles has an older version */
 };
 
 /* The ROMs in an archive file (f: the archive; exts: the system's extensions, space separated,

@@ -105,6 +105,7 @@ const char *rom_archive_error_text(int err)
 	case RA_ERR_NOBIOS:   return "Disk System games need disksys.rom in the bios folder";
 	case RA_ERR_LINKGAME: return "The other console's game is too large to play linked with this one.";
 	case RA_ERR_NOCORE:   return "The emulator is missing from the card: copy the card files again";
+	case RA_ERR_LINKVER:  return "To play linked, both consoles need the newest version.";
 	default:              return "This game could not be started";
 	}
 }

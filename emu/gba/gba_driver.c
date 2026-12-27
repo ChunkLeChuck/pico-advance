@@ -3141,10 +3141,10 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
 	return np_card_rom(1, name, size, crc, dst, cap);
 }
 
-/* An armed launch: both consoles send each other their own machine (from the shelf the game at its
- * save) and, when the games differ and the other card lacks it, the cartridge; then the core pairs
- * the two machines (the host's game first) and both start from the same point. When the other
- * console never comes, or this core cannot pair, the game plays alone. */
+/* An armed launch: both consoles send each other their own machine (as its player left it) and, when
+ * the games differ and the other card lacks it, the cartridge; then the core pairs the two machines
+ * (the host's game first) and both start from the same point. When the other console never comes, or
+ * this core cannot pair, the game plays alone. */
 /* RetroAchievements: the game's set, with the machine's memory (not in netplay). Every way a GBA
  * game starts calls it (the first game of a session and every one after it). */
 static unsigned int s_cur_romsz;	/* the running game's cartridge as loaded (the Netplay page's start) */
@@ -3261,6 +3261,7 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 	gba_core_state_save((void *)GBA_NP_MINE);
 	memset(&pp, 0, sizeof pp);
 	pp.mine = (const void *)GBA_NP_MINE; pp.msize = msz;
+	pp.has_bios = ((const unsigned int *)GBA_NP_MINE)[2] & 1u;	/* (cores/armGBA-pico.patch) */
 	pp.theirs = (void *)GBA_NP_THEIRS; pp.cap = GBA_NP_HALF; pp.got = &got;
 	pp.rom = gba_core_rom_ptr(); pp.rom_size = romsz; pp.rom_flags = 0; pp.rom_name = rom->name;
 	pp.their_rom = g_core->pair_rom_ptr(); pp.rom_cap = gba_core_rom_capacity();
@@ -3296,8 +3297,8 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 			return;
 		if (g_np_begin_rc == -11 || g_np_begin_rc == -8)
 			s_close_req = 1;
-		if (g_np_begin_rc == -12) {	/* the other cartridge too large to take: back to the menu, saying so */
-			gba_rom_set_error(RA_ERR_LINKGAME);
+		if (g_np_begin_rc == -12 || g_np_begin_rc == -13) {	/* the two do not go together: back to the menu, saying why */
+			gba_rom_set_error(g_np_begin_rc == -12 ? RA_ERR_LINKGAME : RA_ERR_LINKVER);
 			s_close_req = 1;
 		}
 		return;
@@ -3315,7 +3316,8 @@ static const char *gba_np_why(void)
 	switch (g_np_begin_rc) {
 	case -11: return "Cancelled";
 	case -8:  return "The other console cancelled.";
-	case -12: return "The other console's game is too large to play linked with this one.";
+	case -12: return rom_archive_error_text(RA_ERR_LINKGAME);
+	case -13: return rom_archive_error_text(RA_ERR_LINKVER);
 	case -7: case -3: case -6: return "The other console did not answer.";
 	default:  return "The session could not start.";
 	}
@@ -3489,10 +3491,8 @@ static void gba_np_frame(void)
 /* The game picked on the shelf (or brought back at power on), started: 1, or 0 and the shelf says
  * why. All of it is read before the core starts. A suspend point or a save that the card does not
  * give keeps the game closed once, as its next Close would write over it; tried again, it opens
- * with what there is (a bad spot of a card stays bad). A game played together starts from the game
- * itself (its save), not from where either player last left it. When the other console does not
- * come, the start is as any other: its Close would else put the machine just started over the
- * suspend point. */
+ * with what there is (a bad spot of a card stays bad). A game played together starts from there too:
+ * each player's own goes on where it was left. */
 static int game_open(void)
 {
 	extern int gba_launch_resumes(const gba_rom_entry *rom), pico_np_is_armed(void);
@@ -3532,8 +3532,7 @@ static int game_open(void)
 	gov_game_start();
 	cap = (int)gba_core_backup_size();
 	if (nsav > 0) memcpy(gba_core_backup_ptr(), sav, (size_t)(nsav < cap ? nsav : cap));
-	gba_np_begin(rom, romsz);	/* an armed launch: netplay */
-	if (!s_gba_np && nst > 0 && nst == sz) {	/* (another size: another version's) */
+	if (nst > 0 && nst == sz) {	/* (another size: another version's) */
 		sum = sum_of(memcpy(sav, gba_core_backup_ptr(), cap), cap);
 		gba_core_state_save(sav);
 		gba_core_state_load(st);
@@ -3542,6 +3541,7 @@ static int game_open(void)
 		 * be read: the suspend point has the last one) */
 		if (had && t.sav && t.sav != sum) gba_core_state_load(sav);
 	}
+	gba_np_begin(rom, romsz);	/* an armed launch: netplay */
 	gba_ra_core_ready(romsz);	/* RetroAchievements: the game's set */
 	/* The screen is not blanked: the shelf's last frame stays on it until the opening. The CPU
 	 * thread enters the core afresh: its start flushed the code that thread was in. */

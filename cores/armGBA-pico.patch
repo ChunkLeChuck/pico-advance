@@ -1,0 +1,86 @@
+Pico Advance's patch to upstream armGBA (src/state.c), MPL-2.0 like the file it changes. Applied after
+the core's own patches (tools/ayaneo/gba/make_sdcard.sh hands it to cores/armGBA-pico/build.sh).
+
+A state brings its BIOS. Most games stand in the BIOS between two frames, so a state that went on with
+another one stopped the game: from armGBA's own BIOS to the card's gba_bios.bin or back, and in every
+Link session of a console with that file (a pair's machines are made with armGBA's own). A state from
+before this has none in it and goes on with the running machine's, as it did.
+
+--- a/src/state.c
++++ b/src/state.c
+@@ -6,8 +6,8 @@
+
+ // Save states: the machine as it stands between two instructions, for the same game in the same
+ // build. The state is struct GBA as it lies in memory. The parts that belong to the host rather
+-// than the machine (the game, the BIOS, the recompiler's bookkeeping, pointers) stay as they are on
+-// loading, and the event queue is stored as the order of its events.
++// than the machine (the game, the recompiler's bookkeeping, pointers) stay as they are on loading,
++// and the event queue is stored as the order of its events.
+
+ #include "gba.h"
+ #include "cpu/jit-internal.h"
+@@ -28,7 +28,8 @@
+ struct StateHeader {
+ 	uint32_t magic;
+ 	uint32_t size;
+-	// Zero: pointers into the machine are kept as offsets from its start.
++	// Pointers into the machine are kept as offsets from its start. 1: its BIOS is here too (0 in a
++	// state from before that: it goes on with the host's).
+ 	uint64_t base;
+ 	// The queue, soonest first, as indices into events(); queued is how many.
+ 	uint8_t queue[EVENTS];
+@@ -89,9 +90,9 @@
+ // Copies the machine as it is. The header records where the struct was, so pointers into it can be
+ // moved when it is loaded, and which events were queued, by number.
+ // A state holds the machine alone, so the same machine makes the same state in any process and on
+-// any CPU: what loading takes from the host (the game, the BIOS, the recompiler's bookkeeping,
+-// pointers, the frontend's settings) is left as zero, the line the renderer builds is scratch, and
+-// pointers into the machine are kept as offsets from its start.
++// any CPU: what loading takes from the host (the game, the recompiler's bookkeeping, pointers, the
++// frontend's settings) is left as zero, the line the renderer builds is scratch, and pointers into
++// the machine are kept as offsets from its start.
+ static void leaveOutHost(const struct GBA* gba, struct GBA* saved) {
+ 	saved->romSlot = 0;
+ 	saved->multibootSlot = 0;
+@@ -170,8 +171,6 @@
+ 	saved->sio.rfu.attached = false;
+ 	saved->earlyExit = false;
+ 	saved->returnRequested = false;
+-	saved->biosLoaded = false;
+-	memset(saved->bios, 0, sizeof(saved->bios));
+ 	saved->gpio.clockSlot = 0;
+ 	saved->ereader.cardsSlot = 0;
+ 	saved->gpio.clockContextSlot = 0;
+@@ -252,7 +251,7 @@
+ void gbaSaveState(struct GBA* gba, void* state) {
+ 	// With a sound thread, the sound so far is in its copy.
+ 	audioThreadSync(gba);
+-	struct StateHeader header = { .magic = STATE_MAGIC, .size = sizeof(struct GBA), .base = 0 };
++	struct StateHeader header = { .magic = STATE_MAGIC, .size = sizeof(struct GBA), .base = 1 };
+ 	struct Event* all[EVENTS];
+ 	events(gba, all);
+ 	// Events from outside the machine, such as a frontend's, aren't part of it.
+@@ -366,6 +365,8 @@
+ #else
+ 	bool flush = codeChanged(gba, saved);
+ #endif
++	// Code compiled from another BIOS goes too.
++	flush = flush || (saved->biosLoaded && memcmp(gba->bios, saved->bios, sizeof(gba->bios)));
+ #ifdef ARMGBA_HOST_LOAD_COPY
+ 	// A host that loads a state every frame (run ahead, rewind) keeps one buffer for this copy of
+ 	// the machine, made while its heap was whole (armGBA-pico: in the bootloader's heap, which the
+@@ -416,8 +417,12 @@
+ 	gba->sio.rfu.attached = host->sio.rfu.attached;
+ 	gba->earlyExit = false;
+ 	gba->returnRequested = false;
+-	gba->biosLoaded = host->biosLoaded;
+-	memcpy(gba->bios, host->bios, sizeof(gba->bios));
++	// The BIOS is the machine's own. Most games stand in it between two frames, waiting for the
++	// picture, and with another one in its place they stopped there.
++	if (!saved->biosLoaded) {
++		gba->biosLoaded = host->biosLoaded;
++		memcpy(gba->bios, host->bios, sizeof(gba->bios));
++	}
+ 	gba->gpio.clock = host->gpio.clock;
+ 	gba->gpio.clockContext = host->gpio.clockContext;
+ 	gba->ereader.cards = host->ereader.cards;

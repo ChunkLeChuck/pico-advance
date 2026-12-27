@@ -81,8 +81,8 @@ for core in armGBA-pico; do
 	mkdir -p "$d"
 	cp cores/$core/LICENSE "$d/LICENSE"
 	[ -f cores/$core/THIRD_PARTY_NOTICES.md ] && cp cores/$core/THIRD_PARTY_NOTICES.md "$d/"
-	printf 'Built from https://github.com/TheGammaSqueeze/%s at commit %s.\n' \
-		"$core" "$(git -C cores/$core rev-parse HEAD)" > "$d/SOURCE.txt"
+	printf 'Built from https://github.com/TheGammaSqueeze/%s at commit %s\nwith cores/%s.patch of https://github.com/ChunkLeChuck/pico-advance at commit %s.\n' \
+		"$core" "$(git -C cores/$core rev-parse HEAD)" "$core" "$COMMIT" > "$d/SOURCE.txt"
 done
 d="$S/licences/cores/ra-pico"   # RetroAchievements: GammaOS's glue (GPL-2.0-or-later), rcheevos (MIT)
 mkdir -p "$d"

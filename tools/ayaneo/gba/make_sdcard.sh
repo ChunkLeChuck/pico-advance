@@ -5,10 +5,10 @@
 #
 # armGBA is a git submodule (cores/armGBA-pico, its upstream emulator as a submodule + the Pico
 # patches and glue). A checkout that is missing is fetched (with its upstream); one that differs
-# from the commit this tree pins is built as it is, with a note. It is built with its build.sh
-# whenever its blob is missing, its commit changed since the last build or its tree has local
-# changes, so the template never carries a stale blob. CORE_REPOS=<dir> takes it from another
-# checkout (core development).
+# from the commit this tree pins is built as it is, with a note. It is built with its build.sh and
+# this tree's own patch to it (cores/armGBA-pico.patch) whenever its blob is missing, its commit or
+# the patch changed since the last build or its tree has local changes, so the template never carries
+# a stale blob. CORE_REPOS=<dir> takes it from another checkout (core development).
 set -e
 ROOT="$(pwd)"
 mkdir -p out
@@ -35,12 +35,13 @@ else
 fi
 blob="$repo/out/$name.blob"
 if [ -x "$repo/build.sh" ]; then
-	head=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
+	patch="$ROOT/cores/$dir.patch"
+	head="$(git -C "$repo" rev-parse HEAD 2>/dev/null) $(sha256sum < "$patch")"
 	dirty=$(git -C "$repo" status --porcelain --ignore-submodules=none 2>/dev/null | head -1)
 	stamp="$repo/out/.built-commit"
 	if [ ! -f "$blob" ] || [ -n "$dirty" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$head" ]; then
 		echo "   building $name (${head:0:7}${dirty:+, local changes})"
-		if (cd "$repo" && ./build.sh >/dev/null 2>&1); then
+		if (cd "$repo" && EXTRA_PATCHES="$patch" ./build.sh >/dev/null 2>&1); then
 			[ -z "$dirty" ] && echo "$head" > "$stamp" || rm -f "$stamp"
 		else
 			echo "!! $name: build.sh failed (run it in $repo to see why)" >&2

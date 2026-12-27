@@ -517,6 +517,7 @@ volatile unsigned int g_np_begin_info;		/* the state's size (host) or bytes rece
  * lends for the start (pico_np_pair.work), handed out from its start and all of it taken back
  * when the next piece of data begins: the LK's own heap is too small to spare it. */
 #define NP_CAP_ZIP		1u
+#define NP_CAP_BIOS		2u		/* its state has the machine's BIOS in it (pico_np_pair.has_bios) */
 #define NP_ZIP_LEVEL		6		/* the link is the slow part: the CPU packs far faster */
 #define NP_ZIP_FEED		16384u		/* data handed to deflate at a time (keeps each call short) */
 volatile int g_np_zip_on = 1;			/* oem npzip:0 - say we take none (both: all as it is) */
@@ -537,7 +538,16 @@ static voidpf np_zalloc(voidpf opaque, uInt items, uInt size)
 }
 static void np_zfree(voidpf opaque, voidpf p) { (void)opaque; (void)p; }	/* all of it back at once */
 
-static unsigned int np_my_caps(void) { return g_np_zip_on && s_zw ? NP_CAP_ZIP : 0u; }
+static unsigned int np_my_caps(const struct pico_np_pair *pp)
+{
+	return (g_np_zip_on && s_zw ? NP_CAP_ZIP : 0u) | (pp->has_bios ? NP_CAP_BIOS : 0u);
+}
+/* Both consoles run both machines, each with the BIOS its state brings. Without it (a console from
+ * before 1.3.0, or its card) a machine would have another BIOS on each console. */
+static int np_no_bios(const struct pico_np_pair *pp)
+{
+	return !(np_my_caps(pp) & s_np_their_caps & NP_CAP_BIOS);
+}
 
 /* A state or a cartridge goes in 240 byte pieces ('S' offset data, or packed 'C' offset data, then
  * 'T' size CRC-32). The receiving console may be busy for a moment and its link queue holds only
@@ -947,7 +957,7 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 	s_np_their_caps = 0;
 	np_phase(PICO_NP_WAITING, 0);
 	*pp->their_rom_size = 0;
-	/* 'G' and 'Y' end with what their sender takes (NP_CAP_ZIP) after the cartridge's name, size
+	/* 'G' and 'Y' end with what their sender can do (NP_CAP_*) after the cartridge's name, size
 	 * and CRC-32; a Pico from before packing sends nothing there */
 	if (host) {
 		if (!(n = np_wait_kind('G', 30000000u)))
@@ -965,9 +975,11 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		np_put32(m + 5, pp->rom_flags);
 		m[9] = (unsigned char)i_have;
 		len = 10u + np_put_rom(m + 10, pp->rom_name, pp->rom_size, id);
-		m[len++] = (unsigned char)np_my_caps();
+		m[len++] = (unsigned char)np_my_caps(pp);
 		if (np_send(m, len) != 0)
 			return -2;
+		if (np_no_bios(pp))
+			return -13;
 		if (!np_wait_kind('Z', 60000000u))	/* the guest looked on its card */
 			return -7;
 		they_have = trade ? s_np_msg[1] : ROM_HAVE;
@@ -996,7 +1008,7 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		s_np_guest_clock0 = gba_host_time();
 		np_put32(m + 9, (unsigned int)s_np_guest_clock0);
 		len = 13u + np_put_rom(m + 13, pp->rom_name, pp->rom_size, id);
-		m[len++] = (unsigned char)np_my_caps();
+		m[len++] = (unsigned char)np_my_caps(pp);
 		if (np_send(m, len) != 0)
 			return -2;
 		if (!(n = np_wait_kind('Y', 30000000u)))
@@ -1007,6 +1019,8 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		np_get_rom(s_np_msg + 10, their_name, &their_size, &their_crc);
 		at = 10u + 9u + (s_np_msg[10] < 120u ? s_np_msg[10] : 120u);
 		if ((unsigned)n > at) s_np_their_caps = s_np_msg[at];
+		if (np_no_bios(pp))
+			return -13;
 		i_have = trade ? np_rom_need(pp, their_name, their_size, their_crc) : ROM_HAVE;
 		if (!trade) they_have = ROM_HAVE;
 		m[0] = 'Z';
@@ -1034,7 +1048,7 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 	m[0] = 'R';
 	if (np_send(m, 1) != 0)
 		return -2;
-	if (!np_wait_kind('R', 30000000u))
+	if (!np_wait_kind('R', 30000000u) || s_np_cancel)	/* (cancelled in this step, the 'R' already in) */
 		return -6;
 	return np_start(host, delay, 0);
 }
@@ -1047,11 +1061,15 @@ int pico_np_begin_pair(int host, unsigned int delay, const struct pico_np_pair *
 	s_zw_used = 0;
 	g_np_begin_info = pp->msize;
 	g_np_begin_rc = np_begin_pair(host, delay, pp);
-	if (g_np_begin_rc && s_np_cancel) {
-		g_np_begin_rc = -11;					/* cancelled here: */
+	if (g_np_begin_rc && s_np_cancel)
+		g_np_begin_rc = -11;			/* cancelled here */
+	else if (g_np_begin_rc == -13) {	/* the other console, when it is the older one, waits on */
+		unsigned char x = 'X';
+		np_send(&x, 1);
+	} else if (g_np_begin_rc && s_np_other_gone)
+		g_np_begin_rc = -8;			/* cancelled there */
+	if (g_np_begin_rc == -11 || g_np_begin_rc == -13)
 		pico_link_flush(500u);		/* the 'X' reaches the other console before Bluetooth goes */
-	}
-	else if (g_np_begin_rc && s_np_other_gone) g_np_begin_rc = -8;	/* cancelled there */
 	np_stats_end();
 	return g_np_begin_rc;
 }
