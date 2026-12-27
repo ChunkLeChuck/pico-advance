@@ -1053,14 +1053,14 @@ static void cmd_faultregs(const char *arg, void *data, unsigned sz)
 static void cmd_suspendtest(const char *arg, void *data, unsigned sz)
 {
 	extern volatile int g_dbg_suspend_test;
-	extern volatile unsigned int g_dbg_suspend_ms[5];
+	extern volatile unsigned int g_dbg_suspend_ms[3];
 	unsigned w;
 	(void)arg; (void)data; (void)sz;
 	g_dbg_suspend_test = 1;
 	for (w = 0; w < 400u && g_dbg_suspend_test; w++) thread_sleep(50);
 	if (g_dbg_suspend_test) { g_dbg_suspend_test = 0; fastboot_fail("no game running"); return; }
-	snprintf(lbuf, sizeof lbuf, "suspend: state=%ums ok=%u sav=%ums settings=%ums", g_dbg_suspend_ms[0],
-		 g_dbg_suspend_ms[4], g_dbg_suspend_ms[1], g_dbg_suspend_ms[2]);
+	snprintf(lbuf, sizeof lbuf, "suspend: game=%ums ok=%u settings=%ums", g_dbg_suspend_ms[0], g_dbg_suspend_ms[2],
+		 g_dbg_suspend_ms[1]);
 	fastboot_info(lbuf);
 	fastboot_okay("");
 }
@@ -1236,9 +1236,8 @@ static void cmd_mode(const char *arg, void *data, unsigned sz)
 	{
 		extern volatile unsigned int g_dbg_sd_guard[2];
 		extern volatile int g_dbg_boot_step, g_dbg_set_step;
-		extern volatile unsigned int g_dbg_legacy_refused;
-		snprintf(lbuf, sizeof lbuf, "sd guard: attempts=%u wdt=0x%08x step=%d set=%d refused=%u", g_dbg_sd_guard[0],
-			 g_dbg_sd_guard[1], g_dbg_boot_step, g_dbg_set_step, g_dbg_legacy_refused);
+		snprintf(lbuf, sizeof lbuf, "sd guard: attempts=%u wdt=0x%08x step=%d set=%d", g_dbg_sd_guard[0],
+			 g_dbg_sd_guard[1], g_dbg_boot_step, g_dbg_set_step);
 		fastboot_info(lbuf);
 	}
 	{	/* why the preloader started us: 0 power key, 1 usb, 2 rtc, 3/4/9/10 watchdog, 8 kernel panic,

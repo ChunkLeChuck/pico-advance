@@ -435,46 +435,17 @@ static void poll_volume(void)
 		s_sel_modifier = 0;
 }
 
-/* ---- save state (boot_b) ---- */
-volatile unsigned int g_dbg_legacy_refused;   /* oem mode: partition state / save writes refused in the SD build */
-
 /* RetroAchievements' hardcore limits how often the menu may pause the game (pico_ra.c) */
 static int ra_may_pause(void)
 {
 	extern int pico_ra_may_pause(void) __attribute__((weak));
 	return !pico_ra_may_pause || pico_ra_may_pause();
 }
-static int  sd_mode_on(void);            /* defined after the SD globals below */
-static int  sd_state_write(unsigned char *scratch);
-static void sd_sav_write(void);
-
-static int state_write(unsigned char *scratch)
-{
-	unsigned sz = gba_core_state_size();
-	unsigned total;
-
-	if (sd_mode_on()) return sd_state_write(scratch);
-	/* The partition state slot is boot_b+28 MB, where the SD build keeps the gpSP core blob:
-	 * a save with no game selected (the bare BIOS) overwrote it and the next boot could not
-	 * load gpSP (2026-11-03). The SD build keeps states on the card only. */
-	g_dbg_legacy_refused++;
-	(void)sz; (void)total;
-	return 0;
-}
-
-/* ---- cartridge battery save (.sav = gpSP gamepak_backup) ---- */
-static void sav_save(unsigned char *scratch)
-{
-	/* the SD build keeps battery saves on the card only */
-	(void)scratch;
-	if (sd_mode_on()) sd_sav_write();
-	else g_dbg_legacy_refused++;
-}
-
+static int game_save(unsigned char *scratch, int state);   /* defined after the SD globals below */
 static const char *gba_sd_current_name(void);   /* the ROM running from the card, or NULL */
-/* The suspend save of the power key, timed per step (oem suspendtest: [0] state, [1] battery save,
- * [2] settings, ms; [4] state write result; [3] is left 0) */
-volatile unsigned int g_dbg_suspend_ms[5];
+/* The suspend save of the power key, timed per step (oem suspendtest: [0] the game, [1] the
+ * settings, ms; [2] whether its suspend point was written) */
+volatile unsigned int g_dbg_suspend_ms[3];
 volatile int g_dbg_suspend_test;
 
 /* Netplay with the link cable (pico_netplay.c, armGBA-pico's pico_pair.c): both consoles run both
@@ -498,18 +469,14 @@ unsigned gba_np_stat(unsigned what)
 }
 static void save_for_suspend(unsigned char *scratch)
 {
-	unsigned t0 = gpt4_get_current_tick(), t1, t2, t3;
-	g_dbg_suspend_ms[4] = (unsigned)state_write(scratch);
+	unsigned t0 = gpt4_get_current_tick(), t1, t2;
+	g_dbg_suspend_ms[2] = (unsigned)game_save(scratch, 1);
 	t1 = gpt4_get_current_tick();
-	sav_save(scratch);
-	t2 = gpt4_get_current_tick();
 	{ extern void ayaneo_resume_mark(const char *name); const char *nm = gba_sd_current_name(); if (nm) ayaneo_resume_mark(nm); }
 	ayaneo_settings_save();   /* to the card in the SD build */
-	t3 = gpt4_get_current_tick();
+	t2 = gpt4_get_current_tick();
 	g_dbg_suspend_ms[0] = (t1 - t0) / 13000u;
 	g_dbg_suspend_ms[1] = (t2 - t1) / 13000u;
-	g_dbg_suspend_ms[2] = (t3 - t2) / 13000u;
-	g_dbg_suspend_ms[3] = 0;
 }
 
 static void save_and_poweroff(unsigned char *scratch)
@@ -2690,11 +2657,6 @@ static int gba_sd_rom_select(void)
 }
 
 /* ---- save-state / .sav persistence to the SD, matched to the selected ROM ---- */
-static int sd_mode_on(void) { return s_sd_mode && s_sel_rom >= 0 && s_sel_rom < s_nrom; }
-
-/* SUSPEND state (load-on-boot / power-off / Close auto-save): a fixed ".sus" file, kept
- * separate from the user-selectable manual slots so auto-resume never clobbers a manual save
- * and vice-versa (mirrors the SNES "sus" vs st0..2 split). */
 static const char *gba_sd_current_name(void)
 {
 	return (s_sd_mode && s_sel_rom >= 0 && s_sel_rom < s_nrom) ? s_roms[s_sel_rom].name : (const char *)0;
@@ -2711,12 +2673,29 @@ static const char *gba_sd_current_uname(void)
  * power on. */
 volatile int g_gba_test_noio;
 
-static int sd_state_write(unsigned char *scratch)
+/* What a game leaves on the card, on every way out of it: its machine (the sz bytes at st; 0: none to
+ * keep) as its suspend point, <game>.sus, apart from the player's own save states, and its battery
+ * save. A suspend point holds the save of its moment too, and a start from it brings that one back.
+ * So when no new one was written and the save is another than the card's, the older one goes once the
+ * save is there (one byte in its place: no start takes a state of another size), and the new one is
+ * tried again in its room (a full card). 1: the suspend point was written. */
+static int game_keep(const void *st, unsigned sz, const void *sav, unsigned nsav)
 {
-	unsigned sz = gba_core_state_size();
-	if (!sz || g_gba_test_noio) return 0;
-	gba_core_state_save(scratch);   /* raw gpSP state (no boot_b header needed) */
-	if (gba_sd_write_named(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", scratch, sz) != 0) return 0;
+	const char *nm = s_roms[s_sel_rom].name;
+	unsigned char *was = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;
+	int ok = sz && gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", st, sz) == 0;
+	int older = !ok && (gba_sd_load_sav(&s_sd_vol, nm, was, GBA_DRV_RESERVE / 4) != (int)nsav || memcmp(was, sav, nsav));
+	if (gba_sd_write_sav(&s_sd_vol, nm, sav, nsav) != 0 || !older) return ok;
+	gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", "", 1);
+	return sz && gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", st, sz) == 0;
+}
+/* the running game; state 0: without its machine (it was cut in the middle of a frame) */
+static int game_save(unsigned char *scratch, int state)
+{
+	unsigned sz = state ? gba_core_state_size() : 0;
+	if (!gba_sd_current_name()) return 0;	/* (the intro) */
+	if (sz) gba_core_state_save(scratch);
+	if (!game_keep(scratch, sz, gba_core_backup_ptr(), gba_core_backup_size())) return 0;
 	pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", 0);
 	return 1;
 }
@@ -2805,12 +2784,6 @@ unsigned gba_dbg_game_file(const char *ext, unsigned char *dst, unsigned cap, ch
 	return gba_sd_read_named(&s_sd_vol, dir, s_roms[s_sel_rom].name, ext, dst, cap);
 }
 
-static void sd_sav_write(void)
-{
-	if (g_gba_test_noio) return;
-	gba_sd_write_sav(&s_sd_vol, s_roms[s_sel_rom].name,
-			 gba_core_backup_ptr(), gba_core_backup_size());
-}
 /* Mirror the GammaOS Pico settings to the SD card whenever they change, so they
  * travel with the card and are read back at the next LK start. No-op if not in
  * the SD flow. */
@@ -3315,8 +3288,7 @@ static void gba_np_begin_here(void)
 		 * to play on, and the core is gone or fresh: it is not run, reset or saved on the way
 		 * back to the shelf. What a close saves is written from the copies here. */
 		{ extern int pico_np_armed(unsigned int *delay); pico_np_armed(0); }	/* (the arming used up) */
-		gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", st, sz);
-		gba_sd_write_sav(&s_sd_vol, nm, sav, nsav);
+		game_keep(st, sz, sav, nsav);
 		s_core_lost = 1;
 		s_reset_req = 0;
 		s_close_req = 1;
@@ -4151,7 +4123,7 @@ static int emu_thread(void *arg)
 					extern void gba_menu_arm_reverse(const unsigned short *game_frame);
 					/* Wipe the shared AFE ring FIRST, BEFORE the slow card saves:
 					 * the CPU thread is parked here so nothing refeeds the ring, and
-					 * state_write/sav_save stall the loop for ~1s during which the DMA
+					 * they stall the loop for ~1s during which the DMA
 					 * would otherwise replay the last game audio (the loop the user
 					 * heard on close). Silencing up front makes the save play silence.
 					 * Do NOT use ayaneo_gbc_audio_pause(1) (latches s_gbc_paused=1 and
@@ -4162,10 +4134,8 @@ static int emu_thread(void *arg)
 					{ extern void ayaneo_rumble_stop(void); ayaneo_rumble_stop(); }   /* the motor off */
 					gba_np_end();			/* a netplay session ends with the game */
 					lui_game_end();
-					if (!s_smp_abort && !s_core_lost)
-						state_write(scratch);	/* persist the current game */
 					if (!s_core_lost)
-						sav_save(scratch);
+						game_save(scratch, !s_smp_abort);
 					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
 					gba_menu_arm_reverse(s_core_lost ? 0 : gba_core_screen());  /* freeze frame for reverse */
 					s_core_lost = 0;
