@@ -126,12 +126,21 @@ static int put_locked(fat_vol *v, const char *dir, const char *name, const void 
 		if (status) copy_str(status, status_cap, rc ? fail : ok);
 		return rc ? -1 : 0;
 	}
+	/* the last file waiting is an older copy of this one: this one takes its place (not the first in
+	 * the queue, it may be being written, nor one with a status to set) */
+	enter_critical_section();
+	j = &s_job[(s_tail - 1) % CW_JOBS];
+	if (s_tail - s_head > 1 && !j->status && j->v == v && !strcmp(j->dir, dir) && !strcmp(j->name, name)) {
+		s_tail--;
+		s_fill = j->off;
+	}
+	exit_critical_section();
 	/* room in the arena and a free place in the queue, else wait for the writer to catch up */
 	if (s_fill + len > s_arena_size || s_tail - s_head >= CW_JOBS) card_writer_flush();
 	enter_critical_section();
 	if (s_head == s_tail && !s_busy) s_fill = 0;   /* all written: the arena is free again */
 	exit_critical_section();
-	if (s_fill + len > s_arena_size) {	/* the writer did not catch up in time: write it here */
+	if (s_fill + len > s_arena_size || s_tail - s_head >= CW_JOBS) {	/* it did not catch up in time: write it here */
 		int rc;
 		card_writer_flush();
 		fat_wr_mkpath(v, dir);

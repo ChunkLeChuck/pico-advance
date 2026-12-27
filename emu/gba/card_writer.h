@@ -10,10 +10,11 @@
 #include <stdint.h>
 #include "fat_ro.h"
 
-/* Queues dir/name (the folder made when missing) with a copy of buf. status, when given, is set to
- * ok or fail once the file is on the card (the in-game menu's note). Waits only when earlier files
- * still fill the writer's memory; writes on the caller's thread when there is no writer. 0 queued
- * (or written), -1 a write here failed. */
+/* Queues dir/name (the folder made when missing) with a copy of buf, in place of an older copy of
+ * it that still waits at the queue's end. status, when given, is set to ok or fail once the file is
+ * on the card (the in-game menu's note). Waits only when earlier files still fill the writer's
+ * memory or queue; writes on the caller's thread when there is no writer. 0 queued (or written), -1
+ * a write here failed. */
 int  card_writer_put(fat_vol *v, const char *dir, const char *name, const void *buf, uint32_t len,
 		     char *status, int status_cap, const char *ok, const char *fail);
 /* Returns once every queued file is on the card (or after 5 s): before a file is read back, a game
