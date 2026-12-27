@@ -48,7 +48,8 @@ typedef struct {
 				   * record are filed under: its file name as the card has it, UTF-8,
 				   * without its extension (cut at 127 bytes, at a character's end).
 				   * Versions before 1.1 filed a name with characters outside ASCII under
-				   * an underscore form, still read (gba_sd_legacy_key) */
+				   * an underscore form, still read for all but a suspend point
+				   * (gba_sd_legacy_key) */
 	char uname[128];          /* the same name, for showing, sorting and searching */
 	uint32_t first_clus;
 	uint32_t size;

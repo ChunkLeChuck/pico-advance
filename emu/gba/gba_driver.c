@@ -2690,10 +2690,12 @@ static int sus_put(const void *st, unsigned n)
 static int game_keep(const void *st, unsigned sz, const void *sav, unsigned nsav)
 {
 	const char *nm = s_roms[s_sel_rom].name;
-	unsigned char *was = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;
-	int newer = gba_sd_load_own(&s_sd_vol, "/saves/gba", nm, "sav", was, GBA_DRV_RESERVE / 4) != (int)nsav || memcmp(was, sav, nsav);
-	int r = sz ? sus_put(st, sz) : -1, s = 0, gone = 0;
+	unsigned char *was = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;	/* the card's, as a start has it (none: all FF) */
+	int newer, r, s = 0, gone = 0;
 
+	memset(was, 0xFF, nsav);
+	newer = gba_sd_load_own(&s_sd_vol, "/saves/gba", nm, "sav", was, nsav) < 0 || memcmp(was, sav, nsav);
+	r = sz ? sus_put(st, sz) : -1;
 	if (newer && r != FAT_FULL) s = gba_sd_write_sav(&s_sd_vol, nm, sav, nsav);
 	if (r == FAT_FULL || s == FAT_FULL) {
 		gone = sus_put("", 0) == 0;	/* (0 bytes: the file is removed) */

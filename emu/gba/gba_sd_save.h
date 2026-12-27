@@ -32,8 +32,9 @@ void gba_sd_file_name(const char *rom, const char *ext, char *out, int cap, int 
 /* A game's key (gba_rom_entry.name, UTF-8) as versions before 1.1 filed it: every character
  * outside ASCII as '_', one for each UTF-16 unit it takes (so two for one beyond U+FFFF), cut at
  * 127. Returns 1 when that differs from the key (it holds a character outside ASCII), 0 when it
- * is the same; out (cap bytes) gets it either way. Reads of a game's files fall back to it, and
- * writes always go under the key, so a game's files move to it the first time they are written. */
+ * is the same; out (cap bytes) gets it either way. Reads of a game's files fall back to it (not of
+ * its suspend point: gba_sd_load_own), and writes always go under the key, so a game's files move to
+ * it the first time they are written. */
 int gba_sd_legacy_key(const char *key, char *out, int cap);
 
 /* The underscore forms the library's games have, so a game reads files under its form only when
