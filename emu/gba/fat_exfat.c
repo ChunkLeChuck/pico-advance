@@ -649,11 +649,15 @@ int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *
 	if (nlen < 1 || nlen > 255) return -2;
 	if (dir_resolve(v, dirpath, &dir, &up) != 0) return -3;
 	bm.v = v; bm.valid = 0; bm.dirty = 0;
+	if (!len) {                                       /* the file is removed */
+		rc = delete_match(v, &bm, &dir, name, 0xFFFFFFFFu, 0);
+		return bm_flush(&bm) != 0 || rc != 0 ? -9 : 0;
+	}
 	cb = cbytes(v);
-	need = len ? (len + cb - 1u) / cb : 0u;
+	need = (len + cb - 1u) / cb;
 	/* allocate: a contiguous run first (no FAT chain), else a chain (also when a read of the bitmap
 	 * failed: the clusters in front of a sector that cannot be read may do) */
-	if (need) {
+	{
 		first = bm_find_run(&bm, need);
 		if (first) {
 			uint32_t i;
@@ -716,10 +720,10 @@ int exfat_wr_put(fat_vol *v, const char *dirpath, const char *name, const void *
 		if (write_entries(v, &dir, slba, sent, set, nents) != 0) return -8;
 	}
 	/* the old file, if any, goes last: a power cut before this point leaves it intact */
-	rc = delete_match(v, &bm, &dir, name, first ? first : 0xFFFFFFFFu, 0);
+	rc = delete_match(v, &bm, &dir, name, first, 0);
 	return bm_flush(&bm) != 0 || rc != 0 ? -9 : 0;
 fail:
-	if (first) free_clusters(v, &bm, first, nofat, len ? len : 1u);
+	free_clusters(v, &bm, first, nofat, len);
 	bm_flush(&bm);
 	return rc;
 }

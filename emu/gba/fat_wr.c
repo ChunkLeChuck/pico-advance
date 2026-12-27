@@ -451,6 +451,11 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 	cbytes = (uint32_t)v->sec_per_clus * 512u;
 	nlen = (uint32_t)fat_u8_units(name);                  /* the long name's length in UTF-16 */
 	if (nlen == 0 || nlen > 255) return -2;
+	if (!len) {                                           /* the file is removed */
+		s = drop_entries(v, cluster, root_sec, root_left, name, 0xFFFFFFFFu, 0);
+		fsinfo_stale(v);
+		return s != 0 ? -9 : 0;
+	}
 
 	is83 = (make_8_3(name, short11) == 0);
 	nlfn = is83 ? 0 : (int)((nlen + 12u) / 13u);          /* 13 chars per LFN entry */
@@ -458,7 +463,7 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 	if (!is83 && mangle_short(v, cluster, root_sec, root_left, name, short11) != 0) return -3;
 
 	/* allocate + write the data chain (linear scan via hint, not O(n^2)) */
-	need_clus = len ? (len + cbytes - 1u) / cbytes : 0u;
+	need_clus = (len + cbytes - 1u) / cbytes;
 	{
 		uint32_t ahint = 2u;
 		for (i = 0; i < need_clus; i++) {
@@ -560,9 +565,8 @@ static int fat_wr_put_i(fat_vol *v, const char *dirpath, const char *name,
 	 * the new write means a power loss at any point leaves the old file intact
 	 * (before the new dirent lands) or both entries valid (after) - the save is
 	 * never lost to a mid-write crash. The just-written entry is identified by
-	 * its data chain head `first` and skipped so we do not delete ourselves. An
-	 * empty file has none: it goes too, as on exFAT (each one would stay). */
-	s = drop_entries(v, cluster, root_sec, root_left, name, first ? first : 0xFFFFFFFFu, 0);
+	 * its data chain head `first` and skipped so we do not delete ourselves. */
+	s = drop_entries(v, cluster, root_sec, root_left, name, first, 0);
 	fsinfo_stale(v);
 	return s != 0 ? -9 : 0;
 }
