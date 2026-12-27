@@ -3,7 +3,7 @@
 #include "fat_wr.h"
 #include "pico_profile.h"
 #include <string.h>
-extern const char *g_gba_state_dir;   /* gba_driver.c: the core's own state folder */
+extern char g_gba_state_dir[];   /* gba_driver.c: the core's own state folder */
 /* the card writer (card_writer.c), where the LK has one: the *_bg writes go to the card off the
  * game's thread, and a read waits for what is still being written */
 extern int  card_writer_put(fat_vol *v, const char *dir, const char *name, const void *buf, uint32_t len,

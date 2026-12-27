@@ -264,7 +264,9 @@ static int s_core_is_sd;              /* g_core is the SD card's core (armGBA) *
 static int s_menu_page;               /* 0 the Pico menu, 1 Core Settings */
 static int s_core_sel;                /* the selected row on the Core Settings page */
 static volatile int s_corecfg_dirty;
-const char *g_gba_state_dir = "/states/gba";   /* gba_sd_save.c: savestates are per core */
+/* gba_sd_save.c: savestates are per core. A copy: the core's own word is in the memory the next load
+ * of the core goes to, and that load can fail */
+char g_gba_state_dir[32] = "/states/gba";
 static void core_opt_store(const char *key, int val);
 static volatile unsigned s_keys;	/* GBA mask, refreshed once per frame */
 /* Release-latch for the A/B that dismissed the Pico menu: the menu closes on the press edge
@@ -2523,7 +2525,8 @@ static unsigned char *gba_core_for_launch(void)
 		ayaneo_gba_audio_set_src_hz((g_core->version >= GBA_CORE_ABI_V3 && g_core->audio_rate)
 					    ? g_core->audio_rate : 65536u);
 	}
-	g_gba_state_dir = (g_core->version >= GBA_CORE_ABI_V3 && g_core->state_dir) ? g_core->state_dir : "/states/gba";
+	snprintf(g_gba_state_dir, sizeof g_gba_state_dir, "%s",
+		 (g_core->version >= GBA_CORE_ABI_V3 && g_core->state_dir) ? g_core->state_dir : "/states/gba");
 	g_dbg_core_is_sd = (unsigned)s_core_is_sd;
 	g_dbg_core_switch_ms = (gpt4_get_current_tick() - t0) / 13000u;
 	return gba_core_rom_ptr();
@@ -3063,6 +3066,7 @@ static int np_card_rom(int gb, const char *name, unsigned int size, unsigned int
 		n = gba_sd_load_rom(&s_sd_vol, &s_roms[i], (unsigned char *)dst, cap);
 		if (n == size && pico_np_crc(dst, n) == crc)
 			return 0;
+		gba_rom_set_error(0);	/* (one that cannot be read is no reason for the shelf: this console's own game runs) */
 	}
 	return -1;
 }
@@ -3077,8 +3081,8 @@ int gba_np_find_gb_rom(const char *name, unsigned int size, unsigned int crc, vo
 	return np_card_rom(1, name, size, crc, dst, cap);
 }
 
-/* An armed launch: both consoles send each other their own machine (the save and the resume in
- * it) and, when the games differ and the other card lacks it, the cartridge; then the core pairs
+/* An armed launch: both consoles send each other their own machine (from the shelf the game at its
+ * save) and, when the games differ and the other card lacks it, the cartridge; then the core pairs
  * the two machines (the host's game first) and both start from the same point. When the other
  * console never comes, or this core cannot pair, the game plays alone. */
 /* RetroAchievements: the game's set, with the machine's memory (not in netplay). Every way a GBA
@@ -3290,6 +3294,11 @@ static void gba_np_begin_here(void)
 		 * back to the shelf. What a close saves is written from the copies here. */
 		{ extern int pico_np_armed(unsigned int *delay); pico_np_armed(0); }	/* (the arming used up) */
 		game_keep(st, sz, sav, nsav);
+		/* the shelf's words for it; the time played is added here, as for a game with such a reason
+		 * the shelf takes its start back */
+		{ extern void pico_stats_end(void); pico_stats_end(); }
+		if (!rp) gba_rom_set_error(RA_ERR_NOCORE);
+		else if (rsz) gba_rom_set_error(RA_ERR_START);	/* (one that cannot be read has set its own) */
 		s_core_lost = 1;
 		s_reset_req = 0;
 		s_close_req = 1;
@@ -3441,7 +3450,8 @@ static int game_open(void)
 	romsz = gba_sd_load_rom(&s_sd_vol, rom, rp, gba_core_rom_capacity());
 	if (!romsz) return 0;
 	sz = (int)gba_core_state_size();
-	if (gba_launch_resumes(rom) && !PRESSED(GPIO_B))	/* (B held: from the battery save) */
+	/* (B held: from the battery save; at a start together B is what cancels that) */
+	if (gba_launch_resumes(rom) && (pico_np_is_armed() || !PRESSED(GPIO_B)))
 		nst = gba_sd_load_named(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
 	nsav = gba_sd_load_sav(&s_sd_vol, rom->name, sav, GBA_DRV_RESERVE / 2);
 	/* (a suspend point holds the save too, but a start together is from the save) */
