@@ -172,6 +172,14 @@ static int test_noio(const char *dir)
 	return !strncmp(dir, "/saves", 6) || !strncmp(dir, "/states", 7);
 }
 
+int gba_sd_load_own(fat_vol *v, const char *dir, const char *romname,
+		    const char *ext, unsigned char *dst, uint32_t cap)
+{
+	char nm[288];
+	if (test_noio(dir)) return 0;
+	base_ext(romname, ext, nm, (int)sizeof nm);
+	return read_one(v, dir, nm, dst, cap);
+}
 int gba_sd_load_named(fat_vol *v, const char *dir, const char *romname,
 		      const char *ext, unsigned char *dst, uint32_t cap)
 {

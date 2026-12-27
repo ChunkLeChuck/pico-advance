@@ -2692,7 +2692,7 @@ static int game_keep(const void *st, unsigned sz, const void *sav, unsigned nsav
 {
 	const char *nm = s_roms[s_sel_rom].name;
 	unsigned char *was = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;
-	int newer = gba_sd_load_sav(&s_sd_vol, nm, was, GBA_DRV_RESERVE / 4) != (int)nsav || memcmp(was, sav, nsav);
+	int newer = gba_sd_load_own(&s_sd_vol, "/saves/gba", nm, "sav", was, GBA_DRV_RESERVE / 4) != (int)nsav || memcmp(was, sav, nsav);
 	int r = sz ? sus_put(st, sz) : -1;
 	int gone = r == -4 && sus_put("", 0) == 0;	/* (a full card) */
 	int s = newer ? gba_sd_write_sav(&s_sd_vol, nm, sav, nsav) : 0;
@@ -3460,7 +3460,7 @@ static int game_open(void)
 	sz = (int)gba_core_state_size();
 	/* (B held: from the battery save; at a start together B is what cancels that) */
 	if (gba_launch_resumes(rom) && (pico_np_is_armed() || !PRESSED(GPIO_B)))
-		nst = gba_sd_load_named(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
+		nst = gba_sd_load_own(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
 	nsav = gba_sd_load_sav(&s_sd_vol, rom->name, sav, GBA_DRV_RESERVE / 2);
 	/* (a suspend point holds the save too, but a start together is from the save) */
 	if ((nst < 0 || (nsav < 0 && (nst != sz || pico_np_is_armed()))) && strcmp(s_shut, rom->name)) {

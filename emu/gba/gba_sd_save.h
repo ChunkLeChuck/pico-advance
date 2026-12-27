@@ -13,7 +13,11 @@
  * cannot be read: it may be there. */
 int gba_sd_load_named(fat_vol *v, const char *dir, const char *romname,
 		      const char *ext, unsigned char *dst, uint32_t cap);
-/* The same, 0 for both: for what the console can do without. */
+/* The same, but only the file that a write of it goes to, not one under a form of the name that
+ * older versions used: a machine there may be another game's ("Hack 4" for "Hack 4.1"). */
+int gba_sd_load_own(fat_vol *v, const char *dir, const char *romname,
+		    const char *ext, unsigned char *dst, uint32_t cap);
+/* As gba_sd_load_named, 0 for both: for what the console can do without. */
 uint32_t gba_sd_read_named(fat_vol *v, const char *dir, const char *romname,
 			   const char *ext, unsigned char *dst, uint32_t cap);
 
