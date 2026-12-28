@@ -2696,8 +2696,8 @@ static const char *gba_sd_current_uname(void)
 }
 
 /* Load testing (oem smp:noio,1): games start from reset with an empty battery save and nothing of
- * theirs is written back, so a test run leaves the player's saves and states as they were. Off at
- * power on. */
+ * theirs is written back, so a test run leaves the player's saves and states as they were (after a
+ * Close the shelf says that the progress was not saved). Off at power on. */
 volatile int g_gba_test_noio;
 
 /* The sums behind the machine in a suspend point: of the game's file, of the save the card had as the
@@ -2716,18 +2716,22 @@ static unsigned int sum_of(const void *p, unsigned n)
 	return h;
 }
 
-/* one of a game's files written, 0 when it is on the card: an error gets another try, and a full card
- * the older suspend point's room (once: each look for room on a full FAT32 card reads its whole FAT).
- * FAT_FULL: that was not enough */
-static int keep_put(const char *dir, const char *ext, const void *p, unsigned n)
+/* one of a game's files written: an error gets another try, and a full card the older suspend point's
+ * room (once: each look for room on a full FAT32 card reads its whole FAT). 0: the card gives it back
+ * (read into back: a write that failed may be there all the same, and a worn card takes what it does
+ * not keep; one that it does not let be read is as the write said). FAT_FULL: that room was not enough */
+static int keep_put(const char *dir, const char *ext, const void *p, unsigned n, unsigned char *back)
 {
 	const char *nm = s_roms[s_sel_rom].name;
-	int i = 0, gone = 0, r;
+	int i = 0, gone = 0, r, got;
 	while ((r = gba_sd_write_named(&s_sd_vol, dir, nm, ext, p, n)) != 0 && ++i < 3) {
 		if (r == FAT_FULL && gone) break;
 		if (r == FAT_FULL) gone = !gba_sd_write_named(&s_sd_vol, g_gba_state_dir, nm, "sus", "", 0);	/* (0 bytes: the file is removed) */
 	}
-	return r == FAT_FULL && !gone ? -1 : r;
+	if (r == FAT_FULL && !gone) r = -1;
+	got = gba_sd_load_own(&s_sd_vol, dir, nm, ext, back, n);
+	if (got == (int)n && !memcmp(back, p, n)) return 0;
+	return r || got < 0 ? r : -1;
 }
 /* What a game leaves on the card, on every way out of it: its battery save, when that is another than
  * the card's, then its machine (the sz bytes at st, the sums go behind them; 0: none to keep) as its
@@ -2747,16 +2751,16 @@ static int game_keep(unsigned char *st, unsigned sz, const void *sav, unsigned n
 	n = gba_sd_load_own(&s_sd_vol, "/saves/gba", nm, "sav", card, nsav);
 	if (!n && gba_sd_load_sav(&s_sd_vol, nm, card, nsav)) n = -1;	/* (under an older name: it moves to the game's own) */
 	if (n < 0 || memcmp(card, sav, nsav)) {
-		r = keep_put("/saves/gba", "sav", sav, nsav);
-		n = gba_sd_load_sav(&s_sd_vol, nm, card, nsav);	/* (a write that failed may be there all the same) */
-		if (n < 0 && !r) { memcpy(card, sav, nsav); n = 0; }	/* (one that did not fail is there) */
-		if (n >= 0 && !memcmp(card, sav, nsav)) r = 0;
+		r = keep_put("/saves/gba", "sav", sav, nsav, card);
+		if (r) n = gba_sd_load_sav(&s_sd_vol, nm, card, nsav);	/* (what a start finds there now) */
+		else { memcpy(card, sav, nsav); n = 0; }
+		if (n >= 0 && !memcmp(card, sav, nsav)) r = 0;	/* (also under the older name) */
 	}
 	if (r == FAT_FULL || !sz) return r;	/* (no room for the save: none for the larger point) */
 	if (n >= 0) t.sav = sum_of(card, nsav);
 	t.state = sum_of(st, sz);
 	memcpy(st + sz, &t, sizeof t);
-	n = keep_put(g_gba_state_dir, "sus", st, sz + sizeof t);
+	n = keep_put(g_gba_state_dir, "sus", st, sz + sizeof t, GBA_SCRATCH + GBA_DRV_RESERVE / 2);	/* (sav may be there: done with) */
 	if (!ayaneo_get_resume_on_open()) return r ? r : !n;
 	return n ? n : 1;
 }
