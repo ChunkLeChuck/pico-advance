@@ -73,6 +73,9 @@ is. A file over 64 KB, or one that does not read whole, is left as it is, and K 
 | Inserting | t reaches 0.73 s | game remembered as last played; opening armed; the menu returns it |
 | Back from a game | menu starts with do_reverse | focus on that game; closing crossfade lands on the seated scene; Ejecting |
 | Back from a game that did not start | the error is taken | the note says why; the shelf, nothing seated |
+| Back from a game that could not be saved (a full card, an error) | | the note says that the latest progress was not saved; Ejecting as ever |
+| Shelf, Link's second player picks a game | the top button, or the menu key | the game goes to the other console and starts, or the pick ends and Settings opens; the note says so until then |
+| Shelf, Link's second player picks a game | the other console leaves | the pick ends, the note says why |
 | Ejecting | any key | ignored |
 | Ejecting | first frame | eject sound starts; the cart holds 85 ms, then rises |
 | Ejecting | t reaches 0.45 s (after the hold) | Shelf |

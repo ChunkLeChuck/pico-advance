@@ -18,6 +18,8 @@ better.
 ## Features
 
 - Games shown as carts on a shelf, with their label art
+- Favorites: put a star on a cart with the K button
+- Delete games on the console; their saves stay
 - Screen options: GBA SP, GBA or None, with an optional LCD grid and ghosting
 - One frame of run-ahead for low input lag
 - Rewind and fast forward
@@ -32,6 +34,7 @@ better.
 - USB drive mode: copy games from a computer without taking the card out
 - Cart labels made automatically, by the setup or on the console for games copied over USB
 - Auto power off and Battery care (charging stops at 90 %)
+- Empty battery: the console asks for the charger, then saves your game and switches off
 - Profiles: each player has their own saves, settings and achievements
 - Easy updates: the setup puts the new version on the card, and the console restarts by itself to install it
 - Wi-Fi is off at every power on
@@ -118,7 +121,7 @@ The labels then come from `make_labels.py` (see [cart labels](documentation/cart
 | Menu | Settings | game menu |
 | L2 / R2 | jump to the previous / next letter | rewind (hold) / fast forward on or off |
 | X / Y | | turbo A / turbo B (when Turbo is on) |
-| K | | next screen option (GBA SP, GBA, None) |
+| K | put a star on the cart, or take it off | next screen option (GBA SP, GBA, None) |
 | Power (hold) | switch off | save and switch off |
 
 Hold SELECT + START at power on to boot Android instead.
@@ -133,10 +136,10 @@ Brightness is set with the console's own buttons.
 |---|---|
 | ![Settings](documentation/screenshots/pico-advance/settings.png) | ![Controls, beside the main list](documentation/screenshots/pico-advance/controls.png) |
 | ![Power: Battery care](documentation/screenshots/pico-advance/power-battery-care.png) | ![Power: Auto power off](documentation/screenshots/pico-advance/power-auto-power-off.png) |
-| ![Shelf: Hide clock and Hide profile](documentation/screenshots/pico-advance/shelf-page.png) | ![Bluetooth headphones](documentation/screenshots/pico-advance/headphones.png) |
+| ![Shelf: Hide clock, Hide profile and Delete game](documentation/screenshots/pico-advance/shelf-page.png) | ![Bluetooth headphones](documentation/screenshots/pico-advance/headphones.png) |
 
-- **Profile**: each player's own saves, settings, button maps, achievements and play time. Add,
-  rename, switch or remove profiles here. Wi-Fi, Bluetooth and the games are shared.
+- **Profile**: each player's own saves, settings, button maps, achievements, favorites and play
+  time. Add, rename, switch or remove profiles here. Wi-Fi, Bluetooth and the games are shared.
 - **Date & Time**: the clock for games with a clock in the cart (Pokemon Ruby, Sapphire and
   Emerald, Boktai).
 - **Wi-Fi**: find, join and manage networks.
@@ -146,10 +149,16 @@ Brightness is set with the console's own buttons.
   start.
 - **Controls**: rumble strength, and rewind, fast forward and turbo on or off.
 - **Auto resume**: each game continues where you left it (on by default).
-- **Link**: two players over Bluetooth. Off by default, and not yet tested on two consoles.
+- **Link**: two players over Bluetooth, with the same game or two games that link. On both
+  consoles, turn it on and open **Play and share**. Then choose **Play together** on one (it plays
+  the game in front on its shelf) and **Join a game** on the other. Each game goes on from where
+  its player left it. Both consoles need version 1.3.0 or newer. Off by default, and not yet
+  tested on two consoles.
 - **Power**: Battery care (charging stops at 90 %) and Auto power off (the screen goes off after
   2 minutes without a button press, the console after 10 minutes on battery).
-- **Shelf**: hide the clock or the profile name in the corner of the shelf.
+- **Shelf**: hide the clock or the profile name in the corner of the shelf, or delete the game in
+  front. This deletes the game and its label from the card; its save stays.
+- **About**: the version on the console.
 
 ## Save backups
 
