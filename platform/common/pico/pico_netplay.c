@@ -21,11 +21,11 @@
  * so they stay in step (pico_np_ask_reset).
  *   'H' frame(4) crc32(4)          the sender's whole emulator state, hashed before that frame
  *                                  (every 2 s): the two must match, else the games have parted
- * and before the first frame (pico_np_begin):
- *   'G' size(4)                    the guest is ready, its core's state size: the host's must be
- *                                  the same (the same core build), else 'X' and no session
- *   'S' offset(4) bytes...         the host's state, in order
- *   'T' size(4) crc32(4)           the state is whole: the guest loads it
+ * and before the first frame (np_begin_pair):
+ *   'G' 'Y' 'Z'                    the guest, the host and the guest again say what each has: the
+ *                                  same emulator core on both, else 'X' and no session
+ *   'S' offset(4) bytes...         a state or a cartridge, in order ('C': packed)
+ *   'T' size(4) crc32(4)           it is whole
  *   'R'                            ready (both send it; the first frame runs once both have it)
  * A runner calls pico_np_frame(local_pad) once per frame and gets back the pads for players one
  * and two for this frame. While waiting it sleeps, so the other threads keep the CPU.
@@ -512,12 +512,11 @@ volatile unsigned int g_np_begin_info;		/* the state's size (host) or bytes rece
  * every state and cartridge crosses deflated: 'C' pieces of the packed stream in place of 'S'
  * pieces of the data, unpacked into place as they come in. The 'T' at the end still gives the
  * data's own size and CRC-32, checked after unpacking. Each console says in its first message of
- * a start whether it takes packed pieces (NP_CAP_ZIP); one that does not (an older Pico, or a
- * runner with no memory to spare) gets 'S' pieces as before. zlib works in memory the runner
- * lends for the start (pico_np_pair.work), handed out from its start and all of it taken back
- * when the next piece of data begins: the LK's own heap is too small to spare it. */
-#define NP_CAP_ZIP		1u
-#define NP_CAP_BIOS		2u		/* its state has the machine's BIOS in it (pico_np_pair.has_bios) */
+ * a start whether it takes packed pieces (NP_CAP_ZIP); one that does not (a runner with no memory
+ * to spare) gets 'S' pieces. zlib works in memory the runner lends for the start
+ * (pico_np_pair.work), handed out from its start and all of it taken back when the next piece of
+ * data begins: the LK's own heap is too small to spare it. */
+#define NP_CAP_ZIP		1u		/* (2u was 1.3.0's, which refuses a console that does not say it) */
 #define NP_ZIP_LEVEL		6		/* the link is the slow part: the CPU packs far faster */
 #define NP_ZIP_FEED		16384u		/* data handed to deflate at a time (keeps each call short) */
 volatile int g_np_zip_on = 1;			/* oem npzip:0 - say we take none (both: all as it is) */
@@ -538,15 +537,20 @@ static voidpf np_zalloc(voidpf opaque, uInt items, uInt size)
 }
 static void np_zfree(voidpf opaque, voidpf p) { (void)opaque; (void)p; }	/* all of it back at once */
 
-static unsigned int np_my_caps(const struct pico_np_pair *pp)
+/* 'G' and 'Y' end with what their sender can do (NP_CAP_*, 1 byte) and its emulator core's CRC-32.
+ * Both consoles run both machines, so the two part as soon as their cores differ by one cycle: only
+ * the same core plays together. A console up to 1.3.0 sends no CRC-32. */
+static unsigned int np_put_end(unsigned char *m, const struct pico_np_pair *pp)
 {
-	return (g_np_zip_on && s_zw ? NP_CAP_ZIP : 0u) | (pp->has_bios ? NP_CAP_BIOS : 0u);
+	m[0] = (unsigned char)(g_np_zip_on && s_zw ? NP_CAP_ZIP : 0u);
+	np_put32(m + 1, pp->core);
+	return 5u;
 }
-/* Both consoles run both machines, each with the BIOS its state brings. Without it (a console from
- * before 1.3.0, or its card) a machine would have another BIOS on each console. */
-static int np_no_bios(const struct pico_np_pair *pp)
+/* the other console's, from at in its message of n bytes: 1 when it has another core */
+static int np_other_core(const struct pico_np_pair *pp, unsigned int at, unsigned int n)
 {
-	return !(np_my_caps(pp) & s_np_their_caps & NP_CAP_BIOS);
+	s_np_their_caps = n > at ? s_np_msg[at] : 0u;
+	return !pp->core || n < at + 5u || np_get32(s_np_msg + at + 1) != pp->core;
 }
 
 /* A state or a cartridge goes in 240 byte pieces ('S' offset data, or packed 'C' offset data, then
@@ -949,16 +953,13 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 	unsigned char m[200];
 	char their_name[124];
 	unsigned int id = pico_np_crc(pp->rom, pp->rom_size), trade, their_size, their_crc, len, at;
-	int rc, i_have, they_have, n;
+	int rc, i_have, they_have, n, other_core;
 	if (pico_link_state() != LINK_OPEN)
 		return -1;
 	s_blob_out = s_blob_in = 0;
 	s_np_cancel = s_np_other_gone = 0;
-	s_np_their_caps = 0;
 	np_phase(PICO_NP_WAITING, 0);
 	*pp->their_rom_size = 0;
-	/* 'G' and 'Y' end with what their sender can do (NP_CAP_*) after the cartridge's name, size
-	 * and CRC-32; a Pico from before packing sends nothing there */
 	if (host) {
 		if (!(n = np_wait_kind('G', 30000000u)))
 			return -7;
@@ -967,7 +968,7 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		s_np_host_at_g = gba_host_time();
 		np_get_rom(s_np_msg + 13, their_name, &their_size, &their_crc);
 		at = 13u + 9u + (s_np_msg[13] < 120u ? s_np_msg[13] : 120u);
-		if ((unsigned)n > at) s_np_their_caps = s_np_msg[at];
+		other_core = np_other_core(pp, at, (unsigned)n);
 		trade = their_crc != id || their_size != pp->rom_size;	/* different games */
 		i_have = trade ? np_rom_need(pp, their_name, their_size, their_crc) : ROM_HAVE;
 		m[0] = 'Y';
@@ -975,10 +976,10 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		np_put32(m + 5, pp->rom_flags);
 		m[9] = (unsigned char)i_have;
 		len = 10u + np_put_rom(m + 10, pp->rom_name, pp->rom_size, id);
-		m[len++] = (unsigned char)np_my_caps(pp);
+		len += np_put_end(m + len, pp);
 		if (np_send(m, len) != 0)
 			return -2;
-		if (np_no_bios(pp))
+		if (other_core)
 			return -13;
 		if (!np_wait_kind('Z', 60000000u))	/* the guest looked on its card */
 			return -7;
@@ -1008,7 +1009,7 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		s_np_guest_clock0 = gba_host_time();
 		np_put32(m + 9, (unsigned int)s_np_guest_clock0);
 		len = 13u + np_put_rom(m + 13, pp->rom_name, pp->rom_size, id);
-		m[len++] = (unsigned char)np_my_caps(pp);
+		len += np_put_end(m + len, pp);
 		if (np_send(m, len) != 0)
 			return -2;
 		if (!(n = np_wait_kind('Y', 30000000u)))
@@ -1018,8 +1019,7 @@ static int np_begin_pair(int host, unsigned int delay, const struct pico_np_pair
 		they_have = s_np_msg[9];
 		np_get_rom(s_np_msg + 10, their_name, &their_size, &their_crc);
 		at = 10u + 9u + (s_np_msg[10] < 120u ? s_np_msg[10] : 120u);
-		if ((unsigned)n > at) s_np_their_caps = s_np_msg[at];
-		if (np_no_bios(pp))
+		if (np_other_core(pp, at, (unsigned)n))
 			return -13;
 		i_have = trade ? np_rom_need(pp, their_name, their_size, their_crc) : ROM_HAVE;
 		if (!trade) they_have = ROM_HAVE;

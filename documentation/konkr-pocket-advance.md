@@ -22,10 +22,12 @@ package itself writes `lk_a` alone). `logo`, `boot_a/b`, `vendor_boot`, `dtbo`, 
 `system` stay stock, so Android boots as before whenever the LK does not start Pico Advance.
 
 armGBA is the git submodule `cores/armGBA-pico`, with the emulator's upstream as its own submodule
-plus the Pico patches and glue. `tools/ayaneo/gba/make_sdcard.sh` fetches it when missing, rebuilds
-it whenever its commit changed or its tree has local changes (`out/.built-commit`), and notes a
-checkout at a different commit than this tree pins. `CORE_REPOS=<dir>` builds from another
-checkout while working on the core. The core builds need `arm-none-eabi-gcc` and `g++`.
+plus the Pico patches and glue. This tree's own changes to the emulator are in
+`cores/armGBA-pico.patch`, applied last. `tools/ayaneo/gba/make_sdcard.sh` fetches armGBA when
+missing, rebuilds it whenever its commit or that patch changed or its tree has local changes
+(`out/.built-commit`), and notes a checkout at a different commit than this tree pins.
+`CORE_REPOS=<dir>` builds from another checkout while working on the core. The core builds need
+`arm-none-eabi-gcc` and `g++`.
 `cores/ra-pico` (RetroAchievements) is built from this tree each time, with `libretro.h` from the
 `cores/armNES-pico` submodule.
 

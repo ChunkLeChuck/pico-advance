@@ -152,8 +152,8 @@ Brightness is set with the console's own buttons.
 - **Link**: two players over Bluetooth, with the same game or two games that link. On both
   consoles, turn it on and open **Play and share**. Then choose **Play together** on one (it plays
   the game in front on its shelf) and **Join a game** on the other. Each game goes on from where
-  its player left it. Both consoles need version 1.3.0 or newer. Off by default, and not yet
-  tested on two consoles.
+  its player left it. Both consoles need the same version, 1.3.0 or newer. Off by default, and not
+  yet tested on two consoles.
 - **Power**: Battery care (charging stops at 90 %) and Auto power off (the screen goes off after
   2 minutes without a button press, the console after 10 minutes on battery).
 - **Shelf**: hide the clock or the profile name in the corner of the shelf, or delete the game in

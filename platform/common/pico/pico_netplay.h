@@ -9,7 +9,7 @@
 struct pico_np_pair {
 	const void *mine;		/* this console's machine state */
 	unsigned int msize;
-	int has_bios;			/* the state has the machine's BIOS in it: both must, else -13 */
+	unsigned int core;		/* the emulator core's CRC-32: the same on both consoles, else -13 (0: always -13) */
 	void *theirs;			/* the other's state lands here (cap bytes), *got its size */
 	unsigned int cap;
 	unsigned int *got;

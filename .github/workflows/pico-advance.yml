@@ -70,7 +70,7 @@ jobs:
           done
           ls -l out/sdcard/gammaos
 
-      - name: The core's states bring their BIOS (qemu)
+      - name: The core with this tree's patch (qemu)
         timeout-minutes: 5
         run: |
           arm-linux-gnueabihf-gcc -O2 -static -Wall -Wextra -pthread -o "$RUNNER_TEMP/test_core" tools/pico_advance/test_core.c

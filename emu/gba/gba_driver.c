@@ -2407,6 +2407,7 @@ void ayaneo_gba_fault_screen(const char *msg, unsigned pc, unsigned addr, unsign
 #include "pico_lk_update.h"   /* a newer Pico Advance installed from the card at the SD gate */
 extern const struct gba_core_exports *gba_core_load_file(fat_vol *v, const char *path);	/* gba_core_loader.c: from the card */
 extern volatile int g_gba_core_err;	/* gba_core_loader.c: why the last load failed (core_file.h) */
+extern unsigned int g_gba_core_crc;	/* gba_core_loader.c: the loaded core's CRC-32 */
 /* SD flow state, shared between the boot gate and emu_thread. s_sd_mode=1 makes
  * emu_thread run the SD flow (ROM-select then game) instead of the boot_b ROM. */
 static int s_sd_mode;
@@ -3288,7 +3289,8 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 	gba_core_state_save((void *)GBA_NP_MINE);
 	memset(&pp, 0, sizeof pp);
 	pp.mine = (const void *)GBA_NP_MINE; pp.msize = msz;
-	pp.has_bios = ((const unsigned int *)GBA_NP_MINE)[2] & 1u;	/* (cores/armGBA-pico.patch) */
+	/* (a core whose states do not bring their BIOS, from before 1.3.0: cores/armGBA-pico.patch) */
+	pp.core = ((const unsigned int *)GBA_NP_MINE)[2] ? g_gba_core_crc : 0;
 	pp.theirs = (void *)GBA_NP_THEIRS; pp.cap = GBA_NP_HALF; pp.got = &got;
 	pp.rom = gba_core_rom_ptr(); pp.rom_size = romsz; pp.rom_flags = 0; pp.rom_name = rom->name;
 	pp.their_rom = g_core->pair_rom_ptr(); pp.rom_cap = gba_core_rom_capacity();

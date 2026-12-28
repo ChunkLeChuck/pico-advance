@@ -34,6 +34,9 @@ static int core_version_ok(unsigned v) { return v >= GBA_CORE_ABI_VERSION && v <
 
 /* the reason the last load failed (core_file.h CORE_FILE_*), for the menu and oem diag */
 volatile int g_gba_core_err;
+/* the loaded core's CRC-32, as its file has it: two linked consoles compare theirs (gba_np_begin) */
+unsigned int g_gba_core_crc;
+extern unsigned int pico_np_crc(const void *p, unsigned int n);
 
 const struct gba_core_exports *gba_core_load_file(fat_vol *v, const char *path)
 {
@@ -47,7 +50,8 @@ const struct gba_core_exports *gba_core_load_file(fat_vol *v, const char *path)
 	g_gba_core_err = err;
 	if (!init)
 		return 0;
-	ex = init(&s_imports);
+	g_gba_core_crc = pico_np_crc((const void *)GBA_CORE_BLOB_VMA, ((const unsigned int *)GBA_CORE_BLOB_VMA)[3]);
+	ex = init(&s_imports);		/* (from here on its data changes) */
 	if (!ex || ex->magic != GBA_CORE_ABI_MAGIC || !core_version_ok(ex->version)) {
 		g_gba_core_err = CORE_FILE_REJECTED;
 		return 0;
