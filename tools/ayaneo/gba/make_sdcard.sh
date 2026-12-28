@@ -41,7 +41,8 @@ if [ -x "$repo/build.sh" ]; then
 	stamp="$repo/out/.built-commit"
 	if [ ! -f "$blob" ] || [ -n "$dirty" ] || [ "$(cat "$stamp" 2>/dev/null)" != "$head" ]; then
 		echo "   building $name (${head:0:7}${dirty:+, local changes})"
-		if (cd "$repo" && EXTRA_PATCHES="$patch" ./build.sh >/dev/null 2>&1); then
+		# (from out/: build.sh skips a patch whose path has a space in it, without a word)
+		if (cd "$repo" && mkdir -p out && cp "$patch" out/ && EXTRA_PATCHES="out/$dir.patch" ./build.sh >/dev/null 2>&1); then
 			[ -z "$dirty" ] && echo "$head" > "$stamp" || rm -f "$stamp"
 		else
 			echo "!! $name: build.sh failed (run it in $repo to see why)" >&2

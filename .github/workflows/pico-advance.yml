@@ -71,6 +71,7 @@ jobs:
           ls -l out/sdcard/gammaos
 
       - name: The core's states bring their BIOS (qemu)
+        timeout-minutes: 5
         run: |
           arm-linux-gnueabihf-gcc -O2 -static -Wall -Wextra -pthread -o "$RUNNER_TEMP/test_core" tools/pico_advance/test_core.c
           qemu-arm "$RUNNER_TEMP/test_core" out/sdcard/cores/armgba-pico.blob

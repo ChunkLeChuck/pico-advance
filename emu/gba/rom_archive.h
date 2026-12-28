@@ -29,7 +29,8 @@ enum {
 	RA_ERR_LINKGAME = -11,   /* linked play: the other's cartridge is too large to take for the session */
 	RA_ERR_NOCORE = -12,     /* Pico Advance: no /cores/armgba-pico.blob that loads */
 	RA_ERR_LINKVER = -13,    /* linked play: one of the two consoles has an older version */
-	RA_ERR_FULL = -14        /* no start refused: the game just closed found no room on the card (g_save_full) */
+	RA_ERR_LINKOFF = -14,    /* linked play: the other console left before it began */
+	RA_ERR_SAVE = -15        /* no start refused: the game just closed could not be saved (g_save_lost) */
 };
 
 /* The ROMs in an archive file (f: the archive; exts: the system's extensions, space separated,

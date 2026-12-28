@@ -2700,11 +2700,12 @@ static const char *gba_sd_current_uname(void)
  * power on. */
 volatile int g_gba_test_noio;
 
-/* The sums behind the machine in a suspend point: of the game's file, and of the save the card had as
- * the point was written (0: it could not be read, a start does not compare it). A new version of a
- * game often has the old one's name and size, and a save put on the card since (the backup, one from
- * a computer) is the one to play: such a start is from the save (game_open). */
-struct sus_sums { unsigned int rom, sav; };
+/* The sums behind the machine in a suspend point: of the game's file, of the save the card had as the
+ * point was written (0: it could not be read, a start does not compare it), and of the machine
+ * itself. A new version of a game often has the old one's name and size, a save put on the card since
+ * (the backup, one from a computer) is the one to play, and a machine that a bad card gives back
+ * otherwise than it was written can crash the core: such a start is from the save (game_open). */
+struct sus_sums { unsigned int rom, sav, state; };
 static unsigned int s_rom_sum;	/* the running game's file (game_open) */
 /* the bytes at p (on a word) in one number, the last n % 4 left out */
 static unsigned int sum_of(const void *p, unsigned n)
@@ -2732,13 +2733,14 @@ static int keep_put(const char *dir, const char *ext, const void *p, unsigned n)
  * the card's, then its machine (the sz bytes at st, the sums go behind them; 0: none to keep) as its
  * suspend point, <game>.sus. The save first: with a newer one on the card the older suspend point is
  * not taken any more. A save that an error kept off the card is still in the new point. 1: that was
- * written; FAT_FULL: no room for the save, or for the point with Auto resume on (off, nobody misses it) */
+ * written; below 0: the progress is not on the card for the next start (with Auto resume off that is
+ * from the save, and nobody misses the point) */
 static int game_keep(unsigned char *st, unsigned sz, const void *sav, unsigned nsav)
 {
 	extern int ayaneo_get_resume_on_open(void);
 	const char *nm = s_roms[s_sel_rom].name;
 	unsigned char *card = GBA_SCRATCH + GBA_DRV_RESERVE / 4 * 3;	/* the save there, as a start has it (none: all FF) */
-	struct sus_sums t = { s_rom_sum, 0 };
+	struct sus_sums t = { s_rom_sum, 0, 0 };
 	int n, r = 0;
 
 	memset(card, 0xFF, nsav);
@@ -2748,13 +2750,15 @@ static int game_keep(unsigned char *st, unsigned sz, const void *sav, unsigned n
 		r = keep_put("/saves/gba", "sav", sav, nsav);
 		n = gba_sd_load_sav(&s_sd_vol, nm, card, nsav);	/* (a write that failed may be there all the same) */
 		if (n < 0 && !r) { memcpy(card, sav, nsav); n = 0; }	/* (one that did not fail is there) */
+		if (n >= 0 && !memcmp(card, sav, nsav)) r = 0;
 	}
-	if (r == FAT_FULL) return r;	/* (no room for the save: none for the larger point) */
-	if (!sz) return 0;
+	if (r == FAT_FULL || !sz) return r;	/* (no room for the save: none for the larger point) */
 	if (n >= 0) t.sav = sum_of(card, nsav);
+	t.state = sum_of(st, sz);
 	memcpy(st + sz, &t, sizeof t);
-	r = keep_put(g_gba_state_dir, "sus", st, sz + sizeof t);
-	return !r ? 1 : ayaneo_get_resume_on_open() ? r : 0;
+	n = keep_put(g_gba_state_dir, "sus", st, sz + sizeof t);
+	if (!ayaneo_get_resume_on_open()) return r ? r : !n;
+	return n ? n : 1;
 }
 /* the running game; state 0: without its machine (it was cut in the middle of a frame) */
 static int game_save(unsigned char *scratch, int state)
@@ -2767,7 +2771,7 @@ static int game_save(unsigned char *scratch, int state)
 	if (r == 1) pico_shot_save(&s_sd_vol, g_gba_state_dir, s_roms[s_sel_rom].name, "sus", 0);
 	return r;
 }
-int g_save_full;	/* the game just closed found no room on the card: the shelf says so */
+int g_save_lost;	/* the game just closed could not be saved (a full card, an error): the shelf says so */
 
 /* oem gbabench[:N]: the same N frames every time, to compare core builds and settings on the
  * device. Loads the game's save state slot 0 (the control scene, or the slot given; with no state
@@ -3264,6 +3268,7 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 	struct pico_np_pair pp;
 	int armed = pico_np_is_armed(), host = pico_np_armed(&delay), ok;
 	s_gba_np = 0;
+	s_np_alone = 0;		/* (the game before was closed before its card could come) */
 	if (host < 0) {
 		if (armed) gba_np_alone("The other console left.");	/* (since it joined) */
 		return;
@@ -3273,6 +3278,7 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 	ok = ok && msz && msz <= GBA_NP_HALF && g_core->pair_rom_ptr();
 	if (!ok) {
 		g_np_begin_rc = -10;		/* this core cannot pair two machines */
+		gba_np_alone(gba_np_why());
 		return;
 	}
 	gba_core_state_save((void *)GBA_NP_MINE);
@@ -3308,17 +3314,19 @@ static void gba_np_begin(const gba_rom_entry *rom, unsigned int romsz)
 		pico_np_stop();
 		/* the pair makes this console's machine afresh: its game goes back in from the start's copy */
 		gba_core_state_load((void *)GBA_NP_MINE);
-		/* cancelled (B on the start's screen, here or on the other console): back to the menu, as
-		 * the in-game menu's Close; the other console simply not coming lets the game play alone */
 		if (s_np_in_game)
 			return;
-		if (g_np_begin_rc == -12 || g_np_begin_rc == -13) {	/* the two do not go together: back to the menu, saying why */
-			gba_rom_set_error(g_np_begin_rc == -12 ? RA_ERR_LINKGAME : RA_ERR_LINKVER);
-			s_close_req = 1;
-		} else if (g_np_begin_rc == -11 || g_np_begin_rc == -8)
-			s_close_req = 1;
-		else
-			gba_np_alone(gba_np_why());
+		/* back to the menu, as the in-game menu's Close: cancelled here (B on the start's screen), or
+		 * there, or the two do not go together (the menu says why). The other console simply not
+		 * coming lets the game play alone */
+		switch (g_np_begin_rc) {
+		case -8:  gba_rom_set_error(RA_ERR_LINKOFF); break;
+		case -12: gba_rom_set_error(RA_ERR_LINKGAME); break;
+		case -13: gba_rom_set_error(RA_ERR_LINKVER); break;
+		case -11: break;
+		default:  gba_np_alone(gba_np_why()); return;
+		}
+		s_close_req = 1;
 		return;
 	}
 	s_gba_np = 1;
@@ -3448,7 +3456,7 @@ static void gba_np_page(unsigned char *scratch)
 		lui_game_session(0, "The other console left.");
 		gba_np_alone("The other console left.");
 	}
-	if (s_np_alone) {	/* (Pico Advance's in-game menu has no Netplay page) */
+	if (s_np_alone && !s_menu_open) {	/* (Pico Advance's in-game menu has no Netplay page, and covers a card) */
 		extern void pico_ra_toast(const char *head, const char *line, int tone) __attribute__((weak));
 		if (pico_ra_toast) pico_ra_toast("Link", s_np_alone, 0);
 		s_np_alone = 0;
@@ -3523,7 +3531,7 @@ static int game_open(void)
 	static char s_shut[128];	/* the game kept closed for that last: its name */
 	unsigned char *st = GBA_SCRATCH, *sav = GBA_SCRATCH + GBA_DRV_RESERVE / 2, *rp;
 	const gba_rom_entry *rom;
-	struct sus_sums t = { 0, 0 };
+	struct sus_sums t = { 0, 0, 0 };
 	int nst = 0, nsav, had, sz, cap;
 	unsigned romsz, sum;
 
@@ -3539,9 +3547,9 @@ static int game_open(void)
 	/* (B held: from the battery save; at a start together B is what cancels that) */
 	if (gba_launch_resumes(rom) && (pico_np_is_armed() || !PRESSED(GPIO_B)))
 		nst = gba_sd_load_own(&s_sd_vol, g_gba_state_dir, rom->name, "sus", st, GBA_DRV_RESERVE / 2);
-	if (nst == sz + (int)sizeof t) {	/* (without sums: from 1.2.0 or older) */
-		memcpy(&t, st + sz, sizeof t);
-		nst = t.rom == s_rom_sum ? sz : 0;
+	if (nst > sz && nst <= sz + (int)sizeof t) {	/* (without sums: from 1.2.0 or older; the first two: a test build's) */
+		memcpy(&t, st + sz, nst - sz);
+		nst = t.rom == s_rom_sum && (!t.state || t.state == sum_of(st, sz)) ? sz : 0;
 	}
 	nsav = gba_sd_load_sav(&s_sd_vol, rom->name, sav, GBA_DRV_RESERVE / 2);
 	if ((nst < 0 || nsav < 0) && strcmp(s_shut, rom->name)) {
@@ -4250,7 +4258,7 @@ static int emu_thread(void *arg)
 					gba_np_end();			/* a netplay session ends with the game */
 					lui_game_end();
 					if (!s_core_lost)
-						g_save_full = game_save(scratch, !s_smp_abort) == FAT_FULL;
+						g_save_lost = game_save(scratch, !s_smp_abort) < 0;
 					gov_clock(s_gov_floor);	/* the shelf at the set clock, not the governor's */
 					gba_menu_arm_reverse(s_core_lost ? 0 : gba_core_screen());  /* freeze frame for reverse */
 					s_core_lost = 0;

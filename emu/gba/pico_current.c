@@ -35,6 +35,7 @@
 #include "pico_labels.h"            /* new games' labels after it */
 #define PICO_LINK 1                /* the consoles with Bluetooth: the Link tab (pico_link_ui.h) */
 #include "pico_link_ui.h"
+#include "../../platform/common/pico/pico_link.h"  /* (whether the other console is still there) */
 #include "pico_net_ui.h"            /* and Wi-Fi: the Network tab */
 #include "../../platform/common/pico/pico_bta.h"   /* Bluetooth headphones: the Settings row's word */
 #define HOME_LINK 0                 /* Pico Advance: the cart shelf and Settings (the menu key) */
@@ -1875,7 +1876,7 @@ static int pa_keys(const snes_input *in, int etop, int emenu, int estar, float d
 	if (P.phase != PA_SHELF) { P.rep_dir = 0; return 0; }
 	if (emenu) {
 		S.tab = TAB_SETTINGS; S.set_page = SPAGE_MAIN; S.set_sel = 0; S.dip = .45f;
-		P.rep_dir = 0; P.a_held = 0;
+		S.note_t = 0; P.rep_dir = 0; P.a_held = 0;
 		keys_hold();
 		return 1;
 	}
@@ -2408,7 +2409,7 @@ volatile unsigned int g_dbg_cur_ms[12];
 #define CUR_MARK(i) (g_dbg_cur_ms[i] = (gpt4_get_current_tick() - t_run) / 13000u)
 int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_reverse)
 {
-	extern int g_save_full;   /* gba_driver.c */
+	extern int g_save_lost;   /* gba_driver.c */
 	unsigned int pitch, W, H, saved_mhz, prev = 0, t_run = gpt4_get_current_tick();
 	int launch_gate = 1, i, dirty = 1, shown = 0, failed;
 	snes_input in;
@@ -2479,10 +2480,11 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 	recent_load();
 	fav_load();
 	if (failed) {	/* it did not start: not among the games played, and the note says why */
+		int link = failed == RA_ERR_LINKGAME || failed == RA_ERR_LINKVER || failed == RA_ERR_LINKOFF;   /* (it runs alone) */
 		note_show(failed);
-		if (P.ready && S.nrec && S.rec[0] == start_sel) recent_drop_first();   /* (picked here: not one resumed at power on) */
-	} else if (g_save_full) { note_show(RA_ERR_FULL); S.note_t = 9; }   /* (progress lost: twice as long) */
-	g_save_full = 0;
+		if (!link && P.ready && S.nrec && S.rec[0] == start_sel) recent_drop_first();   /* (picked here: not one resumed at power on) */
+	} else if (g_save_lost) { note_show(RA_ERR_SAVE); S.note_t = 9; }   /* (progress lost: twice as long) */
+	g_save_lost = 0;
 	/* the shelf: on the last game played the first time; back from a game, its cart comes out of
 	 * the slot (the closing lands on it seated); nothing moving otherwise */
 	if (!P.ready) { P.ready = 1; P.goal = 0; P.pos = 0; if (S.nrec) pa_focus(S.rec[0]); }
@@ -2669,7 +2671,10 @@ int pico_current_run(const gba_rom_entry *roms, int nrom, int start_sel, int do_
 				(void)link_busy;
 				int etop = pa_top_edge(), emenu = pa_menu_edge(), estar = pa_star_edge();   /* every frame, whatever the tab */
 				if (S.tab == TAB_GAMES) {
-					if (S.pick && emenu && P.phase == PA_SHELF) { S.pick = 0; s_pa_link = 0; lui_picked(-1); }   /* no game picked: the host is told */
+					if (S.pick && P.phase == PA_SHELF && (emenu || pico_link_state() != PICO_LINK_OPEN)) {	/* no game picked: the host is told, or it left */
+						if (!emenu) { note_show(RA_ERR_LINKOFF); dirty = 1; }
+						S.pick = 0; s_pa_link = 0; lui_picked(-1);
+					}
 					if (pa_keys(&in, etop, emenu, estar, dt)) dirty = 1;
 				}
 				else if (S.tab == TAB_SETTINGS && (emenu || (!S.set_page && !s_pa_net && !s_pa_link && eb))) {
